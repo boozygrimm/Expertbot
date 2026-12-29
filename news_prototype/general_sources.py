@@ -151,7 +151,15 @@ async def set_source_topic(db, source_id: str, topic: str) -> bool:
     return True
 
 
-def editorial_sources(*, sources=None, google_queries=(), github_repos=(), hacker_news=True,
+GITHUB_SEARCH = 'https://api.github.com/search/repositories'
+
+
+def valid_repository(repo):
+    return (isinstance(repo, str) and re.fullmatch(r'[\w-]{1,39}/[\w.-]{1,100}', repo, re.ASCII)
+            and not repo.endswith(('/.', '/..')))
+
+
+def editorial_sources(*, sources=None, google_queries=(), github_repos=(), github_new=True, hacker_news=True,
                       sensei=True) -> list[dict]:
     """Compile the collector registry from an owner snapshot plus explicit subscriptions.
 
@@ -172,12 +180,12 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), hacke
         entries.append(dict(id='google:' + hashlib.sha256(query.encode()).hexdigest(), kind='rss',
                             name='Google News: ' + query, location='https://news.google.com/rss/search?' + params))
     for repo in github_repos:
-        if not isinstance(repo, str) or not re.fullmatch(r'[\w-]{1,39}/[\w.-]{1,100}', repo, re.ASCII) or repo.endswith(('/.', '/..')):
+        if not valid_repository(repo):
             raise ValueError('Нужен проект GitHub в формате owner/repo')
         repo = repo.lower()
         entries.append(dict(id='github:' + hashlib.sha256(repo.encode()).hexdigest(), kind='rss',
                             name=('GitHub: ' + repo)[:100], location=f'https://github.com/{repo}/releases.atom',
-                            topic_hint='technology'))
+                            topic_hint='github'))
     registry, disabled, ids = {}, set(), {}
     for row in entries:
         valid = validate_source(row['kind'], row['name'], row['location'], row.get('topic_hint', 'general'), editorial=True)
@@ -191,4 +199,9 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), hacke
         if ids.setdefault(source_id, key) != key:
             raise ValueError('Один идентификатор у разных источников')
         registry.setdefault(key, valid | {'id': source_id, 'enabled': True})
+    if github_new and 'rss:' + GITHUB_SEARCH not in disabled:
+        if 'github_new' in ids:
+            raise ValueError('Идентификатор github_new зарезервирован')
+        registry['rss:' + GITHUB_SEARCH] = dict(id='github_new', kind='github', location=GITHUB_SEARCH,
+                                                name='Новые проекты GitHub', topic_hint='github', enabled=True)
     return [row for key, row in registry.items() if key not in disabled]

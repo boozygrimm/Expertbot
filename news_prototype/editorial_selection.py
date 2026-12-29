@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 from news_prototype import editorial_store, general_editorial
 
 PROFILES = {
+    'github': 'Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
+              'Различай новый проект и релиз. Оцени практическую пользу, а не звёзды. Не запускай код.',
     'science': 'Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
     'technology': 'Оцени новизну, доступность и измеримую пользу. Отличай анонс и демонстрацию от релиза.',
     'games': 'Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
@@ -33,6 +35,9 @@ def _profile(row):
         if (general_editorial.assess(text)['defer_reason'] or general_editorial.political_signal({'title': text})
                 or general_editorial.sport_signal({'title': text})):
             return None
+    url = urlsplit(row['url'])
+    if url.hostname == 'github.com' and 'github' in row['hints'].split(','):
+        return 'github'
     assessment = general_editorial.assess(row['title'] + ' ' + row['summary'])
     topics = assessment['topics'] if assessment['basis'] == 'headline' else row['hints'].split(',')
     matches = {ROUTES.get(t, t) for t in topics} & PROFILES.keys()
@@ -108,6 +113,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
                            'ON CONFLICT DO NOTHING', (*key, json.dumps(result, ensure_ascii=False)))
         identity = result['identity'] if result['confidence'] >= 0.8 else None
         group = [topic, identity or ref]
+        if topic == 'github':
+            # Even a confident model can label two different projects simply "v1".
+            group = [topic, row['url']]
         event_id = hashlib.sha256(json.dumps(group, ensure_ascii=False).encode()).hexdigest()
         groups[event_id].append(result | {'revision': ref, 'topic': topic, 'url': row['url']})
     candidates = []

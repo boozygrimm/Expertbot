@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import aiohttp
 from news_prototype import article_fetch, news_sources, owner_discovery
@@ -76,6 +77,29 @@ SOURCE_CONCURRENCY = 8
 PER_HOST_CONCURRENCY = 4
 
 
+def _new_projects(data, since, now):
+    from news_prototype.general_sources import valid_repository
+    response = json.loads(data)
+    if not isinstance(response, dict) or not isinstance(response.get('items'), list):
+        raise ValueError('Нет списка проектов GitHub')
+    items = []
+    for repo in response['items'][:30]:
+        if not isinstance(repo, dict) or not valid_repository(repo.get('full_name')):
+            continue
+        if any(repo.get(key) is not False for key in ('fork', 'private', 'archived', 'disabled')):
+            continue
+        created = repo.get('created_at')
+        date = news_sources.parse_date(created) if isinstance(created, str) else None
+        description = repo.get('description')
+        if not date or not since <= date <= now or not isinstance(description, str) or not description.strip():
+            continue
+        name = repo['full_name']
+        # Star counts change on every poll. They order discovery, never identify a revision.
+        items.append(dict(source='GitHub', title=name, url='https://github.com/' + name.lower(),
+                          published_at=date.isoformat(), summary=' '.join(description.split())[:1200]))
+    return items
+
+
 async def collect(*, now: datetime | None = None, fetch=None, sources=None, cycle=None) -> tuple[list[dict], list[str]]:
     """Collect bounded public pages. A failing source doesn't hide the others.
 
@@ -126,7 +150,12 @@ async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=
             async def read_source(source):
                 source_id, name = source['id'], source['name']
                 location = source['location']
-                if source['kind'] == 'telegram':
+                if source['kind'] == 'github':
+                    start = since.strftime('%Y-%m-%dT%H:%M:%SZ')
+                    params = urlencode({'q': f'created:>={start} fork:false archived:false is:public',
+                                        'sort': 'stars', 'order': 'desc', 'per_page': 30})
+                    items = _new_projects(await get(session, location + '?' + params), since, now)
+                elif source['kind'] == 'telegram':
                     data = await get(session, 'https://t.me/s/' + location)
                     items = owner_discovery.parse_channel(data, since=since, now=now, channel=location, source=name)
                 else:

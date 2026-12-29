@@ -15,6 +15,18 @@ from contextlib import closing, contextmanager
 from news_prototype import article_fetch, news_sources, owner_discovery
 
 
+_EVENT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS event_versions (
+    event_id TEXT NOT NULL,
+    version INTEGER NOT NULL CHECK(version > 0),
+    headline TEXT NOT NULL,
+    topic TEXT NOT NULL CHECK(topic IN ('science', 'technology', 'games', 'humor', 'github')),
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (event_id, version)
+) WITHOUT ROWID;
+"""
+
+
 @contextmanager
 def open_store(path, *, max_bytes: int | None = None):
     """Open a local database for one synchronous worker, never across threads."""
@@ -28,7 +40,7 @@ def open_store(path, *, max_bytes: int | None = None):
             pages = max_bytes // page
             if db.execute(f'PRAGMA max_page_count={pages}').fetchone()[0] > pages:
                 raise ValueError('Файл уже превышает лимит SQLite')
-        db.executescript("""
+        db.executescript(f"""
             BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS publications (
                 revision TEXT PRIMARY KEY NOT NULL,
@@ -48,14 +60,7 @@ def open_store(path, *, max_bytes: int | None = None):
                 source_id TEXT NOT NULL,
                 PRIMARY KEY (revision, source_id)
             ) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS event_versions (
-                event_id TEXT NOT NULL,
-                version INTEGER NOT NULL CHECK(version > 0),
-                headline TEXT NOT NULL,
-                topic TEXT NOT NULL CHECK(topic IN ('science', 'technology', 'games', 'humor')),
-                recorded_at TEXT NOT NULL,
-                PRIMARY KEY (event_id, version)
-            ) WITHOUT ROWID;
+            {_EVENT_SCHEMA}
             CREATE TABLE IF NOT EXISTS event_publications (
                 event_id TEXT NOT NULL,
                 version INTEGER NOT NULL,
@@ -153,7 +158,25 @@ def open_store(path, *, max_bytes: int | None = None):
             CREATE INDEX IF NOT EXISTS quota_window ON quota_reservations(scope, at);
             COMMIT;
         """)
+        _upgrade_event_topics(db)
         yield db
+
+
+def _upgrade_event_topics(db):
+    """SQLite cannot extend a CHECK in place. Preserve all pinned event references."""
+    schema = db.execute("SELECT sql FROM sqlite_schema WHERE name='event_versions'").fetchone()[0]
+    if "'github'" in schema:
+        return
+    db.execute('PRAGMA foreign_keys = OFF')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute(_EVENT_SCHEMA.replace('IF NOT EXISTS event_versions', 'expanded_events'))
+        db.execute('INSERT INTO expanded_events SELECT event_id, version, headline, topic, recorded_at FROM event_versions')
+        db.execute('DROP TABLE event_versions')
+        db.execute('ALTER TABLE expanded_events RENAME TO event_versions')
+        if db.execute('PRAGMA foreign_key_check').fetchone():
+            raise sqlite3.IntegrityError('Нарушены связи событий')
+    db.execute('PRAGMA foreign_keys = ON')
 
 
 def record_publication(db: sqlite3.Connection, item: dict, *, observed_at: datetime) -> str:
