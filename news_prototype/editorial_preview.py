@@ -3,7 +3,9 @@
 Run synchronously in the editorial worker. Only assessments and reservations are
 persisted. Evidence metadata comes from a separate source review, NOT the LLM.
 """
+from collections.abc import Mapping
 from datetime import date
+import time
 import hashlib
 import json
 import re
@@ -63,6 +65,46 @@ def free_catalog():
     return sorted(eligible, key=lambda name: eligible[name], reverse=True)
 
 
+def _rate_limit(response, now):
+    """Allowlisted diagnostics only: upstream bodies can contain private context."""
+    from email.utils import parsedate_to_datetime
+    try:
+        error = response.json()['error']
+    except (ValueError, KeyError, TypeError):
+        error = {}
+    if not isinstance(error, dict):
+        error = {}
+    meta = error.get('metadata', {})
+    message = str(error.get('message', '')).lower()
+    reason = 'rate_limit_unknown'
+    if 'free-models-per-day' in message or 'daily limit' in message:
+        reason = 'daily_limit'
+    elif 'per minute' in message or 'per-minute' in message:
+        reason = 'minute_limit'
+    elif 'rate-limited upstream' in message or 'rate limited upstream' in message:
+        reason = 'upstream_limit'
+    until = now + 60
+    nested = meta.get('headers') if isinstance(meta, dict) else None
+    for headers in (getattr(response, 'headers', None), nested):
+        if not isinstance(headers, Mapping):
+            continue
+        for field, value in headers.items():
+            field, value = str(field).lower(), str(value).strip()
+            if field == 'retry-after':
+                if re.fullmatch(r'[0-9]{1,9}', value):
+                    until = max(until, now + int(value))
+                else:
+                    try:
+                        date_value = parsedate_to_datetime(value)
+                        if date_value.tzinfo:
+                            until = max(until, int(date_value.timestamp()))
+                    except (ValueError, TypeError, OverflowError, OSError):
+                        pass
+            if field == 'x-ratelimit-reset' and re.fullmatch(r'[0-9]{10}(?:[0-9]{3})?', value):
+                until = max(until, int(value) if len(value) == 10 else (int(value) + 999) // 1000)
+    return reason, until
+
+
 def _route_error(response):
     if response.status_code != 404:
         return 'http_error'
@@ -118,6 +160,10 @@ class FreeModel:
         import requests
         if self.stopped or (self.paused and self.paused()):
             raise ValueError('Маршрут остановлен')
+        pause = self.db.execute("SELECT resume_at FROM provider_pauses WHERE scope='openrouter'").fetchone()
+        if pause and pause[0] > time.time():
+            self.stopped = True
+            raise ValueError('Ожидание после ограничения OpenRouter')
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
         # Conservative local units: UTF-8 bytes plus output allowance, not billed usage.
@@ -137,6 +183,15 @@ class FreeModel:
             sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True
+                if response.status_code == 429:
+                    reason, until = _rate_limit(response, int(time.time()) + 1)
+                    sample.update(reason=reason, resume_at=until)
+                    with self.db:
+                        self.db.execute('''INSERT INTO provider_pauses VALUES ('openrouter', ?, ?, ?)
+                            ON CONFLICT(scope) DO UPDATE SET resume_at=excluded.resume_at,
+                            reason=excluded.reason, model=excluded.model
+                            WHERE excluded.resume_at > provider_pauses.resume_at''', (until, reason, self.model))
+                    raise ValueError('Ограничение OpenRouter')
                 sample['reason'] = _route_error(response)
                 if response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint':
                     raise RouteUnavailable('Сервис недоступен')

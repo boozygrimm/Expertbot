@@ -150,6 +150,9 @@ def open_store(path, *, max_bytes: int | None = None):
                 result TEXT NOT NULL,
                 PRIMARY KEY (revision, profile, model)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS provider_pauses (
+                scope TEXT PRIMARY KEY, resume_at INTEGER NOT NULL, reason TEXT NOT NULL, model TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS quota_reservations (
                 scope TEXT NOT NULL,
                 at INTEGER NOT NULL,

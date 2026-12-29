@@ -499,12 +499,19 @@ def trial(root, *, key='', model=None):
             for action in ('collect', 'shortlist', 'prepare', 'preview'):
                 stage = action
                 if action == 'shortlist' and model is None:
+                    with editorial_store.open_store(root / 'editorial.db', max_bytes=settings['max_bytes']) as db:
+                        pause = db.execute("SELECT * FROM provider_pauses WHERE scope='openrouter'").fetchone()
+                    if pause and pause['resume_at'] > time.time():
+                        report.update(result='rate_limited', reason=pause['reason'], resume_at=pause['resume_at'])
+                        break
                     stage = 'catalog'
                     try:
                         routes = editorial_preview.free_catalog()
                     except (ValueError, TypeError, KeyError, OSError):
                         report['result'] = 'catalog_unavailable'
                         break
+                    if pause and pause['reason'] == 'upstream_limit' and pause['resume_at'] > time.time() - 3600:
+                        routes.sort(key=lambda name: name == pause['model'])
                     report['routes'] = routes[:2]
                     if not routes:
                         report['result'] = 'no_free_routes'
@@ -564,6 +571,11 @@ def trial(root, *, key='', model=None):
             if report['result'] == 'no_candidates' and calls and calls[-1]['status'] != 200:
                 report['result'] = {429: 'rate_limited', 401: 'authentication_failed',
                                     404: 'route_unavailable'}.get(calls[-1]['status'], 'provider_error')
+            for call in calls:
+                if call['status'] == 429:
+                    report.update(reason=call['reason'], resume_at=call['resume_at'])
+            if 'resume_at' in report:
+                report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()
             report['openrouter'] = dict(attempts=len(calls), switches=pool.switches if pool else 0,
                 http_errors=sum(c['status'] != 200 for c in calls),
                 usage_responses=sum('total_tokens' in c for c in calls),
