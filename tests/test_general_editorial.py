@@ -1632,7 +1632,7 @@ def test_gemini_outage_cooldown(desk, monkeypatch):
         with pytest.raises(error):
             client('review', 'JSON', {})
     assert post.call_count == 1
-    assert desk.execute("SELECT resume_at FROM provider_pauses WHERE scope='gemini'").fetchone()[0] >= p.time.time() + 59
+    assert desk.execute("SELECT resume_at FROM provider_pauses WHERE scope='model:gemini-3.5-flash-lite'").fetchone()[0] >= p.time.time() + 59
 
 
 @pytest.mark.parametrize('attempts,headers,expected', [(3, {}, 2), (1, {}, 1), (3, {'Retry-After': '180'}, 1)])
@@ -1667,3 +1667,24 @@ def test_gemini_config_rejects_invalid_settings(bad):
     from news_prototype.editorial_preview import gemini_settings
     with pytest.raises(ValueError):
         gemini_settings(bad)
+
+
+def test_flash_review_then_lite_on_outage(desk, monkeypatch):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'modelVersion': 'gemini-3.5-flash-lite', 'candidates': [
+        {'finishReason': 'STOP', 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
+    post = Mock(side_effect=[Mock(status_code=503, headers={}), ok, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    meter, clients = [], {}
+    for name, model in [('flash', p.FLASH), ('gemini', p.DIRECT['gemini'])]:
+        clients[name] = p.FreeModel(desk, key='fixture', model=model, provider='gemini', confirmed=True,
+            limits=editorial_store.PROVIDER_LIMITS, gemini={'interval_ms': 0})
+        clients[name].meter = meter
+    routes = p.ProviderRoutes(clients)
+    for _ in range(2):
+        assert routes('review', 'JSON', {}) == {'ok': True}
+    assert [m['model'] for m in meter] == [p.FLASH, p.DIRECT['gemini'], p.DIRECT['gemini']]
+    assert meter[-1]['model_version'] == p.DIRECT['gemini']

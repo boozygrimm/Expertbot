@@ -812,6 +812,11 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     limits=limits, provider=name, confirmed=True, gemini=gemini)
                 client.paused, client.meter = paused, meter
                 clients[name] = client
+                if name == 'gemini' and gemini['review_model'] == editorial_preview.FLASH:
+                    flash = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.FLASH,
+                        limits=limits, provider=name, confirmed=True, gemini=gemini)
+                    flash.paused, flash.meter = paused, meter
+                    clients['flash'] = flash
             if config.get('model'):
                 pool = trial_key or Rotation(_parse_keys('OPENROUTER_KEYS', _secret(model_key)))
                 history = [c for c in meter or [] if c.get('provider') == 'openrouter']
