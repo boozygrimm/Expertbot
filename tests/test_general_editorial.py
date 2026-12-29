@@ -386,3 +386,108 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
     assert 'сбой при сохранении' in result['messages'][0]
     assert 'В одной партии' not in result['messages'][0]
     assert store.last_delivered(desk, 123, event)['version'] == 1
+
+
+def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
+    from news_prototype import editorial_store as store
+    from news_prototype.editorial_preview import preview, SECTIONS
+    documents, dossiers, calls = {}, {}, Counter()
+    titles = ['Физики измерили время остывания керамики', 'Астрономы уточнили орбиту спутника',
+              'Процессор стал экономичнее', 'Смартфон получил сменный модуль камеры',
+              'MapKit: построение карт без сети', 'ReadDesk: каталог статей',
+              'Видеоигра «Маяк» получила кооператив', 'Видеоигра «Полюс» вышла на консоли',
+              'Юмор: комикс недели о буднях программиста', 'Мем о забытых паролях']
+    for i, title in enumerate(titles):
+        docs = {}
+        for j, domain in enumerate(('author.example', 'journal.example')):
+            url = f'https://{domain}/{i}'
+            if i in (4, 5):
+                if not j:
+                    url = f'https://github.com/sample/project{i}'
+                # Second coverage is an additional source, not another GitHub release.
+            ref = store.record_publication(desk, dict(source_id='github' if 'github.com' in url else 'wire',
+                title=f'{i} {title}', url=url, published_at=NOW.isoformat()), observed_at=NOW)
+            docs[ref] = dict(url=url, origin=url, author=domain, primary=not j, full_text=True,
+                             published_at=NOW.isoformat(timespec='microseconds'),
+                             text=('Сообщение автора: ' if not j else 'Обзор редакции: ') + title)
+        documents.update(docs)
+        if i in (4, 5):
+            dossiers[next(iter(docs))] = docs
+    with desk:
+        desk.execute("INSERT INTO source_status VALUES ('github','GitHub','https://github.com','github','',NULL,2,0)")
+
+    # Two supporting GitHub documents have no profile; add two low-scoring candidates.
+    publish(desk, 'routine1', '10 Смартфон minor')
+    publish(desk, 'routine2', '11 Видеоигра minor')
+
+    class BatchEditor:
+        model = 'batch-example'
+
+        def __call__(self, stage, prompt, data):
+            calls[stage] += 1
+            if stage == 'batch':
+                return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
+                        for key, entry in reversed(list(data['entries'].items()))}
+            docs = data['documents']
+            title = docs['1']['text'].split(': ', 1)[1]
+            return dict(headline=title, background='Предыстория для проверки разбиения. ' * 6,
+                        impact='Возможные последствия. ' * 4, material_update=False,
+                        claims={title: {n: ['supports', title] for n in docs}})
+
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=BatchEditor(), documents=documents,
+                   dossiers=dossiers, assessments=4, batch_size=5, reviews=10)
+    result = preview(desk, 123, **options)
+    assert calls == {'batch': 4, 'review': 10}
+    assert result['stats']['below_threshold'] == 2
+    assert len(result['messages']) > 1 and result['stats']['included'] == 10
+    assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
+    assert all(label in '\n'.join(result['messages']) for label in SECTIONS.values())
+    repeat = preview(desk, 123, **options)
+    assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
+    assert repeat['messages'] == result['messages']
+
+
+def test_bad_batch_never_caches_partial_or_misattributed_scores(desk):
+    from news_prototype.editorial_preview import preview
+    from unittest.mock import Mock
+    docs = demo_sources(desk)
+    model = Mock(model='wrong-index', return_value={'1': rate({'title': 'Игра'}, 'games', 'test'), '3': {}})
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                     dossiers=docs, assessments=1, batch_size=5, reviews=1)
+    assert result['stats']['failed'] == 1 and not result['messages']
+    assert not desk.execute('SELECT 1 FROM assessments').fetchone()
+    assert model.call_count == 1
+
+
+def test_reprints_with_extra_byline_do_not_spend_review_budget(desk):
+    from news_prototype.editorial_preview import preview
+    docs = demo_sources(desk)
+    for doc in next(iter(docs.values())).values():
+        doc['text'] = ' '.join(f'слово{i}' for i in range(70)) + ' два игрока ' + doc['url']
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                     dossiers=docs, assessments=2, reviews=1)
+    assert list(result['skipped'].values()) == [['insufficient_corroboration']]
+    assert 'reviews' not in result['stats']
+
+
+def test_batch_budget_charges_once_and_rejects_duplicate_numbers(desk):
+    import json
+    from unittest.mock import Mock
+    from news_prototype.editorial_preview import _unique_fields
+    from news_prototype.editorial_selection import shortlist
+    with pytest.raises(ValueError):
+        json.loads('{"1": {}, "1": {}}', object_pairs_hook=_unique_fields)
+    for i in range(7):
+        publish(desk, str(i), f'Новая видеоигра {i}')
+    reserve = Mock(return_value=True)
+    seen = []
+    def evaluate(entries):
+        seen.append(len(entries))
+        return [rate(*entry) for entry in entries]
+    options = dict(now=NOW, budget=1, batch_size=5, model='fixture', evaluate=evaluate, reserve=reserve)
+    _, first = shortlist(desk, **options)
+    assert first['deferred'] == 2 and reserve.call_count == 1
+    _, second = shortlist(desk, **options)
+    assert second['cached'] == 5 and seen == [5, 2] and reserve.call_count == 2
+    _, third = shortlist(desk, **options)
+    assert third['cached'] == 7 and reserve.call_count == 2
