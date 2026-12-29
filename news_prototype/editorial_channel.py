@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 from urllib.parse import urlsplit
 
+from news_prototype.editorial_layout import html_body, fit_photo
 from news_prototype.editorial_preview import SECTIONS
 
 DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=45, images='auto', batches=8, reviews=15)
@@ -107,7 +108,7 @@ async def picture(post, pages, mode):
             try:
                 from news_prototype.news_image_fetch import fetch_thumbnail
                 jpeg = await asyncio.wait_for(fetch_thumbnail(media['url'], article=media['kind'] == 'article_image'), 8)
-                return jpeg, 'original'
+                return fit_photo(jpeg), 'original'
             except Exception:
                 # Optional art must never discard a finished article.
                 break
@@ -166,7 +167,7 @@ async def render(root, posts, pages, now, cfg, paused):
         links = [f'<a rel="noreferrer" href="{escape(url)}">{escape(urlsplit(url).hostname or "Ссылка")}</a>'
                  for url in item['urls'] if url.startswith('https://')]
         html.append(f'<article id="p{item["id"]}"><small>{stamp} · {label}</small><h2>{escape(heading)}</h2>'
-                    f'{image}<p>{escape(body)}</p>{escape(attribution.partition(":")[0])}: {" · ".join(links)}</article>')
+                    f'{image}{html_body(body.splitlines())}{escape(attribution.partition(":")[0])}: {" · ".join(links)}</article>')
     with tempfile.NamedTemporaryFile(dir=root, mode='w', encoding='utf-8', delete=False) as f:
         json.dump(dict(dry_run=True, day=now.date().isoformat(), items=manifest), f, ensure_ascii=False)
     os.replace(f.name, root / 'channel-plan.json')

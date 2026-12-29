@@ -636,7 +636,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     data['avoid_openings'] = openings[-8:]
     prompt += (' В этом материале начни ' + LEADS[len(openings) % len(LEADS)] +
                '. Не начинай с «Представь». В avoid_openings только уже использованные начала, не повторяй их. '
-               'Чередуй длины абзацев, не вставляй дежурные реплики про инженеров и редакцию.')
+               'Пиши короткими абзацами по одной мысли, без разметки. Эмодзи только по смыслу, не для украшения. Чередуй длины абзацев, не вставляй дежурные реплики про инженеров и редакцию.')
     cached = cache.get(fingerprint)
     if cached is None:
         if getattr(model, 'stopped', False) is True:

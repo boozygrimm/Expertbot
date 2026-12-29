@@ -1768,8 +1768,9 @@ async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
     assert blocks[1]['type'] == 'photo' and len(blocks[2]['text']) > 1024
     assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))
     assert await ch.picture(post, pages, 'original') == ('', 'none')
-    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(return_value='jpeg'))
-    assert await ch.picture(post, pages, 'auto') == ('jpeg', 'original')
+    jpeg = ch.drawing('games')
+    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(return_value=jpeg))
+    assert await ch.picture(post, pages, 'auto') == (jpeg, 'original')
     (tmp_path / 'channel.json').write_text('{"spacing":0}')
     with pytest.raises(ValueError):
         ch.settings(tmp_path)
@@ -1886,6 +1887,7 @@ def test_manual_channel_delivery(tmp_path, failure):
             return dict(status='administrator', can_post_messages=True)
         assert method == 'sendRichMessage' and data['chat_id'] == -1001 and data['disable_notification'] == 'true'
         blocks = json.loads(data['rich_message'])['blocks']
+        assert blocks[0]['text'] == {'type': 'bold', 'text': 'Кот'}
         assert blocks[1]['photo']['media'] == 'attach://image' and files['image'][1][:2] == b'\xff\xd8'
         assert blocks[-1]['text'] == '#Наука' and blocks[-2]['text']['type'] == 'url'
         assert blocks[-2]["text"]["text"] == "Источник"
@@ -1906,3 +1908,20 @@ def test_manual_channel_delivery(tmp_path, failure):
     failure_before, failure = failure, 'ok'
     pub.publish(tmp_path, db, call, cid, bool)
     assert len(sends) == (2 if failure_before == 'reject' else 1)
+
+
+def test_channel_mobile_layout():
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    from news_prototype.editorial_layout import html_body, fit_photo, paragraphs
+    line = ('В Steam началась распродажа интересных игр. ' * 12).strip()
+    assert ' '.join(paragraphs([line])) == line
+    html = html_body([line, 'Редакция тоже купила <игру>.'])
+    assert html.count('<p>') >= 3 and html.count('<strong>Steam</strong>') == 1
+    assert '<em>Редакция тоже купила &lt;игру&gt;.</em>' in html
+    raw = BytesIO()
+    Image.new('RGB', (120, 240), 'white').save(raw, format='JPEG')
+    fitted = fit_photo(base64.b64encode(raw.getvalue()))
+    with Image.open(BytesIO(base64.b64decode(fitted))) as img:
+        assert img.size == (240, 240) and img.getpixel((120, 239))[0] > 240
