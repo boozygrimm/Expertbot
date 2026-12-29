@@ -306,3 +306,44 @@ async def test_owner_removed_news_survives_retention_and_repoll():
     updated = one | {'published_at': later.isoformat()}
     assert (await queue.poll(db, now=later, fetch=AsyncMock(return_value=([updated], []))))[0] == 0
     assert (await db.news_general_candidates.find_one({'_id': saved['_id']}))['hidden'] is True
+
+
+@pytest.mark.asyncio
+async def test_publication_revisions_preserve_content_and_merge_sources():
+    from news_prototype import editorial_store as store
+    db = make_test_db()
+    await store.ensure_indexes(db)
+    await store.ensure_indexes(db)
+    url = 'https://example.com/news'
+    await db.news_general_candidates.insert_one({'url': url, 'stage': 'hidden'})
+    await db.news_owner_daily_items.insert_one({'url': url, 'title': 'Old'})
+    feed = RSS.replace(b'</item>', b'<description>First report</description></item>')
+    sources = [{'kind': 'rss', 'name': 'News', 'id': 'wire', 'location': 'https://example.com/rss',
+                'enabled': True, 'topic_hint': 'science'}]
+    rows, failed = await discovery.collect(now=NOW, sources=sources, fetch=AsyncMock(return_value=feed))
+    assert not failed
+    story = rows[0]
+    first = await store.record_publication(db, story, observed_at=NOW)
+    again = dict(story, source_id='second', original_url=url)
+    assert await store.record_publication(db, again, observed_at=NOW + timedelta(hours=1)) == first
+    assert await store.record_publication(db, story, observed_at=NOW) == first
+    revised = await store.record_publication(db, dict(story, summary='Correction'), observed_at=NOW + timedelta(hours=2))
+    assert revised != first
+    assert await db.news_publications.count_documents({'url': url}) == 2
+    saved = await db.news_publications.find_one({'_id': first})
+    assert saved['original_url'] == url + '?utm_source=x'
+    assert saved['summary'] == 'First report' and set(saved['source_ids']) == {'wire', 'second'}
+    assert saved['first_seen_at'].replace(tzinfo=timezone.utc) == NOW
+    assert saved['last_seen_at'].replace(tzinfo=timezone.utc) == NOW + timedelta(hours=1)
+    assert await db.news_general_candidates.count_documents({'stage': 'hidden'}) == 1
+    assert await db.news_owner_daily_items.count_documents({'title': 'Old'}) == 1
+
+
+@pytest.mark.asyncio
+async def test_publication_never_substitutes_collection_time_for_unknown_date():
+    from news_prototype import editorial_store as store
+    db = make_test_db()
+    for date in (None, 'bad', '2026-01-02T11:00', (NOW + timedelta(days=1)).isoformat()):
+        with pytest.raises(ValueError):
+            await store.record_publication(db, dict(item('https://example.com/news'), published_at=date), observed_at=NOW)
+    assert await db.news_publications.count_documents({}) == 0

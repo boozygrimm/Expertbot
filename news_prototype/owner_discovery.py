@@ -127,6 +127,7 @@ def _clean_feed(items: list[dict], now: datetime) -> list[dict]:
             title = re.sub(r'\s+', ' ', item['title']).strip()[:180]
             if len(url) <= 500 and title and date and date <= now:
                 results.append({'source': item['source'], 'title': title, 'url': url,
+                                'original_url': item['url'], 'summary': item.get('summary', ''),
                                 'published_at': date.isoformat()})
         except (article_fetch.ArticleError, KeyError, TypeError):
             continue
