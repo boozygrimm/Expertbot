@@ -434,6 +434,7 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
             if stage == 'batch':
                 return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
                         for key, entry in reversed(list(data['entries'].items()))}
+            assert len(data["avoid_openings"]) == min((calls["review"] - 1) % 10, 8)
             docs = data['documents']
             title = docs['1']['text'].split(': ', 1)[1]
             return dict(headline=title, body='Длинная статья для проверки разбиения. ' * 10, material_update=False,
@@ -1450,7 +1451,7 @@ def test_editorial_conflict_and_sensitive_claims(desk):
             if stage == 'assess':
                 return rate(data, 'games', prompt)
             return dict(headline='Когда можно будет сыграть вдвоём?', body='У двух источников разные даты.', claims={self.statement: {
-                i: ['contradicts' if 'отложен' in d['text'] else 'supports', d['text']]
+                i: ['contradicts' if 'отложен' in d['text'] else 'supports', 1]
                 for i, d in data['documents'].items()}})
     model = Reporter()
     def run():
@@ -1802,3 +1803,63 @@ def test_channel_reuse_only_intact_same_revision(desk):
         pages = {ref: {'error': 'unavailable'}}
         w.local_evidence(desk, [], pages, NOW, {}, {ref: page | dict(text=text)})
         assert ('error' not in pages[ref]) == (text == 'Оригинал')
+
+
+def test_story_passage_ids_and_direct_speech(desk):
+    from news_prototype import editorial_preview as p
+    class Writer(FixtureEditor):
+        body = 'Теперь можно играть вдвоём.'
+        def __call__(self, stage, instructions, data):
+            result = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                assert data['documents']['1']['text'].startswith('[1] ')
+                result['body'] = self.body
+                result['claims'] = {'В игре появился кооператив.': {i: ['supports', 1] for i in data['documents']}}
+            return result
+    model = Writer()
+    args = dict(now=NOW, day=NOW.date(), slot='morning', model=model, dossiers=demo_sources(desk), assessments=2, reviews=1)
+    result = p.preview(desk, 123, **args)
+    entry, = result['evidence'].values()
+    assert all('два игрока' in value[1] for value in entry['claims']['В игре появился кооператив.'].values())
+    model.body = 'Автор заявил: «Куплю остров». '
+    assert list(p.preview(desk, 123, **args)['skipped'].values()) == [['quotation_mismatch']]
+    with pytest.raises(KeyError):
+        p._citation(['supports', 0], ['факт'])
+
+
+def test_groq_retries_same_batch_on_400(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as p, editorial_store
+    bad = Mock(status_code=400)
+    bad.json.return_value = {'error': {'code': 'json_validate_failed'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'choices': [{'finish_reason': 'stop', 'message': {'content': '{}'}}]}
+    post = Mock(side_effect=[bad, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    model = p.FreeModel(desk, key='fixture', provider='groq', confirmed=True,
+                        model=p.DIRECT['groq'], limits=editorial_store.PROVIDER_LIMITS)
+    assert model('batch', 'JSON', {'entries': {'1': {}}}) == {}
+    first, second = [c.kwargs['json'] for c in post.call_args_list]
+    assert first['messages'] == second['messages'] and 'response_format' not in second and not model.stopped
+
+
+def test_search_without_jsonld_still_requires_full_matching_article(desk):
+    from news_prototype import editorial_store as store, editorial_worker as w
+    src = publish(desk, 'game', 'Видеоигра вышла')
+    url = 'https://press.example/article'
+    ref = store.record_publication(desk, dict(source_id='extra_search', title='Игра', url=url,
+                                   published_at=NOW.isoformat()), observed_at=NOW)
+    meta = dict(author='Desk', canonical=url, published_at=NOW.isoformat(), article_markup=True)
+    page = dict(url=url, requested=url, resolved=url, declared=url, related=[src],
+                text='Подробности о выходе новой игры. ' * 12, published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=meta, flags=['verify_search_hit'])
+    def check():
+        page['digest'] = w._digest(page)
+        return w.automatic_decisions(desk, {src: {}, ref: page}, {})
+    assert check()[ref]['primary'] is False
+    meta['has_structured'] = True
+    assert not check()
+    meta['has_structured'] = False
+    page['text'] += 'Читать далее'
+    assert not check()

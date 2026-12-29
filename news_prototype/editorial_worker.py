@@ -435,7 +435,6 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             if not page.get('metadata', {}).get('matched_article'):
                 reasons[ref] = 'search_missing_metadata'
             if (not page.get('related') or page.get('requested') != page['url']
-                    or not page['metadata'].get('matched_article')
                     or not any(r['source_id'] == 'extra_search' for r in rows)):
                 continue
             reasons[ref] = 'search_policy'
@@ -485,6 +484,13 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             reasons[ref] = 'possible_truncation'
             continue
         structured = meta.get('matched_article', {})
+        # A retrieved, attributed full article can be secondary without JSON-LD.
+        # Never override conflicting structured data, manual rules or redirects.
+        if (search and not structured and not meta.get('has_structured') and signed
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])
+                and any(r in pages and not pages[r].get('error') for r in page['related'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
         if signed and not structured and not (not search and text == row['summary'] and not meta.get('has_structured')):
             reasons[ref] = 'missing_structured_byline'
             continue

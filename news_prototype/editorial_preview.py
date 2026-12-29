@@ -37,7 +37,7 @@ REVIEW = (
 
 ARCHIVE = (
     ' Отдельно в том же JSON оставь для архива claims: {"главный факт по-русски": '
-    '{"1": ["supports", "дословный фрагмент документа 1"]}}. Номера — ключи documents. '
+    '{"1": ["supports", 1]}}. Ключ — номер документа, число после supports — номер фрагмента [1], [2] и т.д. из его text. Не копируй текст. Выбери фрагмент с фактом и цифрами. '
     'Достаточно сути, не разбирай статью по предложениям. В статье не давай медицинских советов и не выдумывай прямых цитат. Для возражения укажи contradicts вместо supports. '
     'Учти каждый документ; номера посторонних дополнений верни строками в массиве unrelated. '
     'В архиве только факты, никаких шуток.')
@@ -327,6 +327,9 @@ class FreeModel:
                 outage = exc
                 retry = True
             except RouteUnavailable:
+                if stage == 'batch' and getattr(self, 'retry_batch', False):
+                    self.retry_batch = self.stopped = False
+                    return self._request(stage, instruction, data, number, key, account, True)
                 if plain or stage != 'review' or not getattr(self, 'plain_review', False):
                     raise
                 # One compatibility attempt, still require valid JSON locally.
@@ -372,7 +375,7 @@ class FreeModel:
                            reasoning_effort='low', response_format={'type': 'json_object'})
             if plain:
                 payload.pop('response_format')
-            if stage == 'batch' and data.get('entries'):
+            if stage == 'batch' and not plain and data.get('entries'):
                 payload['response_format'] = _batch_format(data['entries'])
         elif self.provider == 'gemini':
             headers = {'x-goog-api-key': key}
@@ -419,8 +422,10 @@ class FreeModel:
                             WHERE excluded.resume_at > provider_pauses.resume_at''', (pause_scope, until, reason, self.model))
                     raise ProviderPaused('Ограничение провайдера')
                 if response.status_code == 400 and self.provider == 'groq' and stage == 'batch':
-                    sample['reason'] = 'batch_request_rejected'
-                    raise selection.BatchError('batch_request')
+                    sample['reason'] = _route_error(response)
+                    self.retry_batch = not plain and sample['reason'] != 'context_length'
+                    self.stopped = False
+                    raise RouteUnavailable('Groq отклонил пакет')
                 sample['reason'] = _route_error(response)
                 if self.provider == 'gemini' and response.status_code in (500, 502, 503, 504):
                     headers = getattr(response, 'headers', None)
@@ -573,13 +578,49 @@ WRITING = {
 }
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now):
+LEADS = ('сразу с события', 'с неожиданной детали', 'с короткого вопроса',
+         'с бытовой сценки', 'с парадокса', 'с сухой новости, а затем смени интонацию')
+
+
+def _passages(text):
+    # Use genuine spans instead of asking the writer to reproduce punctuation.
+    text = ' '.join(text.split())
+    parts = []
+    while len(text) > 520:
+        end = max(text.rfind(mark, 260, 520) for mark in ('. ', '! ', '? ')) + 1
+        if not end:
+            end = text.rfind(' ', 260, 520)
+        if end < 1:
+            end = 520
+        parts.append(text[:end])
+        text = text[end:].lstrip()
+    if text:
+        parts.append(text)
+    return parts
+
+
+def _citation(value, passages):
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise ValueError('Неверная позиция')
+    stance, fragment = value
+    if type(fragment) is int or (isinstance(fragment, str) and re.fullmatch(r'\[?[0-9]{1,3}\]?', fragment)):
+        index = int(str(fragment).strip('[]'))
+        if not 1 <= index <= len(passages):
+            raise KeyError('fragment')
+        return [stance, passages[index-1]]
+    return value  # Old literal citations must still match, including cached responses.
+
+
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, openings):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
             'previous': list(previous['claims']) if previous else []}
+    passages = {n: _passages(doc['text']) for n, doc in data['documents'].items()}
+    for n, parts in passages.items():
+        data['documents'][n]['text'] = '\n'.join(f'[{i}] {part}' for i, part in enumerate(parts, 1))
     for row in group['reports']:
         subject = next((t[8:].strip() for t in row.get('tags', []) if t.startswith('history:')), '')
         if subject and row['revision'] in docs:
@@ -589,8 +630,13 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
                 stats['history_hits'] += len(data['history'])
                 break
     prompt = RULES + REVIEW + style + WRITING[group['topic']] + ARCHIVE
+    # Moving a finished article to another slot must not cause a second paid-in-quota review.
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    data['avoid_openings'] = openings[-8:]
+    prompt += (' В этом материале начни ' + LEADS[len(openings) % len(LEADS)] +
+               '. Не начинай с «Представь». В avoid_openings только уже использованные начала, не повторяй их. '
+               'Чередуй длины абзацев, не вставляй дежурные реплики про инженеров и редакцию.')
     cached = cache.get(fingerprint)
     if cached is None:
         if getattr(model, 'stopped', False) is True:
@@ -622,7 +668,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         key = _prose(statement, 600)
         if key in claims:
             raise ValueError('Повтор факта')
-        claims[key] = {numbered[n]: citation for n, citation in citations.items()}
+        claims[key] = {numbered[n]: _citation(citation, passages[n]) for n, citation in citations.items()}
     unrelated = result.get('unrelated', [])
     if not isinstance(unrelated, list):
         raise ValueError('Неверный список посторонних материалов')
@@ -640,6 +686,14 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     if not fresh:
         return None, ['no_new_claims']
     headline = _prose(result['headline'], 180)
+    speech = r'(?:сказал[аи]?|заявил[аи]?|пишет|сообщил[аи]?|отметил[аи]?)'
+    quoted = r'[«“"]([^»”"]+)[»”"]'
+    prose = headline + ' ' + article
+    quotes = re.findall(speech + r'\s*[:—,]\s*' + quoted, prose, re.I)
+    quotes += re.findall(quoted + r'[,!.?]?\s*[—–-]\s*' + speech, prose, re.I)
+    for quote in quotes:
+        if not any(' '.join(quote.split()) in ' '.join(doc['text'].split()) for doc in docs.values()):
+            return None, ['quotation_mismatch']
     if selection.medical_claim(headline) and not any(selection.medical_claim(c) for c in fresh):
         return None, ['medical_evidence']
     if not all(selection.readable_summary(t) for t in (headline, article, *fresh) if t):
@@ -763,6 +817,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
     cache = {} if review_cache is None else review_cache
     coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
     posts = []
+    openings = []
     sections = {topic: [] for topic in SECTIONS}
     for group in groups:
         key = group['event_id']
@@ -784,7 +839,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, openings)
         except KeyError:
             skipped[key] = ['review_reference']
             continue
@@ -798,6 +853,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             skipped[key] = problems
             continue
         evidence[key]['base_version'] = current['version'] if current else 0
+        openings.append(' '.join(story.splitlines()[1].split()[:7])[:90])
         sections[group['topic']].append((key, story))
     for topic, label in SECTIONS.items():
         first = True
