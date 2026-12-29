@@ -78,8 +78,9 @@ def prepare(item):
     label, urls = blocks[-1]['text'].split(': ', 1)
     if label not in ('Автор пишет', 'Источник', 'Источники'):
         raise ValueError('Неизвестный источник')
-    for i, url in enumerate(urls.split(' · '), 1):
-        link = dict(type='url', url=validate_url(url), text=label if label != 'Источники' else f'Источник {i}')
+    links = urls.split(' · ')
+    for i, url in enumerate(links, 1):
+        link = dict(type='url', url=validate_url(url), text='Источник' if len(links) == 1 else f'Источник {i}')
         output.append(dict(type='paragraph', text=link))
     tag = '#GitHub' if item['topic'] == 'github' else '#' + SECTIONS[item['topic']]
     output.append(dict(type='paragraph', text=tag))

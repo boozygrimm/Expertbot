@@ -511,7 +511,7 @@ def test_reprints_with_extra_byline_are_not_independent(desk):
         doc['text'] = ' '.join(f'слово{i}' for i in range(70)) + ' два игрока ' + doc['url']
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
                      dossiers=docs, assessments=2, reviews=1)
-    assert 'Автор пишет: https://' in result['messages'][0]
+    assert 'Источники: https://' in result['messages'][0]
     assert result['stats']['reviews'] == 1
 
 
@@ -1512,7 +1512,7 @@ def test_five_single_source_stories_end_to_end(desk):
                            documents=documents, assessments=1, batch_size=5, reviews=5)
     assert result['stats']['included'] == 5 and result['stats']['reviews'] == 5
     text = '\n'.join(result['messages'])
-    assert text.count('Автор пишет: https://') == 5
+    assert text.count('Источник: https://') == 5
     assert 'Независимого подтверждения' not in text and 'проект не тестировала' not in text
     class Partial(Sample):
         def __call__(self, stage, prompt, data):
@@ -1888,6 +1888,7 @@ def test_manual_channel_delivery(tmp_path, failure):
         blocks = json.loads(data['rich_message'])['blocks']
         assert blocks[1]['photo']['media'] == 'attach://image' and files['image'][1][:2] == b'\xff\xd8'
         assert blocks[-1]['text'] == '#Наука' and blocks[-2]['text']['type'] == 'url'
+        assert blocks[-2]["text"]["text"] == "Источник"
         sends.append(method)
         if failure == 'timeout':
             raise TimeoutError

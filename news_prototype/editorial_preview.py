@@ -724,8 +724,6 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
                 label = 'За' if stance == 'supports' else 'Возражает'
                 lines.append(f"{label} · {links.index(docs[ref]['url']) + 1}: «{_prose(quote, 600)}»")
     attribution = 'Источник' if len(links) == 1 else 'Источники'
-    if 'single_account' in report['caveats'] and not report['disputed']:
-        attribution = 'Автор пишет'
     lines.append(attribution + ': ' + ' · '.join(links))
     story = '\n'.join(lines)
     evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
