@@ -7,7 +7,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import logging
 import uuid
-from news_prototype import collect_news, editorial_queue, editor_client
 
 logger = logging.getLogger(__name__)
 LEASE = timedelta(minutes=3)
@@ -29,6 +28,7 @@ async def _locked(locks, name, work):
 
 
 async def poll(db):
+    from news_prototype import collect_news
     async def work():
         results = await collect_news.collect_once(db.news_candidates, db.news_feed_cursors)
         for source_id, outcome in results.items():
@@ -38,6 +38,7 @@ async def poll(db):
 
 
 async def edit(db, key: str, model: str):
+    from news_prototype import editorial_queue, editor_client
     if not key:
         logger.warning('Подготовка новостей отключена: ключ Gemini не настроен')
         return

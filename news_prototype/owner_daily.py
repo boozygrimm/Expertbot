@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import os
 
-from news_prototype import owner_discovery, owner_trial
+from news_prototype import owner_discovery
 
 MSK = timezone(timedelta(hours=3))
 KEEP_DAYS = 7
@@ -22,6 +22,7 @@ async def enabled(db) -> bool:
     if settings and isinstance(settings.get('enabled'), bool):
         return settings['enabled']
     # Preserve the old opt-in rules until the owner explicitly changes the setting.
+    from news_prototype import owner_trial
     return (os.getenv('NEWS_OWNER_DAILY_ENABLED', '').strip() == '1'
             and os.getenv('NEWS_OWNER_DRAFT_ENABLED', '').strip() == '1'
             and owner_trial.enabled())

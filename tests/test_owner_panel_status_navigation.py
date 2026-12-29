@@ -50,7 +50,7 @@ async def test_status_read_only_reports_real_saved_state_even_when_off(ctx):
         await panel.control_action(ctx.cb, ctx.state)
         text = ctx.msg.edit_text.await_args.args[0]
         markup = ctx.msg.edit_text.await_args.kwargs['reply_markup']
-        assert 'Автоотбор · выключен' in text
+        assert 'Автосбор · выключен' in text
         assert 'Сохранено видимых новостей · 1' in text
         assert 'Черновиков готово к просмотру · 1' in text
         assert '02.01.2026 15:00 МСК' in text

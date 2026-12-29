@@ -33,9 +33,8 @@ async def test_disabled_defaults_missing_keys_and_drafts_stop_work():
     with patch.object(general_auto, 'keys_ready', return_value=False), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
         assert await general_auto.tick(db, 123, now=NOW, prepare=work) == 'off'
-        with pytest.raises(ValueError):
-            await general_auto.set_enabled(db, True)
-        await db.news_general_state.insert_one({'_id': 'automatic', 'enabled': True})
+        await general_auto.set_enabled(db, True)
+        assert await general_auto.enabled(db)
         assert await general_auto.tick(db, 123, now=NOW, prepare=work) == 'keys_missing'
         assert await general_auto.usage(db, NOW) == 0
     with patch.object(general_auto, 'keys_ready', return_value=True), \
@@ -146,10 +145,15 @@ async def test_scheduler_jobs_registered_but_off_do_not_call_collect_or_editor()
         scheduler = app_setup.create_scheduler()
         jobs = {job.func.__name__: job for job in scheduler.get_jobs()}
         assert jobs['collect_general_news'].trigger.interval == timedelta(minutes=30)
-        assert jobs['prepare_general_news'].trigger.interval == timedelta(minutes=15)
+        assert 'prepare_general_news' not in jobs
         await app_setup.collect_general_news()
-        await app_setup.prepare_general_news()
         poll.assert_not_awaited()
+        await general_auto.set_enabled(db, True)
+        with patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=False)), \
+             patch.object(general_auto, 'keys_ready', return_value=False):
+            await app_setup.collect_general_news()
+        poll.assert_awaited_once()
+        assert await general_auto.usage(db) == 0
         prepare.assert_not_awaited()
 
 
@@ -369,3 +373,14 @@ async def test_plain_async_shutdown_does_not_stop_the_scheduler_by_itself():
     # обёртка обязана уметь дождаться уже поставленной остановки.
     await stop_scheduler(scheduler)
     assert not scheduler.running
+
+
+@pytest.mark.asyncio
+async def test_legacy_opt_in_is_preserved_but_not_reactivated_for_old_scheduler():
+    db = make_test_db()
+    await db.news_general_state.insert_one({'_id': 'automatic', 'enabled': True})
+    assert await general_auto.enabled(db)
+    await general_auto.set_enabled(db, False)
+    assert await general_auto.set_enabled(db, True, expected_version=1)
+    row = await db.news_general_state.find_one({'_id': 'automatic'})
+    assert row['enabled'] is False and row['collect_enabled'] is True

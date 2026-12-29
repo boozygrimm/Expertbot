@@ -1,4 +1,4 @@
-"""Opt-in bounded background collection and draft preparation for the owner.
+"""Explicit bounded batch draft preparation for the owner.
 
 No Telegram sends, rendering or publishing. Budget counts attempts, not actual
 provider billing. Claimed candidates are never replayed after ambiguous failure.
@@ -12,7 +12,8 @@ import re
 import secrets
 
 from pymongo import ReturnDocument
-from news_prototype import general_editorial, general_queue, general_sources, news_scheduler, news_sources, owner_trial
+from news_prototype import general_editorial, general_queue, general_sources, news_scheduler, news_sources
+from news_prototype.general_collection import collect, enabled, set_enabled, setting_version
 
 MSK = timezone(timedelta(hours=3))
 DAILY_ATTEMPTS = 10
@@ -37,35 +38,6 @@ def day_key(now):
 def keys_ready() -> bool:
     from config import GEMINI_KEYS, GROQ_KEYS
     return bool(GEMINI_KEYS and GROQ_KEYS)
-
-
-async def enabled(db) -> bool:
-    settings = await db.news_general_state.find_one({'_id': 'automatic'}) or {}
-    return settings.get('enabled') is True
-
-
-async def setting_version(db) -> int:
-    row = await db.news_general_state.find_one({'_id': 'automatic'}) or {}
-    version = row.get('version', 0)
-    return version if type(version) is int and version >= 0 else 0
-
-
-async def set_enabled(db, value: bool, *, expected_version=None) -> bool:
-    if type(value) is not bool:
-        raise ValueError('Неверная настройка')
-    if value and (not await owner_trial.drafts_enabled(db) or not keys_ready()):
-        raise ValueError('Нужны включённые сценарии и ключи Gemini и Groq')
-    await db.news_general_state.update_one({'_id': 'automatic'},
-        {'$setOnInsert': {'enabled': False, 'version': 0}}, upsert=True)
-    await db.news_general_state.update_one({'_id': 'automatic', 'version': {'$exists': False}},
-                                           {'$set': {'version': 0}})
-    query = {'_id': 'automatic'}
-    if expected_version is not None:
-        if type(expected_version) is not int or expected_version < 0:
-            raise ValueError('Неверная версия')
-        query.update(version=expected_version, enabled=False)
-    changed = await db.news_general_state.update_one(query, {'$set': {'enabled': value}, '$inc': {'version': 1}})
-    return bool(changed.matched_count)
 
 
 async def migrate_politics_preference(db):
@@ -237,18 +209,6 @@ async def _status(db, status, now):
     await db.news_general_state.update_one({'_id': 'auto_last'}, {'$set': {'status': status, 'at': now}}, upsert=True)
 
 
-async def collect(db):
-    """Share the bounded collector lock with the owner-initiated poll."""
-    if not await enabled(db):
-        return 'off'
-    result = {}
-    async def work():
-        if await enabled(db):
-            result['poll'] = await asyncio.wait_for(general_queue.poll(db), timeout=140)
-    await news_scheduler._locked(db.news_general_locks, 'manual-collect', work)
-    return 'collected' if 'poll' in result else 'busy_or_off'
-
-
 async def _take_interval(db, now):
     # Enforce cadence across scheduler processes, not only max_instances=1.
     await db.news_general_state.update_one({'_id': 'auto_cadence'},
@@ -278,6 +238,7 @@ async def tick(db, owner_id: int, *, now=None, prepare=None, manual=False) -> st
     candidates, but atomic claims and the daily budget still prevent duplicate
     candidate runs and unbounded attempts. No provider error bodies are logged.
     """
+    from news_prototype import owner_trial
     now = _now(now)
     if not isinstance(owner_id, int) or isinstance(owner_id, bool) or owner_id <= 0:
         raise ValueError('Неверный владелец')
@@ -336,6 +297,7 @@ async def run_once(db, owner_id: int, *, poll=None, prepare=None):
     attempt stops the batch and is never replayed. Collection has its own
     shared lock and is skipped if another collection is running.
     """
+    from news_prototype import owner_trial
     if type(owner_id) is not int or owner_id <= 0:
         raise ValueError('Неверный владелец')
     if not await owner_trial.drafts_enabled(db):

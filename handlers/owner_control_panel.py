@@ -331,7 +331,7 @@ async def status_content():
     text = ('📊 Статус пульта\nПульт › Статус\n\n'
             + monitor.owner_text() + '\n\n'
             'Общая подборка\n'
-            f'Автоотбор · {"включён" if automatic else "выключен"}\n'
+            f'Автосбор · {"включён" if automatic else "выключен"}\n'
             f'Категории · {categories} из {len(general_editorial.LABELS)}\n'
             f'Источники · {len(sources)} активных\n'
             f'Сохранено видимых новостей · {collected}\n'
@@ -340,7 +340,7 @@ async def status_content():
         text += f'Ошибок источников при сборе · {len(poll.get("failed") or [])}\n'
     else:
         text += 'Источники сбором ещё не проверялись.\n'
-    text += f'Попытки сегодня · {usage} из {general_auto.DAILY_ATTEMPTS} (авто и запуск кнопкой)\n'
+    text += f'Попытки сегодня · {usage} из {general_auto.DAILY_ATTEMPTS} (пакетная подготовка)\n'
     if once.get('at'):
         text += f'Последний запуск кнопкой · {_msk_time(once["at"])}\n{run_summary(once)}\n'
     if last_auto.get('at'):
