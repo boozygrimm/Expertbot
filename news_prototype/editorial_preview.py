@@ -30,6 +30,19 @@ REVIEW = ('Сверь все существенные утверждения, д
           'Каждый документ должен быть учтён. Если проверка невозможна, верни пустой объект. ')
 
 
+def _batch_format(entries):
+    """Constrain generation, then independently enforce ranges and lengths locally."""
+    def closed(fields):
+        return {'type': 'object', 'properties': fields, 'required': list(fields), 'additionalProperties': False}
+
+    strings = {'type': 'array', 'items': {'type': 'string'}}
+    assessment = closed({'score': {'type': 'number'}, 'confidence': {'type': 'number'},
+                         'tags': strings, 'summary': {'type': 'string'}, 'reason': {'type': 'string'},
+                         'identity': {'anyOf': [strings, {'type': 'null'}]}})
+    return {'type': 'json_schema', 'json_schema': {'name': 'editorial_batch', 'strict': True,
+            'schema': closed({key: assessment for key in entries})}}
+
+
 def _unique_fields(pairs):
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -216,6 +229,8 @@ class FreeModel:
             url = 'https://api.groq.com/openai/v1/chat/completions'
             payload = dict(model=self.model, messages=payload['messages'], max_completion_tokens=output,
                            reasoning_effort='low', response_format={'type': 'json_object'})
+            if stage == 'batch' and data.get('entries'):
+                payload['response_format'] = _batch_format(data['entries'])
         elif self.provider == 'gemini':
             headers = {'x-goog-api-key': key}
             url = f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent'
@@ -245,6 +260,9 @@ class FreeModel:
                             reason=excluded.reason, model=excluded.model
                             WHERE excluded.resume_at > provider_pauses.resume_at''', (self.provider, until, reason, self.model))
                     raise ProviderPaused('Ограничение провайдера')
+                if response.status_code == 400 and self.provider == 'groq' and stage == 'batch':
+                    sample['reason'] = 'batch_request_rejected'
+                    raise selection.BatchError('batch_request')
                 sample['reason'] = _route_error(response)
                 if (response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint'
                         or (self.provider in DIRECT and response.status_code == 404)):
@@ -267,12 +285,16 @@ class FreeModel:
                             sample[field] = usage[field]
                 choice = body['choices'][0]
                 if choice['finish_reason'] != 'stop':
-                    raise ValueError('Ответ не завершён')
+                    raise selection.BatchError('unfinished')
                 result = json.loads(choice['message']['content'], object_pairs_hook=_unique_fields)
+            except selection.BatchError:
+                raise
+            except (ValueError, RecursionError) as exc:
+                raise selection.BatchError('json') from exc
             except (KeyError, TypeError, IndexError, AttributeError) as exc:
-                raise ValueError('Неверный ответ модели') from exc
+                raise selection.BatchError('response_shape') from exc
             if not isinstance(result, dict):
-                raise ValueError('Ожидался объект')
+                raise selection.BatchError('not_object')
             return result
 
 
@@ -368,11 +390,17 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1):
         entries = {str(i): fields(row, topic) | {'topic': topic} for i, (row, topic, _) in enumerate(inputs, 1)}
         profiles = {topic: profile for _, topic, profile in inputs}
         prompt = (RULES + ASSESS + 'Оцени каждую запись отдельно. Верни объект, где ключи — номера записей '
-                  'из entries, значения — объекты оценки. Не пропускай номера. Профили: ' +
+                  'из entries, без обёртки entries. Все номера обязательны. Пример одной записи: '
+                  '{"1":{"score":6,"confidence":0.9,"tags":["наука"],"summary":"Суть события",'
+                  '"reason":"Причина оценки","identity":["subject","action","episode"]}}. '
+                  'identity — массив ровно из трёх непустых строк или null, не объект. '
+                  'Даже для отклонённых записей заполни summary и reason. Профили: ' +
                   json.dumps(profiles, ensure_ascii=False))
         response = model('batch', prompt, {'entries': entries})
+        if isinstance(response, dict) and set(response) == {'entries'}:
+            response = response['entries']
         if not isinstance(response, dict) or response.keys() != entries.keys():
-            raise ValueError('Неверные номера оценок')
+            raise selection.BatchError('wrong_ids')
         return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, model=model.model, budget=assessments,

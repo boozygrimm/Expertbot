@@ -959,3 +959,34 @@ async def test_search_fallback_charges_both_attempts_no_secret_to_firecrawl(desk
     assert search['paused'] and search['tavily'] == search['firecrawl'] == 1
     tavily.assert_awaited_once_with('query', news=False, days=None, key='local')
     firecrawl.assert_awaited_once_with('query', news=False, days=None)
+
+
+@pytest.mark.parametrize('bad', [None, 'identity', 'confidence', 'summary', 'wrong_ids', 'json'])
+def test_http_success_batch_contract_and_early_stop(desk, monkeypatch, bad):
+    import requests
+    import json
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as preview
+    for i in range(20):
+        publish(desk, str(i), f'Видеоигра Маяк {i}')
+    rows = {str(n): rate({'title': 'Маяк'}, 'games', 'test') for n in range(1, 6)}
+    if bad == 'wrong_ids':
+        rows.pop('4')
+    elif bad and bad != 'json':
+        rows['4'][bad] = {'private': 'never log'}
+    content = 'private' if bad == 'json' else json.dumps({'entries': rows})
+    response = Mock(status_code=200)
+    response.json.return_value = {'choices': [{'finish_reason': 'stop', 'message': {'content': content}}]}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    model = preview.FreeModel(desk, key='test', model=preview.DIRECT['groq'], provider='groq',
+                              confirmed=True, limits={86400: (4, 100000)})
+    groups, stats = preview.select_groups(desk, now=NOW, model=model, assessments=4, batch_size=5)
+    schema = post.call_args.kwargs['json']['response_format']['json_schema']
+    assert schema['strict'] and schema['schema']['required'] == list('12345')
+    if bad:
+        assert stats['invalid_' + bad] == stats['failed'] == post.call_count == 1
+        assert stats['deferred'] == 15 and not groups and 'private' not in str(stats)
+        assert not desk.execute('SELECT 1 FROM assessments').fetchone()
+    else:
+        assert stats['validated'] == 20 and post.call_count == 4 and groups
