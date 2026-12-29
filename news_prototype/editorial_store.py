@@ -128,6 +128,16 @@ def open_store(path, *, max_bytes: int | None = None):
             );
             CREATE UNIQUE INDEX IF NOT EXISTS active_delivery ON delivery_attempts(part) WHERE state!='rejected';
             CREATE INDEX IF NOT EXISTS part_history ON delivery_attempts(part, id);
+            CREATE TABLE IF NOT EXISTS source_status (
+                source_id TEXT PRIMARY KEY NOT NULL,
+                name TEXT NOT NULL,
+                location TEXT NOT NULL,
+                topic_hint TEXT NOT NULL,
+                checked_at TEXT NOT NULL,
+                error_type TEXT,
+                received INTEGER NOT NULL,
+                rejected INTEGER NOT NULL
+            );
             COMMIT;
         """)
         yield db
@@ -135,6 +145,11 @@ def open_store(path, *, max_bytes: int | None = None):
 
 def record_publication(db: sqlite3.Connection, item: dict, *, observed_at: datetime) -> str:
     """Commit one observation and its source atomically. All timestamps are UTC."""
+    with db:
+        return _record_publication(db, item, observed_at)
+
+
+def _record_publication(db, item, observed_at):
     if observed_at.utcoffset() is None:
         raise ValueError('Нужно время с часовым поясом')
     observed_at = observed_at.astimezone(timezone.utc)
@@ -156,19 +171,18 @@ def record_publication(db: sqlite3.Connection, item: dict, *, observed_at: datet
     payload = json.dumps([url, published.isoformat(), title, summary], ensure_ascii=False)
     revision = hashlib.sha256(payload.encode()).hexdigest()
     seen = observed_at.isoformat(timespec='microseconds')
-    with db:
-        db.execute("""
-            INSERT INTO publications
-                (revision, url, original_url, published_at, title, summary, first_seen_at, last_seen_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(revision) DO UPDATE SET
-                first_seen_at = min(first_seen_at, excluded.first_seen_at),
-                last_seen_at = max(last_seen_at, excluded.last_seen_at)
-        """, (revision, url, original, published.isoformat(timespec='microseconds'), title, summary, seen, seen))
-        db.execute("""
-            INSERT INTO publication_sources (revision, source_id) VALUES (?, ?)
-            ON CONFLICT(revision, source_id) DO NOTHING
-        """, (revision, source))
+    db.execute("""
+        INSERT INTO publications
+            (revision, url, original_url, published_at, title, summary, first_seen_at, last_seen_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(revision) DO UPDATE SET
+            first_seen_at = min(first_seen_at, excluded.first_seen_at),
+            last_seen_at = max(last_seen_at, excluded.last_seen_at)
+    """, (revision, url, original, published.isoformat(timespec='microseconds'), title, summary, seen, seen))
+    db.execute("""
+        INSERT INTO publication_sources (revision, source_id) VALUES (?, ?)
+        ON CONFLICT(revision, source_id) DO NOTHING
+    """, (revision, source))
     return revision
 
 
@@ -430,3 +444,32 @@ def restore(snapshot, destination):
     """Restore offline into a separate file, not on top of an open database."""
     with closing(sqlite3.connect(Path(snapshot).resolve().as_uri() + '?mode=ro', uri=True)) as source:
         backup(source, destination)
+
+
+def save_collection(path, sources, items, errors, now, *, max_bytes=None):
+    """One short transaction per fetched batch, on a worker-owned connection."""
+    checked_at = now.astimezone(timezone.utc).isoformat(timespec='microseconds')
+    stats = {s['id']: dict(error_type=errors.get(s['id']), received=0, rejected=0) for s in sources}
+    revisions = set()
+    with open_store(path, max_bytes=max_bytes) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        for item in items:
+            counts = stats[item['source_id']]
+            counts['received'] += 1
+            try:
+                revisions.add(_record_publication(db, item, now))
+            except (ValueError, article_fetch.ArticleError):
+                counts['rejected'] += 1
+        for source in sources:
+            key = source['id']
+            counts = stats[key]
+            db.execute('''
+                INSERT INTO source_status(source_id, name, location, topic_hint, checked_at, error_type, received, rejected)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_id) DO UPDATE SET name=excluded.name, location=excluded.location,
+                    topic_hint=excluded.topic_hint, checked_at=excluded.checked_at, error_type=excluded.error_type,
+                    received=excluded.received, rejected=excluded.rejected
+                WHERE excluded.checked_at >= source_status.checked_at
+            ''', (key, source['name'], source['location'], source['topic_hint'], checked_at,
+                  counts['error_type'], counts['received'], counts['rejected']))
+    return {'sources': stats, 'unique_revisions': len(revisions)}

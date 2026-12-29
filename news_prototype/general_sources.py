@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from news_prototype import article_fetch
 
 
@@ -23,7 +23,7 @@ def builtin_sources() -> list[dict]:
     return channels + feeds
 
 
-def validate_source(kind: str, name: str, location: str, topic_hint: str = 'general') -> dict:
+def validate_source(kind: str, name: str, location: str, topic_hint: str = 'general', *, editorial=False) -> dict:
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100 or any(ord(c) < 32 for c in name):
         raise ValueError('Нужно название источника до 100 символов')
     if not isinstance(topic_hint, str) or not re.fullmatch(r'[a-z0-9_-]{1,32}', topic_hint):
@@ -47,7 +47,7 @@ def validate_source(kind: str, name: str, location: str, topic_hint: str = 'gene
             if parts.hostname not in ('t.me', 'www.t.me', 'telegram.me', 'www.telegram.me') or len(segments) != 1 or parts.query:
                 raise ValueError('Нужна ссылка на публичный канал')
             location = segments[0]
-        if not re.fullmatch(r'[A-Za-z0-9_]{4,32}', location) or location.casefold() == 'senseidurova':
+        if not re.fullmatch(r'[A-Za-z0-9_]{4,32}', location) or (not editorial and location.casefold() == 'senseidurova'):
             raise ValueError('Неверный канал или отдельный Crypto Sensei')
         location = location.lower()
     elif kind == 'rss':
@@ -149,3 +149,46 @@ async def set_source_topic(db, source_id: str, topic: str) -> bool:
     await db.news_general_sources.update_one({'_id': key}, {'$set': {'topic_hint': topic}}, upsert=source['builtin'])
     await db.news_general_candidates.update_many({'source_id': source_id}, {'$set': {'topic_hint': topic}})
     return True
+
+
+def editorial_sources(*, sources=None, google_queries=(), github_repos=(), hacker_news=True,
+                      sensei=True) -> list[dict]:
+    """Compile the collector registry from an owner snapshot plus explicit subscriptions.
+
+    Pass list_sources(include_removed=True) as sources when exporting old settings.
+    Disabled entries veto generated subscriptions to the same address.
+    """
+    entries = list(builtin_sources() if sources is None else sources)
+    if sensei:
+        entries.append(dict(id='sensei', kind='telegram', name='Crypto Sensei', location='SenseiDurova'))
+    if hacker_news:
+        entries.append(dict(id='hacker_news', kind='rss', name='Hacker News',
+                            location='https://news.ycombinator.com/rss', topic_hint='technology'))
+    for query in google_queries:
+        if not isinstance(query, str) or not query.strip() or len(query) > 80:
+            raise ValueError('Неверный запрос Google News')
+        query = ' '.join(query.split())
+        params = urlencode({'q': query, 'hl': 'ru', 'gl': 'RU', 'ceid': 'RU:ru'})
+        entries.append(dict(id='google:' + hashlib.sha256(query.encode()).hexdigest(), kind='rss',
+                            name='Google News: ' + query, location='https://news.google.com/rss/search?' + params))
+    for repo in github_repos:
+        if not isinstance(repo, str) or not re.fullmatch(r'[\w-]{1,39}/[\w.-]{1,100}', repo, re.ASCII) or repo.endswith(('/.', '/..')):
+            raise ValueError('Нужен проект GitHub в формате owner/repo')
+        repo = repo.lower()
+        entries.append(dict(id='github:' + hashlib.sha256(repo.encode()).hexdigest(), kind='rss',
+                            name=('GitHub: ' + repo)[:100], location=f'https://github.com/{repo}/releases.atom',
+                            topic_hint='technology'))
+    registry, disabled, ids = {}, set(), {}
+    for row in entries:
+        valid = validate_source(row['kind'], row['name'], row['location'], row.get('topic_hint', 'general'), editorial=True)
+        key = identity(valid)
+        if row.get('enabled', True) is not True:
+            disabled.add(key)
+            continue
+        source_id = row['id']
+        if not isinstance(source_id, str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', source_id):
+            raise ValueError('Неверный идентификатор источника')
+        if ids.setdefault(source_id, key) != key:
+            raise ValueError('Один идентификатор у разных источников')
+        registry.setdefault(key, valid | {'id': source_id, 'enabled': True})
+    return [row for key, row in registry.items() if key not in disabled]

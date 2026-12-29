@@ -1,7 +1,6 @@
 """Unscheduled general-news discovery. No editor, renderer or Telegram sends.
 
-A separate registry prevents accidentally importing Crypto Sensei from
-owner_discovery. Source categories are provisional hints, not classifications of individual
+Only the new editorial registry includes Crypto Sensei by default. Source categories are provisional hints, not classifications of individual
 stories; the auto queue applies additional approximate headline rules. External material is untrusted.
 """
 from __future__ import annotations
@@ -96,7 +95,7 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None, cycl
     return await _collect_records(records, now=now, fetch=fetch, cycle=cycle)
 
 
-async def _collect_records(records, *, now, fetch=None, cycle=None):
+async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=None, errors=None):
     """Only validated registry entries or the fixed legacy source list."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
@@ -109,10 +108,11 @@ async def _collect_records(records, *, now, fetch=None, cycle=None):
     registry = {identity(record): record for record in records}
     by_address = {} if cycle is None else cycle
     pending = {key: record for key, record in registry.items() if key not in by_address}
+    concurrency = min(concurrency or SOURCE_CONCURRENCY, SOURCE_CONCURRENCY)
     resolver = article_fetch.PublicResolver()
     connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False,
-                                     limit=SOURCE_CONCURRENCY, limit_per_host=PER_HOST_CONCURRENCY)
-    semaphore = asyncio.Semaphore(SOURCE_CONCURRENCY)
+                                     limit=concurrency, limit_per_host=PER_HOST_CONCURRENCY)
+    semaphore = asyncio.Semaphore(concurrency)
     host_semaphores = {
         host: asyncio.Semaphore(PER_HOST_CONCURRENCY)
         for host in {('t.me' if source['kind'] == 'telegram' else urlsplit(source['location']).hostname)
@@ -154,6 +154,8 @@ async def _collect_records(records, *, now, fetch=None, cycle=None):
         if isinstance(result, BaseException):
             reason = type(result).__name__
             logger.warning('Источник %s недоступен: %s', source_id, reason)
+            if errors is not None:
+                errors[source_id] = reason
             failed.append(source_id)
         else:
             combined.extend(item | {'source': source['name'], 'source_id': source_id,
