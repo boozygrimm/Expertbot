@@ -306,3 +306,92 @@ async def test_owner_removed_news_survives_retention_and_repoll():
     updated = one | {'published_at': later.isoformat()}
     assert (await queue.poll(db, now=later, fetch=AsyncMock(return_value=([updated], []))))[0] == 0
     assert (await db.news_general_candidates.find_one({'_id': saved['_id']}))['hidden'] is True
+
+
+@pytest.mark.asyncio
+async def test_publication_revisions_preserve_content_and_merge_sources(tmp_path):
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'editorial.db'
+    url = 'https://example.com/news'
+    feed = RSS.replace(b'</item>', b'<description>First report</description></item>')
+    sources = [{'kind': 'rss', 'name': 'News', 'id': 'wire', 'location': 'https://example.com/rss',
+                'enabled': True, 'topic_hint': 'science'}]
+    rows, failed = await discovery.collect(now=NOW, sources=sources, fetch=AsyncMock(return_value=feed))
+    assert not failed
+    story = rows[0]
+    with store.open_store(path) as db:
+        first = store.record_publication(db, story, observed_at=NOW)
+        again = dict(story, source_id='second', original_url=url)
+        assert store.record_publication(db, again, observed_at=NOW + timedelta(hours=1)) == first
+        assert store.record_publication(db, story, observed_at=NOW) == first
+        revised = store.record_publication(db, dict(story, summary='Correction'), observed_at=NOW + timedelta(hours=2))
+        assert revised != first
+    with store.open_store(path) as db:
+        assert db.execute('SELECT count(*) FROM publications WHERE url=?', (url,)).fetchone()[0] == 2
+        saved = db.execute('SELECT * FROM publications WHERE revision=?', (first,)).fetchone()
+        assert saved['original_url'] == url + '?utm_source=x'
+        assert saved['summary'] == 'First report'
+        ids = db.execute('SELECT source_id FROM publication_sources WHERE revision=? ORDER BY source_id', (first,))
+        assert [row[0] for row in ids] == ['second', 'wire']
+        assert datetime.fromisoformat(saved['first_seen_at']) == NOW
+        assert datetime.fromisoformat(saved['last_seen_at']) == NOW + timedelta(hours=1)
+        assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+
+
+def test_publication_never_substitutes_collection_time_for_unknown_date():
+    from news_prototype import editorial_store as store
+    with store.open_store(':memory:') as db:
+        for date in (None, 'bad', '2026-01-02T11:00', (NOW + timedelta(days=1)).isoformat()):
+            with pytest.raises(ValueError):
+                store.record_publication(db, dict(item('https://example.com/news'), published_at=date), observed_at=NOW)
+        assert not db.execute('SELECT 1 FROM publications').fetchone()
+
+
+def test_publication_rolls_back_if_source_write_fails():
+    import sqlite3
+    from news_prototype import editorial_store as store
+    with store.open_store(':memory:') as db:
+        db.execute("""CREATE TRIGGER reject_source BEFORE INSERT ON publication_sources
+                      BEGIN SELECT RAISE(ABORT, 'source failed'); END""")
+        with pytest.raises(sqlite3.IntegrityError, match='source failed'):
+            store.record_publication(db, item('https://example.com/news'), observed_at=NOW)
+        assert not db.execute('SELECT 1 FROM publications').fetchone()
+
+
+def test_event_snapshots_survive_corrections_and_retries(tmp_path):
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'editorial.db'
+    with store.open_store(path) as db:
+        story = item('https://example.com/a')
+        first = store.record_publication(db, story, observed_at=NOW)
+        other = store.record_publication(db, item('https://example.org/b'), observed_at=NOW)
+        event = dict(event_id='mars', headline='Вода на Марсе', topic='science', recorded_at=NOW)
+        assert store.record_event(db, **event, expected_version=0, revisions=[first, other]) == 1
+        assert store.record_event(db, **event, expected_version=0, revisions=[other, first, first]) == 1
+        original = store.read_event(db, 'mars')
+        corrected = store.record_publication(db, dict(story, title='Correction'), observed_at=NOW)
+        assert store.read_event(db, 'mars') == original
+        assert store.record_event(db, **event, expected_version=1, revisions=[corrected, other]) == 2
+        with pytest.raises(ValueError, match='устарела'):
+            store.record_event(db, **event, expected_version=1, revisions=[first])
+    with store.open_store(path) as db:
+        assert store.read_event(db, 'mars', 1) == original
+        assert store.read_event(db, 'mars')['revisions'] == sorted([corrected, other])
+        assert store.read_event(db, 'mars', 3) is None
+        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_event_rejects_empty_unknown_or_invalid_references():
+    import sqlite3
+    from news_prototype import editorial_store as store
+    with store.open_store(':memory:') as db:
+        ref = store.record_publication(db, item('https://example.com/a'), observed_at=NOW)
+        event = dict(event_id='release', headline='Релиз', recorded_at=NOW, expected_version=0)
+        with pytest.raises(ValueError):
+            store.record_event(db, **event, topic='games', revisions=[])
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, topic='games', revisions=[ref, 'unknown'])
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, topic='sport', revisions=[ref])
+        assert store.read_event(db, 'release') is None
+        assert not db.execute('SELECT 1 FROM event_publications').fetchone()
