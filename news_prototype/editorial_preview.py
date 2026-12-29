@@ -121,9 +121,9 @@ def _rate_limit(response, now):
     return reason, _resume_at(now, getattr(response, 'headers', None), nested)
 
 
-def _resume_at(now, *sources):
+def _resume_at(now, *sources, minimum=60):
     from email.utils import parsedate_to_datetime
-    until = now + 60
+    until = now + minimum
     for headers in sources:
         if not isinstance(headers, Mapping):
             continue
@@ -205,6 +205,29 @@ class FreeRoutes:
 DIRECT = {'groq': 'openai/gpt-oss-20b', 'gemini': 'gemini-3.5-flash-lite'}
 
 
+GEMINI_DEFAULTS = dict(model=DIRECT['gemini'], attempts=7, interval_ms=1000,
+                       retry_min_ms=2000, retry_max_ms=4000, cooldown_s=60)
+
+
+def gemini_settings(values):
+    if not isinstance(values, dict) or values.keys() - GEMINI_DEFAULTS.keys():
+        raise ValueError('Неверные настройки Gemini')
+    cfg = GEMINI_DEFAULTS | values
+    if cfg['model'] not in (DIRECT['gemini'], 'gemini-3.1-flash-lite'):
+        raise ValueError('Неизвестная модель Gemini')
+    for key, low, high in [('attempts', 1, 20), ('interval_ms', 0, 30000), ('retry_min_ms', 0, 30000),
+                           ('retry_max_ms', 0, 30000), ('cooldown_s', 1, 86400)]:
+        if type(cfg[key]) is not int or not low <= cfg[key] <= high:
+            raise ValueError('Неверное значение Gemini: ' + key)
+    if cfg['retry_min_ms'] > cfg['retry_max_ms']:
+        raise ValueError('Неверный интервал Gemini')
+    return cfg
+
+
+class TemporaryOutage(RouteUnavailable):
+    pass
+
+
 class ProviderRoutes:
     """Different stage priorities, stable assessment cache identity, no retry of bad content."""
     def __init__(self, clients):
@@ -231,10 +254,12 @@ class ProviderRoutes:
 
 class FreeModel:
     """Single physical request, direct APIs require explicit free-account confirmation."""
-    def __init__(self, db, *, key, model, limits, provider="openrouter", confirmed=False):
+    def __init__(self, db, *, key, model, limits, provider="openrouter", confirmed=False, gemini=None):
         self.provider = provider
+        self.gemini = gemini_settings({} if gemini is None else gemini)
+        self.last_response = None
         if provider != 'openrouter':
-            if not key or confirmed is not True or provider not in DIRECT or model != DIRECT[provider]:
+            if not key or confirmed is not True or provider not in DIRECT or model != (self.gemini['model'] if provider == 'gemini' else DIRECT[provider]):
                 raise ValueError('Нужен подтверждённый бесплатный аккаунт')
         elif not key or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', model):
             raise ValueError('Нужны ключ и явная бесплатная модель')
@@ -250,6 +275,7 @@ class FreeModel:
             raise ProviderPaused('Маршрут остановлен')
         attempted = set()
         retry = False
+        outage = None
         plain = getattr(self, 'plain_review', False) and stage == 'review'
 
         def scope(key):
@@ -261,19 +287,33 @@ class FreeModel:
             active = {row[0] for row in self.db.execute(
                 'SELECT scope FROM provider_pauses WHERE resume_at > ?', (time.time(),))}
             if self.provider in active:
-                self.stopped = True
+                self.stopped = self.provider != 'gemini'
                 raise ProviderPaused('Ожидание после ограничения')
+            if self.provider == 'gemini' and len(attempted) >= self.gemini['attempts']:
+                break
             number, key = self.key.take_numbered(eligible=lambda k: scope(k) not in active | attempted)
             if not key:
-                raise ProviderPaused('Нет доступных аккаунтов')
-            if retry:
-                time.sleep(random.uniform(2.0, 4.0 if self.provider == 'gemini' else 3.5))
-                if self.paused and self.paused():
-                    raise ValueError('Маршрут остановлен')
+                break
+            if self.provider == 'gemini':
+                cfg = self.gemini
+                wait = cfg['interval_ms'] if self.last_response is not None else 0
+                if retry:
+                    wait = max(wait, random.uniform(cfg['retry_min_ms'], cfg['retry_max_ms']))
+                if self.last_response is not None:
+                    wait -= (time.monotonic() - self.last_response) * 1000
+                if wait > 0:
+                    time.sleep(wait / 1000)
+            elif retry:
+                time.sleep(random.uniform(2.0, 3.5))
+            if self.paused and self.paused():
+                raise ValueError('Маршрут остановлен')
             account = scope(key)
             attempted.add(account)
             try:
                 return self._request(stage, instruction, data, number, key, account, plain)
+            except TemporaryOutage as exc:
+                outage = exc
+                retry = True
             except RouteUnavailable:
                 if plain or stage != 'review' or not getattr(self, 'plain_review', False):
                     raise
@@ -284,6 +324,19 @@ class FreeModel:
                 if self.stopped:
                     raise
                 retry = True
+
+        if outage is not None:
+            self._cooldown(outage.sample, {})
+            raise outage
+        raise ProviderPaused('Нет доступных аккаунтов')
+
+    def _cooldown(self, sample, headers):
+        until = _resume_at(int(time.time()) + 1, headers, minimum=self.gemini['cooldown_s'])
+        with self.db:
+            self.db.execute("""INSERT INTO provider_pauses VALUES ('gemini', ?, 'outage', ?)
+                ON CONFLICT(scope) DO UPDATE SET resume_at=max(resume_at, excluded.resume_at)""",
+                (until, self.model))
+        sample['resume_at'] = until
 
     def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
@@ -324,6 +377,7 @@ class FreeModel:
                 self.stopped = True
                 sample['reason'] = 'network'
                 raise RouteUnavailable('Сбой связи') from None
+            self.last_response = time.monotonic()
             sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True
@@ -342,18 +396,15 @@ class FreeModel:
                     sample['reason'] = 'batch_request_rejected'
                     raise selection.BatchError('batch_request')
                 sample['reason'] = _route_error(response)
-                if self.provider == 'gemini' and response.status_code in (500, 503, 504):
-                    self.outages = getattr(self, 'outages', 0) + 1
-                    self.stopped = False  # Fall back now; consult persistent cooldown on next story.
-                    if self.outages >= 2:
-                        until = _resume_at(int(time.time()) + 1, getattr(response, 'headers', None))
-                        with self.db:
-                            self.db.execute("""INSERT INTO provider_pauses VALUES ('gemini', ?, 'outage', ?)
-                                ON CONFLICT(scope) DO UPDATE SET resume_at=max(resume_at, excluded.resume_at)""",
-                                (until, self.model))
-                        sample['resume_at'] = until
-                        self.outages = 0
-                    raise RouteUnavailable('Gemini временно недоступен')
+                if self.provider == 'gemini' and response.status_code in (500, 502, 503, 504):
+                    headers = getattr(response, 'headers', None)
+                    self.stopped = False
+                    if isinstance(headers, Mapping) and any(k.lower() in ('retry-after', 'x-ratelimit-reset') for k in headers):
+                        self._cooldown(sample, headers)
+                        raise RouteUnavailable('Gemini запросил паузу')
+                    error = TemporaryOutage('Gemini временно недоступен')
+                    error.sample = sample
+                    raise error
                 if response.status_code == 400 and stage == 'review':
                     if self.provider == 'groq' and sample['reason'] in ('json_validate_failed', 'response_format_rejected'):
                         self.plain_review = True
@@ -363,7 +414,6 @@ class FreeModel:
                     raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
-                self.outages = 0
                 body = response.json()
                 if self.provider == 'gemini':
                     meta = body.get('usageMetadata') or {}

@@ -1628,8 +1628,42 @@ def test_gemini_outage_cooldown(desk, monkeypatch):
     monkeypatch.setattr(requests.Session, 'post', post)
     client = p.FreeModel(desk, key='secret', model=p.DIRECT['gemini'], provider='gemini',
                          confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
-    for error in (p.RouteUnavailable, p.RouteUnavailable, p.ProviderPaused):
+    for error in (p.RouteUnavailable, p.ProviderPaused):
         with pytest.raises(error):
             client('review', 'JSON', {})
-    assert post.call_count == 2
+    assert post.call_count == 1
     assert desk.execute("SELECT resume_at FROM provider_pauses WHERE scope='gemini'").fetchone()[0] >= p.time.time() + 59
+
+
+@pytest.mark.parametrize('attempts,headers,expected', [(3, {}, 2), (1, {}, 1), (3, {'Retry-After': '180'}, 1)])
+def test_gemini_retries_same_story_before_groq(desk, monkeypatch, attempts, headers, expected):
+    from news_prototype import editorial_preview as p, editorial_store
+    from key_rotation import Rotation
+    from unittest.mock import Mock
+    import requests
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
+    post = Mock(side_effect=[Mock(status_code=503, headers=headers), ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    sleeps = []
+    monkeypatch.setattr(p.time, 'sleep', sleeps.append)
+    monkeypatch.setattr(p.time, 'monotonic', lambda: 10)
+    cfg = dict(model='gemini-3.1-flash-lite', attempts=attempts, retry_min_ms=3000, retry_max_ms=3000)
+    client = p.FreeModel(desk, key=Rotation(['a', 'b', 'c']), model=cfg['model'], gemini=cfg,
+                         provider='gemini', confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    backup = Mock(stopped=False, model='backup', return_value={'fallback': True})
+    result = p.ProviderRoutes({'gemini': client, 'groq': backup})('review', 'JSON', {'story': 1})
+    assert post.call_count == expected
+    if expected == 2:
+        assert result == {'ok': True} and sleeps == [3] and not backup.called
+        assert [c.kwargs['headers']['x-goog-api-key'] for c in post.call_args_list] == ['a', 'b']
+        assert post.call_args_list[0].kwargs['json'] == post.call_args_list[1].kwargs['json']
+    else:
+        assert result == {'fallback': True} and not sleeps
+
+
+@pytest.mark.parametrize('bad', [{'model': 'other'}, {'attempts': True}, {'retry_max_ms': 1}, {'unknown': 2}])
+def test_gemini_config_rejects_invalid_settings(bad):
+    from news_prototype.editorial_preview import gemini_settings
+    with pytest.raises(ValueError):
+        gemini_settings(bad)

@@ -806,8 +806,10 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             limits = _limits(config['limits'])
             clients = {}
             for name, rotation in (direct or {}).items():
-                client = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.DIRECT[name],
-                    limits=limits, provider=name, confirmed=True)
+                gemini = editorial_preview.gemini_settings(config.get('gemini', {}))
+                model_name = gemini['model'] if name == 'gemini' else editorial_preview.DIRECT[name]
+                client = editorial_preview.FreeModel(db, key=rotation, model=model_name,
+                    limits=limits, provider=name, confirmed=True, gemini=gemini)
                 client.paused, client.meter = paused, meter
                 clients[name] = client
             if config.get('model'):
@@ -868,7 +870,10 @@ def trial(root, *, key='', model=None, confirmed=None):
                     model=model, limits=editorial_store.PROVIDER_LIMITS,
                     assessments=4, reviews=10, search_events=3, search_limits=editorial_store.PROVIDER_LIMITS,
                     publishers={}, automatic_review=True)
-    report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
+    path = root / 'gemini.json'
+    settings['gemini'] = editorial_preview.gemini_settings(_load(path) if path.exists() else {})
+    report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted',
+              'gemini_settings': settings['gemini']}
     pool = Rotation(_parse_keys('OPENROUTER_KEYS', key)) if key else None
     confirmed = confirmed or {}
     direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
