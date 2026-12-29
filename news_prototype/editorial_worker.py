@@ -433,9 +433,14 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
                 or any(page[k] != url for k in ('url', 'resolved', 'declared'))
                 or page['published_at'] != row['published_at'] or not meta.get('article_markup')):
             continue
-        reasons[ref] = 'incomplete_text'
-        if (len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
-                or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
+        if len(text) < 200:
+            reasons[ref] = 'short_text'
+            continue
+        if not row['summary'] or not text.startswith(row['summary']):
+            reasons[ref] = 'feed_prefix_mismatch'
+            continue
+        if re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I):
+            reasons[ref] = 'possible_truncation'
             continue
         structured = meta.get('matched_article', {})
         if signed and not structured:
@@ -443,6 +448,7 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             continue
         if signed or search or meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
             if structured != dict(url=url, author=author, title=row['title'], date=meta.get('published_at')):
+                reasons[ref] = 'structured_mismatch'
                 continue
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                              full_text=True, origin=url)
@@ -1010,6 +1016,66 @@ def read_paper(root):
     return ''.join(c for c in text if c == '\n' or c.isprintable())
 
 
+def _project_sample(db, ref, page, document):
+    """Render only registry facts and a labelled quotation, never infer functionality."""
+    row = db.execute("""SELECT p.* FROM publications p JOIN publication_sources USING(revision)
+        WHERE revision=? AND source_id='github_new'""", (ref,)).fetchone()
+    if not row or not document['primary'] or page['metadata'].get('kind') != 'github':
+        return None
+    name = _project_name(row['url'])
+    title, description = row['title'], row['summary']
+    prefix = f'{title}\n{description}\n'
+    if (not name or title.lower() != name or not description or not page['text'].startswith(prefix)
+            or not re.fullmatch(r'[0-9a-f]{40}', page['metadata'].get('readme_sha') or '')
+            or len(page['text'][len(prefix):].strip()) < 200):
+        return None
+    created = datetime.fromisoformat(row['published_at']).astimezone(ZoneInfo('Asia/Novosibirsk'))
+    lines = [f'{title} · по данным GitHub',
+             f'Репозиторий создан {created:%d.%m.%Y} по Новосибирску. На момент сбора был открыт, README доступен.']
+    if (len(description) <= 350 and description.isprintable() and not re.search(r'://|www\.|[<>«»]', description)):
+        lines.append(f'Описание автора, без независимой проверки: «{description}»')
+    lines.extend(['README мы видели. Работоспособность на веру не принимаем: код не проверяли и не запускали.',
+                  row['url']])
+    return '\n'.join(lines)
+
+
+def compare_snapshot(root, snapshot):
+    """Offline shadow policy. Never feeds the delivery or preview paths."""
+    if not snapshot or not re.fullmatch(r'[0-9]{16,21}', snapshot):
+        raise ValueError('Укажите номер снимка')
+    folder = root / 'snapshots' / snapshot
+    pages = _load(folder / 'sources.json')
+    groups = _load(folder / 'selection.json')
+    lines = ['ЭКСПЕРИМЕНТ · не выпуск']
+    samples = 0
+    labels = {'missing_primary': 'нет первоисточника', 'missing_documents': 'не пройдена проверка документа',
+              'insufficient_corroboration': 'нет независимого подтверждения',
+              'invalid_documents': 'ошибка досье', None: 'можно передать на проверку фактов'}
+    with diagnostics.publication_db(root, folder) as db:
+        reasons = {}
+        decisions = automatic_decisions(db, pages, trial_publishers(root), reasons=reasons)
+        docs = reviewed_documents(pages, decisions)
+        extras = linked_dossiers(groups, pages, docs)
+        for group in groups:
+            refs = [r['revision'] for r in group['reports']]
+            subset = extras.get(refs[0], {r: docs[r] for r in refs if r in docs})
+            problem = editorial_preview.source_problem(db, group, subset)
+            lines.append('')
+            lines.append(editorial_preview.SECTIONS[group['topic']] + ' · ' + labels[problem])
+            if (group['topic'] == 'github' and problem == 'insufficient_corroboration'
+                    and len(refs) == len(subset) == 1):
+                ref = refs[0]
+                sample = _project_sample(db, ref, pages[ref], docs[ref])
+                if sample:
+                    samples += 1
+                    lines.append(sample)
+                    continue
+            for ref in refs:
+                lines.append(f"{ref[:12]}: {reasons.get(ref, 'unavailable')}")
+        lines.append(f'\nДополнительно: {samples} справок о репозиториях. В выпуск не добавлены.')
+    return '\n'.join(lines)
+
+
 def audit_publishers(root, *, snapshot=None):
     """Replay the actual gates without AI, fetching, writing rules or approving stories."""
     from collections import Counter
@@ -1072,7 +1138,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('read', 'compare', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--snapshot')
@@ -1100,6 +1166,11 @@ def main():
         return
     if args.action == 'diagnostics':
         print(json.dumps(_load(root / 'diagnostics.json'), ensure_ascii=False, indent=2))
+        return
+    if args.action == 'compare':
+        if args.network or not args.snapshot:
+            parser.error('Нужен локальный снимок без --network')
+        print(compare_snapshot(root, args.snapshot))
         return
     if args.action == 'publishers':
         print(json.dumps(audit_publishers(root, snapshot=args.snapshot), indent=2))

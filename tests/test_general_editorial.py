@@ -1388,3 +1388,31 @@ async def test_trial_byline_requires_matching_full_article_and_can_find_original
             url='https://github.com/' + repo, published_at=NOW.isoformat()), observed_at=NOW)
     pending, _ = worker.local_evidence(desk, groups, pages, NOW, rules, {})
     assert len(pending) == 1 and list(pending.values()) == [[ref]]
+
+
+def test_shadow_comparison_does_not_promote_author_claims(tmp_path):
+    from news_prototype import editorial_store, editorial_worker as worker, editorial_diagnostics as diag
+    url = 'https://github.com/team/example'
+    item = dict(source_id='github_new', title='Team/Example', summary='Ускоряет сборку втрое',
+                url=url, published_at=NOW.isoformat())
+    with editorial_store.open_store(tmp_path / 'editorial.db') as db:
+        ref = editorial_store.record_publication(db, item, observed_at=NOW)
+    page = dict(url=url, published_at=NOW.isoformat(timespec='microseconds'), flags=[],
+                metadata=dict(kind='github', author='Team', readme_sha='a'*40),
+                text='Team/Example\nУскоряет сборку втрое\n' + 'README secret. '*20)
+    page['digest'] = worker._digest(page)
+    worker.write_json(tmp_path / 'selection.json', [dict(topic='github', reports=[dict(revision=ref)])])
+    worker.write_json(tmp_path / 'sources.json', {ref: page})
+    number = diag.retain(tmp_path)
+    baseline = worker.audit_publishers(tmp_path, snapshot=number)
+    result = worker.compare_snapshot(tmp_path, number)
+    assert 'Описание автора, без независимой проверки: «Ускоряет сборку втрое»' in result
+    assert 'secret' not in result and 'код не проверяли' in result
+    assert worker.audit_publishers(tmp_path, snapshot=number) == baseline
+    assert baseline['events'] == {'insufficient_corroboration': 1}
+    assert not (tmp_path / 'preview.json').exists()
+    page['text'] += 'изменение'
+    worker.write_json(tmp_path / 'snapshots' / number / 'sources.json', {ref: page})
+    assert 'Дополнительно: 0' in worker.compare_snapshot(tmp_path, number)
+    with pytest.raises(ValueError):
+        worker.compare_snapshot(tmp_path, '../')
