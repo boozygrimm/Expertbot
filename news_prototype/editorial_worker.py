@@ -862,7 +862,7 @@ def trial(root, *, key='', model=None, confirmed=None):
     import time
     started = time.monotonic()
     now = datetime.now(ZoneInfo('Asia/Novosibirsk'))
-    settings = dict(registry={'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]},
+    settings = dict(registry={},
                     owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
                     max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
                     model=model, limits=editorial_store.PROVIDER_LIMITS,
@@ -1096,7 +1096,7 @@ def audit_candidates(root):
                 bucket.add(urlsplit(page['url']).hostname)
         searched = bool(hosts or mismatches)
         search_state = 'found_unverified' if searched else 'no_saved_hits'
-        result.append(dict(section=editorial_preview.SECTIONS[group['topic']], score=group['score'],
+        result.append(dict(section=editorial_preview.SECTIONS.get(group['topic'], 'Архив'), score=group['score'],
                            summary=best['summary'], reason=best['reason'],
                            readable=editorial_selection.readable_summary(best['summary']),
                            source=urlsplit(best['url']).hostname, search=search_state,

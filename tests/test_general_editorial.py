@@ -147,18 +147,18 @@ def test_shortlist_profiles_grouping_freshness_and_cache(desk):
     publish(desk, 'old', 'Мем дня', NOW-timedelta(days=2))
     options = dict(now=NOW, model='fixture', evaluate=rate)
     selected, stats = shortlist(desk, **options, budget=10)
-    assert stats['attempts'] == 7 and stats['filtered'] == 2 and stats['below_threshold'] == 1
+    assert stats['attempts'] == 6 and stats['filtered'] == 3 and stats['below_threshold'] == 1
     assert {r['topic'] for r in selected} == set(PROFILES) - {'github'}
     assert sorted(len(g['reports']) for g in selected if g['topic'] == 'games') == [1, 2]
     again, stats = shortlist(desk, **options, per_topic=1)
-    assert stats['cached'] == 7 and not stats['attempts'] and len(again) == 4
+    assert stats['cached'] == 6 and not stats['attempts'] and len(again) == 3
     assert not shortlist(desk, **(options | {'model': 'new'}))[0]
 
 
 def test_shortlist_invalid_results_cost_budget_not_cached(desk):
     from news_prototype.editorial_selection import shortlist
-    publish(desk, '1', 'Мем недели')
-    publish(desk, '2', 'Мем дня')
+    publish(desk, '1', 'Процессор недели')
+    publish(desk, '2', 'Процессор дня')
     def invalid(*args):
         return rate(*args) | {'score': float('nan')}
     result, stats = shortlist(desk, now=NOW, model='fixture', evaluate=invalid, budget=1)
@@ -206,7 +206,7 @@ def test_review_reprints_contradiction_bad_quotes_and_evening(desk):
 
 def test_humor_distinguishes_original_and_attributed_report(desk):
     from news_prototype.editorial_selection import shortlist, review_candidate
-    ref = publish(desk, 'joke', 'Мем дня')
+    ref = publish(desk, 'joke', 'Видеоигра дня')
     groups, _ = shortlist(desk, now=NOW, model='fixture', evaluate=rate, budget=1)
     doc = dict(url='https://example.org/joke', origin='https://example.org/joke', primary=True,
                full_text=True, author='Комик', text='Сатирический комикс', published_at=NOW.isoformat(timespec='microseconds'))
@@ -237,7 +237,7 @@ def test_quota_across_restarts_and_windows(tmp_path):
 def test_quota_charges_failed_requests_not_hits(desk):
     from news_prototype.editorial_store import reserve_usage
     from news_prototype.editorial_selection import shortlist
-    publish(desk, 'one', 'Мем недели')
+    publish(desk, 'one', 'Процессор недели')
     def reserve():
         return reserve_usage(desk, 'org', limits={86400: (2, 200)}, units=100, now=NOW)
     def timeout(*args):
@@ -245,7 +245,7 @@ def test_quota_charges_failed_requests_not_hits(desk):
     options = dict(now=NOW, model='fixture', budget=3, reserve=reserve)
     assert shortlist(desk, evaluate=timeout, **options)[1]['failed'] == 1
     assert shortlist(desk, evaluate=rate, **options)[1]['attempts'] == 1
-    publish(desk, 'two', 'Мем дня')
+    publish(desk, 'two', 'Процессор дня')
     _, stats = shortlist(desk, evaluate=timeout, **options)
     assert stats['cached'] == stats['quota_blocked'] == 1 and not stats['attempts']
 
@@ -284,7 +284,7 @@ def test_newspaper_preview_no_delivery_or_unverified_fallback(desk):
     assert not preview(desk, 123, **options)['messages']
     result = preview(desk, 123, assessments=2, reviews=1, **options)
     message, = result['messages']
-    assert 'Утренняя газета' in message and 'Игры' in message and 'Что дальше' in message
+    assert 'Утренняя газета' in message and 'Игры' in message and 'проходить вдвоём' in message and 'Что дальше:' not in message
     assert 'https://studio.example/release' in message and 'https://press.example/release' in message
     assert result['stats']['included'] == 1
     assert not preview(desk, 123, **options)['messages']
@@ -391,7 +391,7 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
 
 
 @pytest.mark.parametrize('delivery', ['full', 'partial', 'uncertain'])
-def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, delivery):
+def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, delivery):
     from news_prototype import editorial_store as store
     from news_prototype.editorial_preview import preview, SECTIONS
     documents, dossiers, calls = {}, {}, Counter()
@@ -399,7 +399,7 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
               'Процессор стал экономичнее', 'Смартфон получил сменный модуль камеры',
               'MapKit: построение карт без сети', 'ReadDesk: каталог статей',
               'Видеоигра «Маяк» получила кооператив', 'Видеоигра «Полюс» вышла на консоли',
-              'Юмор: комикс недели о буднях программиста', 'Мем о забытых паролях']
+              'Процессор научился экономить заряд', 'Видеоигра «Порт» получила новый режим']
     for i, title in enumerate(titles):
         docs = {}
         for j, domain in enumerate(('author.example', 'journal.example')):
@@ -453,7 +453,7 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
     assert 'Дерзкая сатира' in prompts[-1][1]
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
-    assert all(c['included'] == 2 for c in result['coverage'].values())
+    assert sorted(c['included'] for c in result['coverage'].values()) == [2, 2, 3, 3]
     from news_prototype.editorial_preview import build_edition
     options.update(review_cache={})
     issue = build_edition(desk, 123, **options)
@@ -779,10 +779,10 @@ async def test_linked_search_requires_explicit_secondary_publisher(desk, monkeyp
     assert len(worker.linked_dossiers(groups, pages, documents | {ref: {}})[ref]) == 2
 
 
-def test_five_sections_offline_registry_audit():
+def test_four_sections_offline_registry_audit():
     from news_prototype.editorial_worker import audit_registry
-    registry = audit_registry({'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]})
-    assert registry['missing'] == [] and registry['by_topic']['humor'][0].startswith('google:')
+    registry = audit_registry({})
+    assert registry['missing'] == [] and set(registry['by_topic']) == {'science', 'technology', 'github', 'games'}
     assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0
 
 
@@ -1476,11 +1476,11 @@ def test_five_single_source_stories_end_to_end(desk):
          'Порядок на столе. Пока только в README', 'По словам автора, Desk раскладывает файлы по папкам.'),
         ('github_new', 'github', 'https://github.com/demo/tea', 'demo/tea',
          'Чайник обзавёлся секретарём', 'Автор Tea обещает напоминание о заварке.'),
-        ('variety_film', 'humor', 'https://variety.com/example', 'Юмор: комикс недели',
-         'Совещание наконец отменили', 'В комиксе герои созвали встречу для отмены всех встреч.'),
+        ('variety_film', 'technology', 'https://variety.com/example', 'Смартфон получил календарь',
+         'Совещание наконец отменили', 'Календарь на смартфоне научился отменять встречи.'),
     ]
     for source, topic, url, title, headline, claim in items:
-        summary = 'Отдельная аннотация' if topic == 'humor' else ''
+        summary = 'Отдельная аннотация' if source == 'variety_film' else ''
         ref = store.record_publication(desk, dict(source_id=source, url=url, title=title, summary=summary,
                                       published_at=NOW.isoformat()), observed_at=NOW)
         with desk:
@@ -1489,7 +1489,7 @@ def test_five_single_source_stories_end_to_end(desk):
         meta = dict(article_markup=True, canonical=url, published_at=NOW.isoformat())
         if topic == 'github':
             meta.update(kind='github', author='demo', readme_sha='b'*40)
-        elif topic == 'humor':
+        elif source == 'variety_film':
             meta.update(author='Reporter', matched_article=dict(author='Reporter', title=title,
                                                                 date=NOW.isoformat(), url=url))
         else:
