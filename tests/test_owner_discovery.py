@@ -79,6 +79,26 @@ class AsyncDiscoveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failed, ['Decrypt'])
         self.assertEqual({item['url'] for item in items}, {'https://t.me/SenseiDurova/42', 'https://example.com/news'})
 
+    async def test_shared_cycle_keeps_labels_failures_and_freshness(self):
+        from news_prototype import general_discovery, general_sources
+        feeds = [s for s in general_sources.builtin_sources() if s["id"] in discovery.SOURCES]
+        self.assertEqual(len(feeds), 4)
+        feeds[0].update(name="Моя лента", topic_hint="science")
+        async def fetch(session, url):
+            if url == discovery.SOURCES["decrypt"][1]:
+                raise TimeoutError
+            return HTML if url.startswith("https://t.me/") else RSS
+        with patch.object(discovery, "_fetch", side_effect=fetch) as get:
+            for count in (5, 10):
+                cycle = {}
+                _, errors = await discovery.collect(now=NOW, cycle=cycle)
+                items, failed = await general_discovery.collect(now=NOW, sources=feeds, cycle=cycle)
+                self.assertEqual(get.await_count, count)
+                self.assertEqual(errors, ["Decrypt"])
+                self.assertEqual(failed, ["decrypt"])
+                self.assertEqual(items[0]["source"], "Моя лента")
+                self.assertEqual(items[0]["topic_hint"], "science")
+
     async def test_snapshot_scoped_immutable_and_number_order(self):
         items = [{'url': 'https://example.com/a'}, {'url': 'https://example.com/b'}]
         saved = await discovery.save_snapshot(self.db, 123, 42, items, [])
