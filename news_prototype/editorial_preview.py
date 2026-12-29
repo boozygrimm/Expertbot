@@ -26,6 +26,13 @@ REVIEW = ('Сверь все существенные утверждения, д
           'Каждый документ должен быть учтён. Если проверка невозможна, верни пустой объект. ')
 
 
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('Модель вернула повторяющиеся ключи')
+    return result
+
+
 class FreeModel:
     """Opt-in single-route OpenRouter adapter. One reservation per HTTP attempt."""
     def __init__(self, db, *, key, model, limits):
@@ -38,7 +45,7 @@ class FreeModel:
         import requests
         if self.stopped:
             raise ValueError('Маршрут остановлен')
-        output = {'assess': 600, 'review': 2500}[stage]
+        output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
         # Conservative local units: UTF-8 bytes plus output allowance, not billed usage.
         units = len((instruction + text).encode()) + output + 128
@@ -58,7 +65,7 @@ class FreeModel:
                 choice = response.json()['choices'][0]
                 if choice['finish_reason'] != 'stop':
                     raise ValueError('Ответ не завершён')
-                result = json.loads(choice['message']['content'])
+                result = json.loads(choice['message']['content'], object_pairs_hook=_unique_fields)
             except (KeyError, TypeError, IndexError) as exc:
                 raise ValueError('Неверный ответ модели') from exc
             if not isinstance(result, dict):
@@ -100,7 +107,6 @@ def _prose(value, limit):
 
 
 def _story(db, owner, group, docs, model):
-    selection.validate_documents(db, group, docs)
     prior = store.last_delivered(db, owner, group['event_id'])
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
@@ -130,16 +136,35 @@ def _story(db, owner, group, docs, model):
     return story, []
 
 
-def preview(db, owner, *, now, day: date, slot, model, dossiers, assessments=0, reviews=0):
-    """Dossiers map one candidate revision to the entire curated group plus extra sources."""
+def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
+            assessments=0, reviews=0, batch_size=1):
+    """Assemble dossiers by revision; explicit dossiers can include extra sources."""
+    dossiers = dossiers or {}
+    documents = documents or {}
     if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
         raise ValueError('Неверные параметры предпросмотра')
-    def evaluate(row, topic, profile):
+    def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
             data['repository'] = row['url'].split('/')[3:5]
-        return model('assess', RULES + ASSESS + profile, data)
-    groups, stats = selection.shortlist(db, now=now, model=model.model, evaluate=evaluate, budget=assessments)
+        return data
+
+    def evaluate(row, topic, profile):
+        return model('assess', RULES + ASSESS + profile, fields(row, topic))
+
+    def evaluate_batch(inputs):
+        entries = {str(i): fields(row, topic) | {'topic': topic} for i, (row, topic, _) in enumerate(inputs, 1)}
+        profiles = {topic: profile for _, topic, profile in inputs}
+        prompt = (RULES + ASSESS + 'Оцени каждую запись отдельно. Верни объект, где ключи — номера записей '
+                  'из entries, значения — объекты оценки. Не пропускай номера. Профили: ' +
+                  json.dumps(profiles, ensure_ascii=False))
+        response = model('batch', prompt, {'entries': entries})
+        if not isinstance(response, dict) or response.keys() != entries.keys():
+            raise ValueError('Неверные номера оценок')
+        return [response[key] for key in entries]
+
+    groups, stats = selection.shortlist(db, now=now, model=model.model, budget=assessments,
+        evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     header = 'ПРЕДПРОСМОТР · ' + header
     messages, skipped = [], {}
@@ -147,8 +172,24 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers, assessments=0, 
     for group in groups:
         key = group['event_id']
         docs = next((dossiers[r['revision']] for r in group['reports'] if r['revision'] in dossiers), None)
+        if docs is None:
+            docs = {r['revision']: documents[r['revision']] for r in group['reports'] if r['revision'] in documents}
         if not docs or not all(r['revision'] in docs for r in group['reports']):
             skipped[key] = ['missing_documents']
+            continue
+        try:
+            sources = selection.validate_documents(db, group, docs)
+        except (ValueError, KeyError, TypeError, AttributeError, article_fetch.ArticleError):
+            skipped[key] = ['invalid_documents']
+            continue
+        if not any(primary for _, _, primary in sources.values()):
+            skipped[key] = ['missing_primary']
+            continue
+        if group['topic'] != 'humor' and not any(
+            selection._different_reports(x, a, y, b) for x, a, primary in sources.values() if primary
+            for y, b, _ in sources.values()
+        ):
+            skipped[key] = ['insufficient_corroboration']
             continue
         if stats['reviews'] >= reviews:
             skipped[key] = ['review_budget']
@@ -164,9 +205,10 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers, assessments=0, 
             continue
         sections[group['topic']].append((key, story))
     for topic, label in SECTIONS.items():
+        first = True
         for key, story in sections[topic]:
-            block = label + '\n' + story
-            single = header + '\n\n' + block
+            block = label + '\n' + story if first else story
+            single = header + '\n\n' + label + '\n' + story
             if len(single.encode('utf-16-le')) > 8192:
                 skipped[key] = ['oversize']
                 continue
@@ -174,5 +216,6 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers, assessments=0, 
                 messages[-1] += '\n\n' + block
             else:
                 messages.append(single)
+            first = False
             stats['included'] += 1
     return {'messages': messages, 'skipped': skipped, 'stats': dict(stats)}

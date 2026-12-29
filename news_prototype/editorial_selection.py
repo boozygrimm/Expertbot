@@ -3,10 +3,11 @@
 The evaluator proposes a subject/action/occurrence identity, never just a product.
 A separate reviewer must check the complete source texts and their provenance.
 """
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from datetime import timedelta, timezone
 import hashlib
 import json
+import re
 from urllib.parse import urlsplit
 
 from news_prototype import editorial_store, general_editorial
@@ -63,8 +64,11 @@ def _assessment(data):
                 reason=_text(data.get('reason'), 500))
 
 
-def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None):
-    """Evaluate at most budget cache misses, including errors. Return review candidates only."""
+def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
+              batch_size=1):
+    """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
+    if type(batch_size) is not int or not 1 <= batch_size <= 5:
+        raise ValueError('Размер пакета от 1 до 5')
     if now.utcoffset() is None or type(budget) is not int or budget < 0 or not 0 <= threshold <= 10:
         raise ValueError('Неверное окно, бюджет или порог')
     if type(per_topic) is not int or type(limit) is not int or not 1 <= per_topic <= 20 or not 1 <= limit <= 20:
@@ -83,6 +87,8 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
     ''', (*bounds, bounds[1])).fetchall()
     stats = Counter()
     groups = defaultdict(list)
+    pending = defaultdict(deque)
+    assessed = []
     for row in rows:
         topic = _profile(row)
         if not topic:
@@ -93,24 +99,42 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         key = (ref, profile, model)
         cached = db.execute('SELECT result FROM assessments WHERE revision=? AND profile=? AND model=?', key).fetchone()
         if cached:
-            result = _assessment(json.loads(cached[0]))
+            assessed.append((row, topic, _assessment(json.loads(cached[0]))))
             stats['cached'] += 1
         else:
-            if stats['attempts'] >= budget:
-                stats['deferred'] += 1
-                continue
-            if reserve is not None and not reserve():
-                stats["quota_blocked"] += 1
-                continue
-            stats['attempts'] += 1
-            try:
-                result = _assessment(evaluate(dict(row), topic, PROFILES[topic]))
-            except (ValueError, TimeoutError, OSError):
-                stats['failed'] += 1
-                continue
-            with db:
+            pending[topic].append((row, key))
+    # Interleave profiles before spending a small call budget on the newest rows.
+    queue = deque()
+    while any(pending.values()):
+        for topic, items in pending.items():
+            if items:
+                row, key = items.popleft()
+                queue.append((row, topic, key))
+    while queue:
+        if stats['attempts'] >= budget:
+            stats['deferred'] += len(queue)
+            break
+        if reserve is not None and not reserve():
+            stats['quota_blocked'] += len(queue)
+            break
+        batch = [queue.popleft() for _ in range(min(batch_size, len(queue)))]
+        inputs = [(dict(row), topic, PROFILES[topic]) for row, topic, _ in batch]
+        stats['attempts'] += 1
+        try:
+            raw = [evaluate(*inputs[0])] if batch_size == 1 else evaluate(inputs)
+            if not isinstance(raw, list) or len(raw) != len(batch):
+                raise ValueError('Неверное число оценок')
+            results = [_assessment(value) for value in raw]
+        except (ValueError, OSError):
+            stats['failed'] += 1
+            continue
+        with db:
+            for (row, topic, key), result in zip(batch, results):
                 db.execute('INSERT INTO assessments(revision, profile, model, result) VALUES (?,?,?,?) '
                            'ON CONFLICT DO NOTHING', (*key, json.dumps(result, ensure_ascii=False)))
+                assessed.append((row, topic, result))
+    for row, topic, result in assessed:
+        ref = row['revision']
         identity = result['identity'] if result['confidence'] >= 0.8 else None
         group = [topic, identity or ref]
         if topic == 'github':
@@ -157,6 +181,19 @@ def validate_documents(db, candidate, documents):
     return sources
 
 
+def _different_reports(host_a, text_a, host_b, text_b):
+    """Reject shared upstream hosts and near-verbatim syndication, not prove independence."""
+    if (host_a == host_b or host_a.endswith('.' + host_b) or host_b.endswith('.' + host_a)):
+        return False
+    a, b = (re.findall(r'\w+', text.casefold()) for text in (text_a, text_b))
+    if not a or not b or a == b:
+        return False
+    if min(len(a), len(b)) < 25:
+        return True
+    left, right = ({tuple(words[i:i+5]) for i in range(len(words)-4)} for words in (a, b))
+    return len(left & right) < 0.8 * min(len(left), len(right))
+
+
 def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
     """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
 
@@ -192,7 +229,7 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
         if not any(primary for _, _, primary in supporting):
             problems.add('missing_primary')
         if candidate['topic'] != 'humor' and not any(
-            x != y and a != b for x, a, primary in supporting if primary for y, b, _ in supporting
+            _different_reports(x, a, y, b) for x, a, primary in supporting if primary for y, b, _ in supporting
         ):
             problems.add('insufficient_corroboration')
     cited = {ref for evidence in positions.values() for ref in evidence}
