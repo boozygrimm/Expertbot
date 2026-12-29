@@ -120,7 +120,12 @@ class AsyncDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             async def __aexit__(self, *args): return False
         session = SimpleNamespace(get=unittest.mock.Mock(side_effect=[
             FakeResponse(302, location='/new'), FakeResponse(200, data=b'ok')]))
-        self.assertEqual(await discovery._fetch(session, 'https://example.com/rss'), b'ok')
+        from news_prototype import editorial_diagnostics as diagnostics
+        rows = []
+        with diagnostics.capture(rows), diagnostics.request('feed', source='example'):
+            self.assertEqual(await discovery._fetch(session, 'https://example.com/rss'), b'ok')
+        self.assertEqual(rows[0]['http'], [302, 200])
+        self.assertEqual(rows[0]['redirects'], 1)
         self.assertEqual(session.get.call_count, 2)
         session = SimpleNamespace(get=unittest.mock.Mock(return_value=FakeResponse(302, location='https://other.example/x')))
         with self.assertRaises(ValueError): await discovery._fetch(session, 'https://example.com/rss')

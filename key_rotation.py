@@ -15,14 +15,17 @@ class Rotation:
         self._last = None
 
     def take(self, keys=None):
+        return self.take_numbered(keys)[1]
+
+    def take_numbered(self, keys=None):
         # Bot settings may be replaced at runtime. Read the current pool on each call.
         pool = self._keys if keys is None else keys
         with self._lock:
             if not pool:
-                return None
+                return None, None
             index = self._position % len(pool)
             self._position = (index + 1) % len(pool)
             if self._last is not None and self._last != index:
                 self.switches += 1
             self._last = index
-            return pool[index].strip()
+            return index + 1, pool[index].strip()

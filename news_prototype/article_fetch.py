@@ -12,6 +12,7 @@ import re
 import socket
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
+from news_prototype import editorial_diagnostics as diagnostics
 import aiohttp
 from aiohttp.helpers import is_ip_address
 
@@ -269,6 +270,11 @@ def extract_article(data: bytes, charset: str | None = None) -> tuple[str, str]:
 
 
 async def fetch_article(url: str, *, for_review=False) -> dict:
+    with diagnostics.request('article', url=url):
+        return await _fetch_article(url, for_review=for_review)
+
+
+async def _fetch_article(url: str, *, for_review=False) -> dict:
     current = validate_url(url)
     # Telegram's landing page is not the post itself. Only a validated public
     # post link is rewritten to the official HTML widget, then matched by ID.
@@ -290,6 +296,7 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
             single_tried = False
             for hop in range(MAX_REDIRECTS + 1):
                 async with session.get(current, allow_redirects=False) as response:
+                    diagnostics.response(response.status)
                     if response.status in (301, 302, 303, 307, 308):
                         if telegram:
                             # Never accept a different destination as this post.
@@ -312,6 +319,7 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
                         data.extend(chunk)
                         if len(data) > MAX_BYTES:
                             raise ArticleError('Страница слишком большая')
+                    diagnostics.inspect_body(data)
                     metadata = {}
                     video_status = channel_name = None
                     if telegram:

@@ -594,6 +594,14 @@ async def test_worker_transport_scoped_read_only(tmp_path):
     worker.write_json(artifact, payload)
     url = '/preview/2026-01-02/morning'
     async with TestClient(TestServer(worker.preview_app(artifact, 123, secret))) as client:
+        assert (await client.get('/diagnostics')).status == 401
+        assert (await client.get('/diagnostics', headers=headers)).status == 404
+        diag = dict(started=NOW.isoformat(), result='collection_only')
+        worker.write_json(tmp_path / 'diagnostics.json', diag)
+        response = await client.get('/diagnostics', headers=headers)
+        assert await response.json() == diag and response.headers['Cache-Control'] == 'no-store'
+        assert (await client.post('/diagnostics', headers=headers)).status == 405
+        assert (await client.get('/snapshots', headers=headers)).status == 404
         assert (await client.get(url)).status == 401
         assert (await client.post(url, headers=headers)).status == 405
         assert (await client.get(url.replace('morning', 'evening'), headers=headers)).status == 404
@@ -811,7 +819,13 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
         assert report['catalog_error'] and report['groq']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
+    details = json.loads((tmp_path / 'diagnostics.json').read_text())
+    assert details['result'] == report['result'] and 'https://' not in str(details)
     if with_key:
+        assert details['snapshot'].isdigit() and details['documents'][0]['status'] == 'extraction_flags'
+        assert details['events'][0]['reasons'] == ['missing_documents']
+        assert list(details['usage'].values()) == [dict(known=1, calls=1, tokens=77)]
+        assert details['calls'][0]['key_number'] == 1
         assert report['model_calls'][0]['total_tokens'] == 77
         assert report['candidates']['Игры'] == 1 and report['skipped'] == {'missing_documents': 1}
     assert not (tmp_path / 'preview.json').exists()
@@ -1260,3 +1274,48 @@ def test_failed_freeze_rolls_back_events_and_allows_retry(desk):
     desk.execute('DROP TRIGGER refuse')
     options.update(assessments=0, reviews=0)
     assert build_edition(desk, 123, **options)
+
+
+def test_trial_trace_redacts_paths_and_distinguishes_network_failures():
+    import socket
+    import ssl
+    from news_prototype import editorial_diagnostics as diag
+    rows = []
+    with diag.capture(rows):
+        for exc in [socket.gaierror('private'), ssl.SSLError('private'), TimeoutError('private')]:
+            with pytest.raises(OSError), diag.request('article', url='https://example.org/private?token=private'):
+                raise exc
+        with diag.request('feed', source='one'):
+            diag.response(301)
+            diag.response(403)
+        for body in [b'<title>Just a moment...', b'{"isAccessibleForFree": false}']:
+            with diag.request('article'):
+                diag.inspect_body(body)
+    assert [r['error'] for r in rows[:3]] == ['dns', 'tls', 'timeout']
+    assert rows[3]['http'] == [301, 403] and rows[3]['redirects'] == 1
+    assert rows[4]['access_hint'] == 'possible_challenge' and rows[5]['access_hint'] == 'possible_paywall'
+    assert 'private' not in str(rows) and all(r['ms'] >= 0 for r in rows)
+    with diag.request('feed', source='unrelated'):
+        diag.response(200)
+    assert len(rows) == 6
+
+
+def test_local_snapshot_retention_replays_without_original_db(tmp_path, monkeypatch):
+    from news_prototype import editorial_diagnostics as diag, editorial_worker as worker, editorial_store
+    path = tmp_path / 'editorial.db'
+    with editorial_store.open_store(path) as db:
+        ref = publish(db, 'a', 'Видеоигра')
+    worker.write_json(tmp_path / 'sources.json', {ref: {'error': 'unavailable'}})
+    worker.write_json(tmp_path / 'selection.json', [dict(topic='games', reports=[dict(revision=ref)])])
+    worker.write_json(tmp_path / 'config.json', dict(token='private'))
+    expected = worker.audit_publishers(tmp_path)
+    snapshots = [diag.retain(tmp_path) for _ in range(5)]
+    assert sorted(p.name for p in (tmp_path / 'snapshots').iterdir()) == snapshots[-3:]
+    assert all('private' not in p.read_text() for p in (tmp_path / 'snapshots').glob('*/*'))
+    monkeypatch.setattr(diag, 'SNAPSHOT_LIMIT', 1)
+    assert diag.retain(tmp_path) == 'too_large'
+    path.unlink()
+    assert worker.audit_publishers(tmp_path, snapshot=snapshots[-1]) == expected
+    assert not path.exists()
+    with pytest.raises(ValueError):
+        worker.audit_publishers(tmp_path, snapshot='../')

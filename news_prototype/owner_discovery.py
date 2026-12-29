@@ -12,6 +12,7 @@ import json
 import re
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
+from news_prototype import editorial_diagnostics as diagnostics
 import aiohttp
 from news_prototype import article_fetch, news_sources
 
@@ -141,6 +142,7 @@ async def _fetch(session, url: str) -> bytes:
     current = url
     for _ in range(3):
         async with session.get(current, allow_redirects=False) as response:
+            diagnostics.response(response.status)
             if response.status in (301, 302, 303, 307, 308):
                 destination = article_fetch.validate_url(urljoin(current, response.headers.get('Location', '')))
                 if urlsplit(destination).hostname != host:
@@ -156,6 +158,7 @@ async def _fetch(session, url: str) -> bytes:
                 data.extend(chunk)
                 if len(data) > MAX_BYTES:
                     raise DiscoveryFetchError('лента больше двух мегабайт')
+            diagnostics.inspect_body(data)
             return bytes(data)
     raise DiscoveryFetchError('слишком много перенаправлений')
 

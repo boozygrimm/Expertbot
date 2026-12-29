@@ -7,6 +7,7 @@ separate review-and-approve step in the existing workflow.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 import secrets
 from types import SimpleNamespace
@@ -51,6 +52,7 @@ async def panel_content():
     builder.button(text='📡 Crypto Sensei и RSS', callback_data='news_panel:collection')
     builder.button(text='📝 Сценарии', callback_data='news_panel:scripts')
     builder.button(text='🎞 Вестники и выпуски', callback_data='news_panel:editions')
+    builder.button(text='📊 Диагностика газеты', callback_data='news_panel:diagnostics')
     builder.button(text='⚙️ Настройки новостей', callback_data='news_panel:settings')
     builder.adjust(1)
     add_nav(builder, back='owner_panel:home', back_label='‹ Пульт', refresh='news_panel:home')
@@ -132,6 +134,26 @@ async def section_content(section):
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', back_label='‹ Новости', refresh='news_panel:' + section)
     return text, builder.as_markup()
+
+
+async def render_diagnostics(message, download):
+    from news_prototype import editorial_diagnostics, editorial_worker
+    builder = InlineKeyboardBuilder()
+    try:
+        report = await editorial_worker.panel_diagnostics()
+        text = editorial_diagnostics.summary(report)
+    except Exception as exc:
+        logger.warning('Отчёт редакции недоступен: %s', type(exc).__name__)
+        text = '📊 Диагностика газеты\nНет доступного отчёта. Обнови экран позже.'
+    else:
+        if download:
+            data = json.dumps(report, ensure_ascii=False, indent=2).encode()
+            await message.answer_document(types.BufferedInputFile(data, filename='news-diagnostics.json'))
+            return
+        builder.button(text='📎 Подробный отчёт', callback_data='news_panel:diagnostics:file')
+    builder.adjust(1)
+    add_nav(builder, back='news_panel:home', refresh='news_panel:diagnostics')
+    await edit_panel(message, text, builder.as_markup())
 
 
 async def render_tone(message, level):
@@ -277,6 +299,13 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
     if state and action in ('home', 'new', 'close', 'list', 'drafts', 'programs', 'discover', 'collection', 'scripts', 'editions', 'settings'):
         await state.clear()
     try:
+        if action == 'diagnostics':
+            await callback.answer()
+            if state:
+                await state.clear()
+            if parts[2:] in ([], ['file']):
+                await render_diagnostics(callback.message, len(parts) == 3)
+            return
         if action == 'tone':
             await callback.answer()
             if state:

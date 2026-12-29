@@ -14,6 +14,7 @@ import tempfile
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
+from news_prototype import editorial_diagnostics as diagnostics
 import aiohttp
 from aiohttp import web
 
@@ -51,6 +52,7 @@ def write_json(path, data):
 
 async def _github_json(session, path):
     async with session.get('https://api.github.com/repos/' + path, allow_redirects=False) as response:
+        diagnostics.response(response.status)
         if response.status != 200:
             raise ValueError('Недоступны данные GitHub')
         data = bytearray()
@@ -112,7 +114,8 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
         try:
             if db.execute("SELECT 1 FROM publication_sources WHERE revision=? AND source_id='github_new'",
                           (ref,)).fetchone():
-                result[ref] = await project_document(row)
+                with diagnostics.request('github', url=row['url']):
+                    result[ref] = await project_document(row)
                 result[ref]['digest'] = _digest(result[ref])
                 continue
             page = await fetch(row['url'], for_review=True)
@@ -304,16 +307,21 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
                 break
             related = (plan or {}).get(query, [])
             if related and not any(_matches_project(pages[ref].get('url', ''), hit['text']) for ref in related):
+                diagnostics.search_hit(hit['resolved_url'], related, 'project_mismatch')
                 continue
             meta = hit['metadata']
             url = hit['resolved_url']
             published = news_sources.parse_date(meta.get('published_at') or '')
             if not published or published > now or url in seen or not hit['title'].strip():
+                diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
+                                       else 'duplicate' if url in seen else 'missing_title')
                 continue
             try:
                 declared = canonical_url(urljoin(url, meta.get('canonical') or url))
             except (article_fetch.ArticleError, ValueError):
+                diagnostics.search_hit(url, related, 'invalid_canonical')
                 continue
+            diagnostics.search_hit(url, related, 'registered_unverified')
             seen.add(url)
             item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
                         summary=hit['text'][:1200])
@@ -473,7 +481,21 @@ def preview_app(path, owner, secret, *, tone_secret=None):
         except (OSError, ValueError, TypeError):
             raise web.HTTPNotFound() from None
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
+    async def diagnostic_report(request):
+        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
+            raise web.HTTPUnauthorized()
+        try:
+            with path.with_name('diagnostics.json').open('rb') as stream:
+                raw = stream.read(diagnostics.LIMIT + 1)
+            if len(raw) > diagnostics.LIMIT:
+                raise ValueError
+            diagnostics.summary(json.loads(raw))
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            raise web.HTTPNotFound() from None
+        return web.Response(body=raw, content_type='application/json', headers={'Cache-Control': 'no-store'})
+
     app = web.Application()
+    app.router.add_get('/diagnostics', diagnostic_report, allow_head=False)
     app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
     if tone_secret is not None:
         token = _auth(tone_secret).encode()
@@ -500,6 +522,22 @@ def _validate_host(base_url):
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
             or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
         raise ValueError('Нужен HTTPS-адрес редакции')
+
+
+async def panel_diagnostics():
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    headers = {'Authorization': _auth(os.getenv('NEWS_EDITORIAL_READ_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10), trust_env=False) as session:
+        async with session.get(base.rstrip('/') + '/diagnostics', headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Нет отчёта')
+            raw = bytearray()
+            async for chunk in response.content.iter_chunked(8192):
+                raw.extend(chunk)
+                if len(raw) > diagnostics.LIMIT:
+                    raise ValueError('Слишком большой отчёт')
+            return json.loads(raw)
 
 
 async def panel_tone(level=None):
@@ -770,11 +808,14 @@ def trial(root, *, key='', model=None, confirmed=None):
     direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
     search = dict(key=confirmed.get('tavily', [None])[0], tavily=0, firecrawl=0, paused=False)
     stage = 'check'
-    with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']):
+    trace, feeds, documents, events = [], {}, [], []
+    with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
         marker = root / 'trial.json'
         if not marker.exists() and any(p.name != 'trial.lock' for p in root.iterdir()):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
+        diagnostic_path = root / 'diagnostics.json'
+        write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
         previous = ['preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
@@ -817,7 +858,7 @@ def trial(root, *, key='', model=None, confirmed=None):
                 result = run_job(action, root, settings, network=True, trial_key=pool,
                                  meter=report['model_calls'], direct=direct, search=search)
                 if action == 'collect':
-                    sources = result['sources']
+                    sources = feeds = result['sources']
                     write_json(root / 'collection.json', result)
                     report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
                         with_items=sum(s['received'] > 0 for s in sources.values()),
@@ -855,9 +896,18 @@ def trial(root, *, key='', model=None, confirmed=None):
                 elif action == 'prepare':
                     report[action] = result
                     pages = _load(root / 'sources.json')
+                    try:
+                        audit = audit_publishers(root)
+                        documents = [{k: v for k, v in entry.items() if k != 'claimed_author'}
+                                     for entry in audit['documents']]
+                    except Exception:
+                        report['document_audit_error'] = True
                     report['flags'] = dict(Counter(flag for p in pages.values() for flag in p.get('flags', [])))
                 else:
                     skipped = result.pop('skipped')
+                    for group in groups:
+                        events.append(dict(topic=group['topic'], reasons=skipped.get(group['event_id'], []),
+                            documents=[row['revision'][:12] for row in group['reports']]))
                     report['skipped'] = dict(Counter(reason for reasons in skipped.values() for reason in reasons))
                     report[action] = result
                     report['result'] = 'preview' if result['parts'] else 'no_verified_stories'
@@ -888,6 +938,18 @@ def trial(root, *, key='', model=None, confirmed=None):
                     completion_tokens=sum(c.get('completion_tokens', 0) for c in attempts),
                     reported_tokens=sum(c.get('total_tokens', 0) for c in attempts))
             report['seconds'] = round(time.monotonic() - started, 1)
+            try:
+                report['snapshot'] = diagnostics.retain(root)
+            except Exception:
+                report['snapshot'] = 'failed'
+            try:
+                details = diagnostics.report_for_panel(report, trace, feeds, documents, events)
+                details['snapshot'] = report['snapshot']
+                if len(json.dumps(details, ensure_ascii=False).encode()) > diagnostics.LIMIT:
+                    raise ValueError('Слишком большой отчёт')
+                write_json(diagnostic_path, details)
+            except (OSError, ValueError):
+                report['diagnostics_error'] = True
             write_json(marker, report)
     return report
 
@@ -917,20 +979,20 @@ def read_paper(root):
     return ''.join(c for c in text if c == '\n' or c.isprintable())
 
 
-def audit_publishers(root):
+def audit_publishers(root, *, snapshot=None):
     """Replay the actual gates without AI, fetching, writing rules or approving stories."""
-    import sqlite3
-    from contextlib import closing
     from collections import Counter
-    pages = _load(root / 'sources.json')
-    groups = _load(root / 'selection.json')
+    folder = root
+    if snapshot is not None:
+        if not re.fullmatch(r'[0-9]{16,21}', snapshot):
+            raise ValueError('Неверный номер снимка')
+        folder = root / 'snapshots' / snapshot
+    pages = _load(folder / 'sources.json')
+    groups = _load(folder / 'selection.json')
     path = root / 'publishers.json'
     policies = _load(path) if path.exists() else {}
     reasons, entries = {}, []
-    uri = (root / 'editorial.db').resolve().as_uri() + '?mode=ro'
-    with closing(sqlite3.connect(uri, uri=True)) as db:
-        db.row_factory = sqlite3.Row
-        db.execute('BEGIN')
+    with diagnostics.publication_db(root, folder if snapshot else None) as db:
         decisions = automatic_decisions(db, pages, policies, reasons=reasons)
         documents = reviewed_documents(pages, decisions)
         extras = linked_dossiers(groups, pages, documents)
@@ -942,7 +1004,12 @@ def audit_publishers(root):
         for ref, page in pages.items():
             sources = [r[0] for r in db.execute(
                 'SELECT source_id FROM publication_sources WHERE revision=? ORDER BY source_id', (ref,))]
-            entries.append(dict(sources=sources, host=urlsplit(page.get('url', '')).hostname,
+            entries.append(dict(document=ref[:12], related=[r[:12] for r in page.get('related', [])],
+                                flags=page.get('flags', []), characters=len(page.get('text', '')),
+                                has_author=bool(page.get('metadata', {}).get('author')),
+                                has_date=bool(page.get('metadata', {}).get('published_at') or
+                                              page.get('metadata', {}).get('kind') == 'github'),
+                                sources=sources, host=urlsplit(page.get('url', '')).hostname,
                                 claimed_author=page.get('metadata', {}).get('author'), status=reasons[ref]))
     return dict(events=dict(gates), documents=entries)
 
@@ -973,9 +1040,10 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
+    parser.add_argument('--snapshot')
     parser.add_argument('--multi', action='store_true')
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
@@ -998,8 +1066,11 @@ def main():
     if args.action == 'read':
         print(read_paper(root))
         return
+    if args.action == 'diagnostics':
+        print(json.dumps(_load(root / 'diagnostics.json'), ensure_ascii=False, indent=2))
+        return
     if args.action == 'publishers':
-        print(json.dumps(audit_publishers(root), indent=2))
+        print(json.dumps(audit_publishers(root, snapshot=args.snapshot), indent=2))
         return
     if args.action == 'audit':
         print(json.dumps(audit_candidates(root), ensure_ascii=False, indent=2))

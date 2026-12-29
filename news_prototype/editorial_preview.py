@@ -228,7 +228,7 @@ class FreeModel:
                    'provider': {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0, 'request': 0}},
                    'messages': [{'role': 'system', 'content': instruction}, {'role': 'user', 'content': text}]}
         url = 'https://openrouter.ai/api/v1/chat/completions'
-        key = self.key.take()
+        key_number, key = self.key.take_numbered()
         headers = {'Authorization': 'Bearer ' + key}
         if self.provider == 'groq':
             url = 'https://api.groq.com/openai/v1/chat/completions'
@@ -242,7 +242,7 @@ class FreeModel:
             payload = {'systemInstruction': {'parts': [{'text': instruction}]},
                        'contents': [{'role': 'user', 'parts': [{'text': text}]}],
                        'generationConfig': {'maxOutputTokens': output, 'responseMimeType': 'application/json'}}
-        sample = {'provider': self.provider, 'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
+        sample = {'key_number': key_number, 'provider': self.provider, 'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
         if self.meter is not None:
             self.meter.append(sample)
         with requests.Session() as session:

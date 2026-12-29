@@ -224,6 +224,22 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
         self.message.edit_text.assert_not_awaited()
         self.assertIn('только владельцу', self.callback.answer.await_args.args[0])
 
+    async def test_diagnostics_only_owner_and_explicit_file(self):
+        self.message.answer_document = AsyncMock()
+        report = dict(started='2026-01-01T06:00:00+07:00', result='no_verified_stories',
+                      usage={'groq/batch': dict(tokens=0, known=0, calls=1)})
+        with patch('news_prototype.editorial_worker.panel_diagnostics', AsyncMock(return_value=report)) as read:
+            self.callback.data = 'news_panel:diagnostics'
+            await panel.news_panel_action(self.callback, self.state)
+            self.assertIn('нет данных', self.message.edit_text.await_args.args[0])
+            self.message.answer_document.assert_not_awaited()
+            self.callback.data += ':file'
+            await panel.news_panel_action(self.callback, self.state)
+            self.message.answer_document.assert_awaited_once()
+            self.callback.from_user.id += 1
+            await panel.news_panel_action(self.callback, self.state)
+            self.assertEqual(read.await_count, 2)
+
     async def test_tone_requires_owner_and_confirmation(self):
         with patch('news_prototype.editorial_worker.panel_tone', AsyncMock(return_value='3')) as remote:
             self.callback.data = 'news_panel:tone:3'
