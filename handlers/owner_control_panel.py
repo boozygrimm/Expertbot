@@ -321,7 +321,7 @@ async def status_content():
         'editor_failed': 'ошибка редактора', 'needs_source': 'нужен источник', 'skipped': 'пропущено редактором',
         'id_conflict': 'конфликт номера сценария',
         'uncertain': 'результат не подтверждён', 'already_claimed': 'новость уже обрабатывалась',
-        'throttled': 'ожидание следующего интервала', 'busy': 'редактор занят', 'off': 'отбор выключен'}
+        'busy': 'редактор занят', 'off': 'отбор выключен'}
     image = 'Cloudflare + OVHcloud' if prefs['image_provider'] == 'cloudflare' else 'Pollinations'
     from health_monitor import monitor
     text = ('📊 Статус пульта\nПульт › Статус\n\n'

@@ -69,8 +69,8 @@ async def test_full_flow_collection_diversity_draft_review_and_panel():
             await general_auto.set_enabled(db, True)
             assert await general_auto.collect(db) == 'collected'
             assert await db.news_general_candidates.count_documents({}) == 2
-            assert await general_auto.tick(db, 123, now=now) == 'draft_ready'
-            assert await general_auto.tick(db, 123, now=now + timedelta(minutes=15)) == 'draft_ready'
+            assert await general_auto._prepare_one(db, 123, now=now) == 'draft_ready'
+            assert await general_auto._prepare_one(db, 123, now=now + timedelta(minutes=15)) == 'draft_ready'
             assert await general_auto.usage(db, now) == 2
     docs = await db.news_owner_drafts.find({'owner_id': 123}).to_list(length=10)
     assert len(docs) == 2 and review_request.await_count == 2
