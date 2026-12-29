@@ -1341,3 +1341,50 @@ def test_saved_trial_without_prompt(tmp_path, monkeypatch, capsys, multi, fields
     expected = {field.split('_')[0].lower(): ['private'] for field in fields} if multi else {}
     run.assert_called_once_with(tmp_path.resolve(), key='', confirmed=expected)
     assert 'private' not in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('source,author', [('ras', 'rasofficial'), ('igromania', 'igromania')])
+async def test_trial_channel_is_not_primary(desk, tmp_path, source, author):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_store
+    url = f'https://t.me/{author}/45'
+    ref = editorial_store.record_publication(desk, dict(source_id=source, title='Анонс', url=url,
+        published_at=NOW.isoformat()), observed_at=NOW)
+    fetch = AsyncMock(return_value=dict(resolved_url=url, summary='Анонс игры. ' * 12,
+        metadata=dict(kind='telegram', author=author, canonical=url, article_markup=True,
+                      published_at=NOW.isoformat())))
+    pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
+    rules = worker.trial_publishers(tmp_path)
+    assert worker.automatic_decisions(desk, pages, rules)[ref]['primary'] is False
+    assert 'techcrunch.com' in worker.search_hosts(rules)
+    assert 'variety.com' not in worker.search_hosts(rules)
+    worker.write_json(tmp_path / 'publishers.json', {})
+    assert worker.trial_publishers(tmp_path) == {}
+
+
+@pytest.mark.asyncio
+async def test_trial_byline_requires_matching_full_article_and_can_find_original(desk, tmp_path):
+    from news_prototype import editorial_worker as worker, editorial_store
+    from unittest.mock import AsyncMock
+    rules = worker.trial_publishers(tmp_path)
+    url = 'https://variety.com/2026/story'
+    body = 'Статья о проекте team/example и его применении. ' * 8
+    ref = editorial_store.record_publication(desk, dict(source_id='variety_film', title='Новость',
+        summary=body, url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    meta = dict(author='Автор', canonical=url, article_markup=True, published_at=NOW.isoformat())
+    fetch = AsyncMock(return_value=dict(resolved_url=url, summary=body, metadata=meta))
+    pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
+    assert not worker.automatic_decisions(desk, pages, rules)
+    meta['matched_article'] = dict(author='Другой', title='Новость', url=url, date=NOW.isoformat())
+    pages[ref]['digest'] = worker._digest(pages[ref])
+    assert not worker.automatic_decisions(desk, pages, rules)
+    meta['matched_article']['author'] = 'Автор'
+    pages[ref]['digest'] = worker._digest(pages[ref])
+    assert worker.automatic_decisions(desk, pages, rules)[ref]['primary'] is False
+    groups = [dict(reports=[dict(revision=ref)])]
+    for repo in ('team/example', 'team/example2'):
+        editorial_store.record_publication(desk, dict(source_id='github_new', title=repo,
+            url='https://github.com/' + repo, published_at=NOW.isoformat()), observed_at=NOW)
+    pending, _ = worker.local_evidence(desk, groups, pages, NOW, rules, {})
+    assert len(pending) == 1 and list(pending.values()) == [[ref]]

@@ -160,6 +160,26 @@ def _matches_project(url, text):
                for part in repo.split('/'))
 
 
+def trial_publishers(root):
+    """Trial only. An explicit file replaces all defaults, including when empty."""
+    path = root / 'publishers.json'
+    if path.exists():
+        return _load(path)
+    rules = {key: dict(channel=channel, author=channel, primary=False)
+             for key, channel in [('ras', 'rasofficial'), ('igromania', 'igromania')]}
+    for key, host in [('variety_film', 'variety.com'), ('techcrunch', 'techcrunch.com'),
+                      ('verge', 'www.theverge.com'), ('wired', 'www.wired.com'),
+                      ('pcgamer', 'www.pcgamer.com'), ('polygon', 'www.polygon.com')]:
+        rules[key] = dict(host=host, primary=False, structured_byline=True,
+                          allow_search=key != 'variety_film')
+    return rules
+
+
+def _structured_byline(rule):
+    return (rule.get('structured_byline') is True and rule.get('primary') is False
+            and 'author' not in rule and 'authors' not in rule)
+
+
 def local_evidence(db, groups, pages, now, policies, previous):
     """Plan secondary reads, never trust a headline. Reuse intact same-event search hits."""
     from datetime import timedelta
@@ -195,17 +215,23 @@ def local_evidence(db, groups, pages, now, policies, previous):
         hosts = {urlsplit(pages[r]['url']).hostname for r in refs}
         for row in rows:
             ref = row['revision']
-            if ref in pages or ref in pending or row['source_id'] not in policies:
+            project = _project_name(row['url']) if row['source_id'] == 'github_new' else None
+            if ref in pages or ref in pending or (not project and row['source_id'] not in policies):
                 continue
             if urlsplit(row['url']).hostname in hosts or len(pending) >= min(8, 40 - len(pages)):
                 continue
             text = (row['title'] + ' ' + row['summary']).casefold()
             for r in sorted(refs):
                 src = pages[r]
-                if _project_name(src['url']):
+                if project:
+                    # A newsroom may have been selected before the original repository.
+                    matches = bool(re.search(r'(?<![\w./-])(?:https://github\.com/)?' + re.escape(project)
+                                             + r'(?![\w-]|\.\w)',
+                                             src.get('text', ''), re.I))
+                elif _project_name(src['url']):
                     matches = _matches_project(src['url'], text)
                 else:
-                    matches = len(src['title']) >= 30 and src['title'].casefold() == row['title'].casefold()
+                    matches = len(src.get('title', '')) >= 30 and src['title'].casefold() == row['title'].casefold()
                 if matches:
                     pending[ref] = sorted(refs)
                     break
@@ -219,7 +245,8 @@ def search_hosts(policies):
         if (key != 'extra_search' and rule.get('allow_search') is True and rule.get('primary') is False
                 and isinstance(host, str) and re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+)+', host)):
             candidates.setdefault(host, []).append(rule)
-    return sorted(host for host, rules in candidates.items() if len(rules) == 1 and _authors(rules[0]))
+    return sorted(host for host, rules in candidates.items() if len(rules) == 1
+                  and (_authors(rules[0]) or _structured_byline(rules[0])))
 
 
 def needs_search(db, groups, pages, policies, counts):
@@ -395,7 +422,9 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
                 approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                                      full_text=True, origin=url)
             continue
-        if not author or author not in _authors(rule):
+        signed = _structured_byline(rule)
+        if (not isinstance(author, str) or not author.strip() or len(author) > 300
+                or (not signed and author not in _authors(rule))):
             reasons[ref] = 'author_mismatch'
             continue
         reasons[ref] = 'origin_mismatch'
@@ -409,7 +438,10 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
                 or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
             continue
         structured = meta.get('matched_article', {})
-        if search or meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
+        if signed and not structured:
+            reasons[ref] = 'missing_structured_byline'
+            continue
+        if signed or search or meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
             if structured != dict(url=url, author=author, title=row['title'], date=meta.get('published_at')):
                 continue
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
@@ -824,8 +856,7 @@ def trial(root, *, key='', model=None, confirmed=None):
         try:
             report['environment'] = check()
             report['registry'] = audit_registry(settings['registry'])
-            if (root / 'publishers.json').exists():
-                settings['publishers'] = _load(root / 'publishers.json')
+            settings['publishers'] = trial_publishers(root)
             for action in ('collect', 'shortlist', 'prepare', 'preview'):
                 stage = action
                 if action == 'shortlist' and model is None and pool:
@@ -989,29 +1020,30 @@ def audit_publishers(root, *, snapshot=None):
         folder = root / 'snapshots' / snapshot
     pages = _load(folder / 'sources.json')
     groups = _load(folder / 'selection.json')
-    path = root / 'publishers.json'
-    policies = _load(path) if path.exists() else {}
+    policies = trial_publishers(root)
     reasons, entries = {}, []
     with diagnostics.publication_db(root, folder if snapshot else None) as db:
         decisions = automatic_decisions(db, pages, policies, reasons=reasons)
         documents = reviewed_documents(pages, decisions)
         extras = linked_dossiers(groups, pages, documents)
         gates = Counter()
+        topics = {}
         for group in groups:
             refs = [r['revision'] for r in group['reports']]
             subset = extras.get(refs[0], {r: documents[r] for r in refs if r in documents})
             gates[editorial_preview.source_problem(db, group, subset) or 'ready_for_review'] += 1
+            topics.update(dict.fromkeys(refs, group['topic']))
         for ref, page in pages.items():
             sources = [r[0] for r in db.execute(
                 'SELECT source_id FROM publication_sources WHERE revision=? ORDER BY source_id', (ref,))]
-            entries.append(dict(document=ref[:12], related=[r[:12] for r in page.get('related', [])],
+            entries.append(dict(document=ref[:12], topic=topics.get(ref), related=[r[:12] for r in page.get('related', [])],
                                 flags=page.get('flags', []), characters=len(page.get('text', '')),
                                 has_author=bool(page.get('metadata', {}).get('author')),
                                 has_date=bool(page.get('metadata', {}).get('published_at') or
                                               page.get('metadata', {}).get('kind') == 'github'),
                                 sources=sources, host=urlsplit(page.get('url', '')).hostname,
                                 claimed_author=page.get('metadata', {}).get('author'), status=reasons[ref]))
-    return dict(events=dict(gates), documents=entries)
+    return dict(events=dict(gates), documents=entries, secondary_search_hosts=search_hosts(policies))
 
 
 def audit_candidates(root):
