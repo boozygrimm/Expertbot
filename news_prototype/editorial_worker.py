@@ -435,7 +435,11 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 alternate = editorial_preview.FreeModel(db, key=pool,
                     model=config['alternate_model'], limits=limits)
                 alternate.paused = paused
+                alternate.meter = meter
                 model = editorial_preview.FreeRoutes(model, alternate)
+                if meter and meter[-1].get('model') == alternate.model:
+                    model.routes.pop(0)
+                    alternate.stopped = meter[-1]['status'] != 200
             if action == 'shortlist':
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model,
                     assessments=config['assessments'], batch_size=5)
@@ -462,7 +466,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
-def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
+def trial(root, *, key='', model=None):
     """One isolated diagnostic. No credentials on disk or shared bot configuration."""
     from collections import Counter
     import time
@@ -494,6 +498,21 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
                 settings['publishers'] = _load(root / 'publishers.json')
             for action in ('collect', 'shortlist', 'prepare', 'preview'):
                 stage = action
+                if action == 'shortlist' and model is None:
+                    stage = 'catalog'
+                    try:
+                        routes = editorial_preview.free_catalog()
+                    except (ValueError, TypeError, KeyError, OSError):
+                        report['result'] = 'catalog_unavailable'
+                        break
+                    report['routes'] = routes[:2]
+                    if not routes:
+                        report['result'] = 'no_free_routes'
+                        break
+                    settings['model'] = routes[0]
+                    if len(routes) > 1:
+                        settings['alternate_model'] = routes[1]
+                    stage = action
                 print('→', action, flush=True)
                 result = run_job(action, root, settings, network=True, trial_key=pool,
                                  meter=report['model_calls'])
@@ -542,8 +561,9 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
             report.update(result='failed', stage=stage, error=type(exc).__name__)
         finally:
             calls = report['model_calls']
-            if any(c['status'] == 429 for c in calls) and report['result'] == 'no_candidates':
-                report['result'] = 'rate_limited'
+            if report['result'] == 'no_candidates' and calls and calls[-1]['status'] != 200:
+                report['result'] = {429: 'rate_limited', 401: 'authentication_failed',
+                                    404: 'route_unavailable'}.get(calls[-1]['status'], 'provider_error')
             report['openrouter'] = dict(attempts=len(calls), switches=pool.switches if pool else 0,
                 http_errors=sum(c['status'] != 200 for c in calls),
                 usage_responses=sum('total_tokens' in c for c in calls),

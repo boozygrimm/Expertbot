@@ -756,6 +756,7 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
         finish_reason='stop', message=dict(content=json.dumps(answer)))])
     post = Mock(return_value=response)
     monkeypatch.setattr(requests.Session, 'post', post)
+    monkeypatch.setattr(editorial_preview, 'free_catalog', lambda: ['vendor/a:free', 'vendor/b:free'])
     report = worker.trial(tmp_path, key='trial-secret' if with_key else '')
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(with_key)
@@ -841,3 +842,41 @@ def test_bot_provider_rotations_are_independent(monkeypatch):
     assert ai.fire_groq_key() == ai.fire_gemini_key() == 'b'
     monkeypatch.setattr(ai, 'GROQ_KEYS', [])
     assert ai.fire_groq_key() is None
+
+
+def test_catalog_only_free_text_no_credentials(monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype.editorial_preview import free_catalog
+    row = dict(id='vendor/text:free', pricing=dict(prompt='0', completion='0.00'), context_length=16384,
+               architecture=dict(input_modalities=['text'], output_modalities=['text']))
+    response = Mock(status_code=200)
+    response.json.return_value = {'data': [row, row | {'id': 'vendor/paid'},
+        row | {'id': 'vendor/hidden:free', 'pricing': dict(prompt='0', completion='0', request='1')},
+        row | {'id': 'vendor/empty:free', 'pricing': {}}]}
+    get = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, 'get', get)
+    assert free_catalog() == ['vendor/text:free']
+    assert 'headers' not in get.call_args.kwargs and not get.call_args.kwargs['allow_redirects']
+
+
+@pytest.mark.parametrize('reason,count', [('No endpoints found for model', 2),
+                                         ('No endpoints matching data policy', 1), ('Not found', 1)])
+def test_404_free_routes_stop_remaining_batches(desk, monkeypatch, reason, count):
+    from news_prototype import editorial_preview as preview
+    import requests
+    from unittest.mock import Mock
+    for i in range(10):
+        publish(desk, str(i), 'Видеоигра Маяк')
+    response = Mock(status_code=404)
+    response.json.return_value = {'error': {'message': reason + ' private'}}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    meter, models = [], []
+    for i in range(2):
+        adapter = preview.FreeModel(desk, key='test', model=f'test/{i}:free', limits={86400: (5, 50000)})
+        adapter.meter = meter
+        models.append(adapter)
+    _, stats = preview.select_groups(desk, now=NOW, model=preview.FreeRoutes(*models), assessments=4, batch_size=5)
+    assert stats['attempts'] == stats['failed'] == 1 and stats['deferred'] == 5
+    assert len(meter) == post.call_count == count and 'private' not in str(meter)
