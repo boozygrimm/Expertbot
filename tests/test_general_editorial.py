@@ -1063,3 +1063,89 @@ def test_small_search_budget_balances_topics_and_disambiguates_projects(desk):
                  relevant=dict(related=[ref], text='Team/Switchblade launcher'))
     docs = {key: {} for key in pages}
     assert set(worker.linked_dossiers(groups, pages, docs)[ref]) == {ref, 'relevant'}
+
+
+def test_review_evidence_and_revalidation_without_new_calls(desk):
+    from news_prototype.editorial_preview import preview
+    from unittest.mock import Mock
+    dossiers = demo_sources(desk)
+    cache = {}
+    model = Mock(model='editor', side_effect=FixtureEditor())
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=model, dossiers=dossiers, review_cache=cache)
+    first = preview(desk, 123, assessments=2, reviews=1, **options)
+    entry, = first['evidence'].values()
+    claims, = entry['claims'].values()
+    assert set(entry['sources']) == set(claims) and len(claims) == 2
+    assert all(pair == ['supports', 'два игрока'] for pair in claims.values())
+    model.reset_mock()
+    again = preview(desk, 123, reviews=0, **options)
+    assert again['messages'] == first['messages'] and again['stats']['review_cache_hits'] == 1
+    model.assert_not_called()
+    # Corrupted saved claims are checked again, never directly rendered.
+    next(iter(cache.values()))['claims'] = {'Недостоверно': {'1': ['supports', 'не было в тексте']}}
+    assert not preview(desk, 123, reviews=0, **options)['messages']
+    next(iter(next(iter(dossiers.values())).values()))['text'] += ' Уточнение.'
+    assert list(preview(desk, 123, reviews=0, **options)['skipped'].values()) == [['review_budget']]
+
+
+def test_reader_does_not_downgrade_or_print_controls(tmp_path):
+    from news_prototype import editorial_worker as worker
+    worker.write_json(tmp_path / 'candidates.json', ['Не публиковать'])
+    worker.write_json(tmp_path / 'previous-preview.json', ['Старый выпуск'])
+    assert 'нет проверенных' in worker.read_paper(tmp_path)
+    worker.write_json(tmp_path / 'preview.json', worker.packet(1, NOW.date(), 'morning',
+        ['ПРЕДПРОСМОТР · Новости\nНаука\nЗаметка\x1b[0m']))
+    paper = worker.read_paper(tmp_path)
+    assert 'Наука\nЗаметка' in paper and '\x1b' not in paper and 'Старый' not in paper
+
+
+def test_local_evidence_never_reuses_namesakes_or_changed_material(desk):
+    from news_prototype import editorial_worker as worker, editorial_store
+    ref = publish(desk, 'project', 'Новая видеоигра')
+    group = dict(reports=[dict(revision=ref)])
+    url = 'https://press.example/story'
+    hit = editorial_store.record_publication(desk, dict(source_id='extra_search', title='Статья',
+        url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    pages = {ref: dict(url='https://github.com/studio/project', title='studio/project')}
+    page = dict(url=url, text='Другой project', related=[ref], flags=['verify_search_hit'],
+                published_at=NOW.isoformat(timespec='microseconds'))
+    page['digest'] = worker._digest(page)
+    for text in ('Другой project', 'studio/project'):
+        page['text'] = text
+        worker.local_evidence(desk, [group], pages, NOW, {}, {hit: page})
+        assert hit not in pages
+    page['digest'] = worker._digest(page)
+    pending, counts = worker.local_evidence(desk, [group], pages, NOW, {}, {hit: page})
+    assert not pending and counts['reused'] == 1 and hit in pages
+
+
+def test_newspaper_rejects_unsupported_number_outside_claims(desk):
+    from news_prototype.editorial_preview import preview
+    class Invented(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            answer = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                answer['impact'] = 'Количество игроков увеличится на 78 процентов.'
+            return answer
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Invented(),
+                     dossiers=demo_sources(desk), assessments=2, reviews=1)
+    assert not result['messages'] and not result['evidence']
+    assert list(result['skipped'].values()) == [['unsupported_number']]
+
+
+def test_structured_navigation_not_another_article():
+    import json
+    from news_prototype.article_fetch import extract_article_info
+    text = 'Полный текст заметки для проверки соответствия. ' * 5
+    article = dict(articleBody=text, author={'name': 'Desk'}, isAccessibleForFree=True,
+                   **{'@type': 'NewsArticle'})
+    def parse(records):
+        html = ''.join('<script type="application/ld+json">' + json.dumps(i) + '</script>' for i in records)
+        meta = {}
+        extract_article_info((html + '<article><p>' + text + '</p></article>').encode(),
+                             for_review=True, metadata=meta)
+        return 'matched_article' in meta
+    graph = {'@graph': [{'@type': 'BreadcrumbList'}, article]}
+    assert parse([{'@type': 'WebSite'}, graph])
+    assert not parse([graph, article])
+    assert not parse([graph, {'articleBody': 'Hidden'}])

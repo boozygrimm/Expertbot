@@ -15,8 +15,8 @@ flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; 
 mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
-if [[ ${1:-} == audit ]]; then
-    exec "$py" -m news_prototype.editorial_worker audit --root "$root/state"
+if [[ ${1:-} == audit || ${1:-} == read ]]; then
+    exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state"
 fi
 python3 - <<'PY'
 import os, shutil, sys

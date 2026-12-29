@@ -186,7 +186,7 @@ class ArticleParser(HTMLParser):
             self.in_article -= 1
 
     def handle_data(self, data):
-        if self.capture and len(self.structured) < 2:
+        if self.capture and len(self.structured) < 13:
             self.structured.append(data)
         if self.hidden:
             return
@@ -194,6 +194,30 @@ class ArticleParser(HTMLParser):
             self.title.append(data)
         if self.in_para:
             (self.ticker_buffer if self.in_ticker_link else self.buffer).append(data)
+
+
+def _single_article(blocks):
+    """Ignore separate navigation markup, not ambiguous or broken article metadata."""
+    if not 1 <= len(blocks) <= 12:
+        return None
+    found = []
+    for block in blocks:
+        try:
+            record = json.loads(block)
+        except (ValueError, RecursionError):
+            return None
+        nodes = record if isinstance(record, list) else [record]
+        for node in nodes:
+            if not isinstance(node, dict) or not isinstance(node.get('@graph', []), list):
+                return None
+            for item in [node, *node.get('@graph', [])]:
+                if not isinstance(item, dict):
+                    return None
+                if item.get('@type') in ('Article', 'NewsArticle'):
+                    found.append(item)
+                elif 'articleBody' in item:
+                    return None
+    return found[0] if len(found) == 1 else None
 
 
 def extract_article_info(data: bytes, charset: str | None = None, *, for_review=False, metadata=None) -> tuple[str, str, str | None]:
@@ -227,17 +251,11 @@ def extract_article_info(data: bytes, charset: str | None = None, *, for_review=
     if for_review and metadata is not None:
         # Publisher assertions, not independent proof of authorship or completeness.
         metadata["has_structured"] = bool(parser.structured)
-        if len(parser.structured) == 1:
-            try:
-                record = json.loads(parser.structured[0])
-            except (ValueError, RecursionError):
-                record = None
-            if (isinstance(record, dict) and record.get('@type') in ('Article', 'NewsArticle')
-                    and record.get('isAccessibleForFree') is True and isinstance(record.get('author'), dict)
-                    and isinstance(record.get('articleBody'), str)
-                    and record['articleBody'].split() == body.split()):
-                metadata['matched_article'] = dict(url=record.get('url'), author=record['author'].get('name'),
-                                                   date=record.get('datePublished'), title=record.get('headline'))
+        record = _single_article(parser.structured)
+        if (record and record.get('isAccessibleForFree') is True and isinstance(record.get('author'), dict)
+                and isinstance(record.get('articleBody'), str) and record['articleBody'].split() == body.split()):
+            metadata['matched_article'] = dict(url=record.get('url'), author=record['author'].get('name'),
+                                               date=record.get('datePublished'), title=record.get('headline'))
         metadata.update(author=(parser.meta.get('author') or parser.meta.get('article:author') or '')[:300],
                         published_at=(parser.meta.get('article:published_time') or parser.meta.get('datepublished') or '')[:100],
                         canonical=(parser.meta.get('canonical') or parser.meta.get('og:url') or '')[:2048],

@@ -22,7 +22,12 @@ ASSESS = selection.INTEREST + ('Оцени значимость, а не поп�
           'tags (до 10 строк), summary, reason, identity (три короткие строки на английском: '
           'субъект, действие, уникальный эпизод с датой или версией; при сомнении null). '
           'summary и reason только по-русски, без тавтологии и домыслов. Для рекламы, неверной темы и неподтверждённых слухов ставь ниже 7. ')
-REVIEW = ('Сверь все существенные утверждения, даты, авторство и цифры по полным текстам. '
+REVIEW = ('Напиши короткую газетную заметку для любознательного читателя, не пересказ карточки. '
+          'Начни с того, что изменилось. Заголовок не дублирует первый абзац. '
+          'Объясни незнакомые термины и приведи конкретный пример из материалов. '
+          'Отличай заявления автора от независимых наблюдений. Не добавляй новых фактов в прогноз. '
+          'Для курьёза не выдумывай последствий. Не используй рекламные оценки. '
+          'Сверь все существенные утверждения, даты, авторство и цифры по полным текстам. '
           'Не скрывай возражения. Для каждого утверждения укажи точные цитаты на языке источника. '
           'Верни headline, background (предыстория), impact (последствия с оговорками), '
           'material_update (boolean, только существенное изменение против ранее доставленного), '
@@ -346,7 +351,7 @@ def _prose(value, limit):
     return text
 
 
-def _story(db, owner, group, docs, model):
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews):
     prior = store.last_delivered(db, owner, group['event_id'])
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
@@ -354,13 +359,24 @@ def _story(db, owner, group, docs, model):
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
             'previous': list(previous['claims']) if previous else []}
-    result = model('review', RULES + REVIEW + selection.PROFILES[group['topic']], data)
+    prompt = RULES + REVIEW + selection.PROFILES[group['topic']]
+    fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
+        ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    cached = cache.get(fingerprint)
+    if cached is None:
+        if stats['reviews'] >= reviews:
+            return None, ['review_budget']
+        stats['reviews'] += 1
+        result = model('review', prompt, data)
+    else:
+        stats['review_cache_hits'] += 1
+        result = cached
     claims = {}
-    for statement, evidence in result['claims'].items():
+    for statement, citations in result['claims'].items():
         key = _prose(statement, 600)
         if key in claims:
             raise ValueError('Повтор факта')
-        claims[key] = {numbered[n]: citation for n, citation in evidence.items()}
+        claims[key] = {numbered[n]: citation for n, citation in citations.items()}
     report = selection.review_candidate(db, owner, group, documents=docs, claims=claims,
         background=_prose(result['background'], 800), impact=_prose(result['impact'], 800),
         material_update=result.get('material_update', False))
@@ -372,9 +388,20 @@ def _story(db, owner, group, docs, model):
     headline = _prose(result['headline'], 180)
     if not all(selection.readable_summary(t) for t in (headline, *fresh, report['background'], report['impact'])):
         return None, ['language_or_repetition']
+    # Reject fabricated amounts and version numbers even in the headline and context.
+    def numbers(text):
+        return set(re.findall(r'\d+(?:[.,]\d+)*', text.replace(',', '.')))
+
+    available = set().union(*(numbers(docs[ref]['text']) for ref in refs))
+    if any(numbers(line) - available for line in (headline, *fresh, report['background'], report['impact'])):
+        return None, ['unsupported_number']
     links = list(dict.fromkeys(docs[ref]['url'] for ref in refs))
-    story = '\n'.join([headline, *fresh, 'Контекст: ' + report['background'],
+    paragraphs = [claim for claim in fresh if claim.rstrip('.!').casefold() != headline.rstrip('.!').casefold()]
+    story = '\n'.join([headline, *paragraphs, 'Контекст: ' + report['background'],
                        'Что дальше: ' + report['impact'], 'Источники: ' + ' · '.join(links)])
+    evidence[group['event_id']] = dict(headline=headline, claims=claims,
+        sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
+    cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'background', 'impact', 'material_update') if k in result}
     return story, []
 
 
@@ -410,8 +437,25 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1):
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
 
+def source_problem(db, group, docs):
+    if not docs or not all(r['revision'] in docs for r in group['reports']):
+        return 'missing_documents'
+    try:
+        sources = selection.validate_documents(db, group, docs)
+    except (ValueError, KeyError, TypeError, AttributeError, article_fetch.ArticleError):
+        return 'invalid_documents'
+    if not any(primary for _, _, primary in sources.values()):
+        return 'missing_primary'
+    if group['topic'] != 'humor' and not any(
+        selection._different_reports(x, a, y, b) for x, a, primary in sources.values() if primary
+        for y, b, _ in sources.values()
+    ):
+        return 'insufficient_corroboration'
+    return None
+
+
 def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1):
+            assessments=0, reviews=0, batch_size=1, review_cache=None):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
     dossiers = dossiers or {}
     documents = documents or {}
@@ -420,7 +464,8 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
     groups, stats = select_groups(db, now=now, model=model, assessments=assessments, batch_size=batch_size)
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     header = 'ПРЕДПРОСМОТР · ' + header
-    messages, skipped = [], {}
+    messages, skipped, evidence = [], {}, {}
+    cache = {} if review_cache is None else review_cache
     coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
     sections = {topic: [] for topic in SECTIONS}
     for group in groups:
@@ -429,34 +474,17 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
         docs = next((dossiers[r['revision']] for r in group['reports'] if r['revision'] in dossiers), None)
         if docs is None:
             docs = {r['revision']: documents[r['revision']] for r in group['reports'] if r['revision'] in documents}
-        if not docs or not all(r['revision'] in docs for r in group['reports']):
-            skipped[key] = ['missing_documents']
-            continue
-        try:
-            sources = selection.validate_documents(db, group, docs)
-        except (ValueError, KeyError, TypeError, AttributeError, article_fetch.ArticleError):
-            skipped[key] = ['invalid_documents']
-            continue
-        if not any(primary for _, _, primary in sources.values()):
-            skipped[key] = ['missing_primary']
-            continue
-        if group['topic'] != 'humor' and not any(
-            selection._different_reports(x, a, y, b) for x, a, primary in sources.values() if primary
-            for y, b, _ in sources.values()
-        ):
-            skipped[key] = ['insufficient_corroboration']
+        problem = source_problem(db, group, docs)
+        if problem:
+            skipped[key] = [problem]
             continue
         prior = store.last_delivered(db, owner, key)
         if prior and set(docs) == set(store.read_event(db, key, prior['version'])['revisions']):
             skipped[key] = ['no_material_change']
             stats['unchanged'] += 1
             continue
-        if stats['reviews'] >= reviews:
-            skipped[key] = ['review_budget']
-            continue
-        stats['reviews'] += 1
         try:
-            story, problems = _story(db, owner, group, docs, model)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, article_fetch.ArticleError):
             skipped[key] = ['review_failed']
             continue
@@ -470,6 +498,7 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
             block = label + '\n' + story if first else story
             single = header + '\n\n' + label + '\n' + story
             if len(single.encode('utf-16-le')) > 8192:
+                evidence.pop(key, None)
                 skipped[key] = ['oversize']
                 continue
             if messages and len((messages[-1] + '\n\n' + block).encode('utf-16-le')) <= 8192:
@@ -479,4 +508,4 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
             first = False
             stats['included'] += 1
             coverage[topic]['included'] += 1
-    return {'messages': messages, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}
+    return {'messages': messages, 'evidence': evidence, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}
