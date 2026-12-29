@@ -6,8 +6,6 @@ retire it and store collect_enabled under the same version fence.
 import asyncio
 from functools import partial
 
-from news_prototype import general_queue, news_scheduler
-
 
 async def enabled(db) -> bool:
     settings = await db.news_general_state.find_one({'_id': 'automatic'}) or {}
@@ -38,6 +36,7 @@ async def set_enabled(db, value: bool, *, expected_version=None) -> bool:
 
 async def collect(db, *, cycle=None):
     """Share the bounded collector lock with the owner-initiated poll."""
+    from news_prototype import general_queue, news_scheduler
     if not await enabled(db):
         return 'off'
     result = {}
@@ -48,3 +47,19 @@ async def collect(db, *, cycle=None):
             result['poll'] = await asyncio.wait_for(general_queue.poll(db, fetch=fetch), timeout=140)
     await news_scheduler._locked(db.news_general_locks, 'manual-collect', work)
     return 'collected' if 'poll' in result else 'busy_or_off'
+
+
+async def collect_editorial(path, *, sources=None, google_queries=(), github_repos=(),
+                            hacker_news=True, sensei=True, now=None, fetch=None, max_bytes=None):
+    """One standalone InstaBox cycle. No Mongo, scheduling, AI or Telegram delivery."""
+    from datetime import datetime, timezone
+    from news_prototype import editorial_store, general_discovery, general_sources
+
+    now = now or datetime.now(timezone.utc)
+    registry = general_sources.editorial_sources(sources=sources, google_queries=google_queries,
+        github_repos=github_repos, hacker_news=hacker_news, sensei=sensei)
+    errors = {}
+    items, _ = await general_discovery._collect_records(registry, now=now, fetch=fetch,
+                                                       concurrency=3, errors=errors)
+    return await asyncio.to_thread(editorial_store.save_collection, path, registry, items, errors, now,
+                                   max_bytes=max_bytes)

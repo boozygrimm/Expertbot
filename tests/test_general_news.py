@@ -538,3 +538,84 @@ def test_edition_concurrent_claim_and_capacity_limit(newspaper):
         attempts = [pool.submit(claim) for _ in range(2)]
         assert sum(task.result() is not None for task in attempts) == 1
     assert len(store.delivery_history(db, 123, edition)) == 1
+
+
+@pytest.mark.asyncio
+async def test_editorial_cycle_five_inputs_share_sqlite_without_mongo(tmp_path):
+    from news_prototype import editorial_store, general_collection
+    path = tmp_path / 'paper.db'
+    calls = []
+    async def fetch(session, url):
+        calls.append(url)
+        if url.startswith('https://github.com/'):
+            assert url == 'https://github.com/example/project/releases.atom'
+            return b'''<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>v2</title>
+              <link href="https://github.com/example/project/releases/tag/v2"/>
+              <updated>2026-01-02T10:00:00Z</updated></entry></feed>'''
+        if url.startswith('https://t.me/'):
+            return HTML
+        if url.startswith('https://news.google.com/'):
+            assert 'q=space+%26+science' in url
+            return RSS.replace(b'https://example.com/news', b'https://news.google.com/rss/articles/key')
+        if url == 'https://news.ycombinator.com/rss':
+            return RSS.replace(b'?utm_source=x', b'?utm_medium=hn')
+        if url == 'https://bad.example.com/rss':
+            raise TimeoutError('private details')
+        assert url == 'https://example.com/rss'
+        return RSS
+
+    sources = [dict(id='wire', kind='rss', name='My feed', location='https://example.com/rss'),
+               dict(id='broken', kind='rss', name='Offline', location='https://bad.example.com/rss')]
+    for i in (1, 2):
+        report = await general_collection.collect_editorial(path, sources=sources, fetch=fetch, now=NOW,
+            google_queries=['space & science'] * 2, github_repos=['Example/Project', 'example/project'])
+        assert report['unique_revisions'] == 4
+        assert len(calls) == i * 6
+        assert [key for key, stats in report['sources'].items() if stats['error_type']] == ['broken']
+    with editorial_store.open_store(path) as db:
+        assert db.execute('SELECT count(*) FROM publications').fetchone()[0] == 4
+        assert db.execute('SELECT count(*) FROM publication_sources').fetchone()[0] == 5
+        assert db.execute('SELECT count(*) FROM source_status').fetchone()[0] == 6
+        assert db.execute("SELECT error_type FROM source_status WHERE source_id='broken'").fetchone()[0] == 'TimeoutError'
+        assert db.execute("SELECT title FROM publications WHERE url LIKE 'https://t.me/%'").fetchone()[0] == 'Other channel'
+
+
+def test_editorial_registry_preserves_overrides_and_validates_subscriptions():
+    from news_prototype import general_sources as registry
+    sources = [dict(id='mine', kind='rss', name='Моя лента', location='https://news.ycombinator.com/rss'),
+               dict(id='disabled', kind='telegram', name='Off', location='@SenseiDurova', enabled=False)]
+    compiled = registry.editorial_sources(sources=sources)
+    assert [(s['id'], s['name']) for s in compiled] == [('mine', 'Моя лента')]
+    assert not registry.editorial_sources(sources=[], hacker_news=False, sensei=False)
+    with pytest.raises(ValueError):
+        registry.editorial_sources(github_repos=['owner/../bad'])
+    with pytest.raises(ValueError):
+        registry.editorial_sources(google_queries=['   '])
+    with pytest.raises(ValueError):
+        registry.editorial_sources(sources=[dict(sources[0], location='https://127.0.0.1/feed')])
+    with pytest.raises(ValueError):
+        registry.validate_source('telegram', 'Sensei', 'SenseiDurova')
+
+
+@pytest.mark.asyncio
+async def test_editorial_load_bound_and_out_of_order_diagnostics(tmp_path):
+    from news_prototype import editorial_store, general_collection
+    path = tmp_path / 'cycle.db'
+    active = peak = 0
+    async def fetch(session, url):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0)
+        active -= 1
+        return RSS
+    options = dict(sources=[dict(id=f'f{i}', name='Test', location=f'https://f{i}.example.com/rss',
+                                kind='rss') for i in range(8)], sensei=False, hacker_news=False)
+    await general_collection.collect_editorial(path, now=NOW, fetch=fetch, **options)
+    assert 1 <= peak <= 3
+    result = await general_collection.collect_editorial(path, now=NOW-timedelta(minutes=5),
+        fetch=AsyncMock(return_value=b'broken'), **options)
+    assert all(s['error_type'] == 'FeedError' for s in result['sources'].values())
+    with editorial_store.open_store(path) as db:
+        assert db.execute('SELECT count(*) FROM source_status WHERE error_type IS NULL').fetchone()[0] == 8
+        assert db.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
