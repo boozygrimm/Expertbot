@@ -511,7 +511,7 @@ def test_reprints_with_extra_byline_are_not_independent(desk):
         doc['text'] = ' '.join(f'слово{i}' for i in range(70)) + ' два игрока ' + doc['url']
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
                      dossiers=docs, assessments=2, reviews=1)
-    assert 'Независимого подтверждения пока нет' in result['messages'][0]
+    assert 'Автор пишет: https://' in result['messages'][0]
     assert result['stats']['reviews'] == 1
 
 
@@ -1512,8 +1512,8 @@ def test_five_single_source_stories_end_to_end(desk):
                            documents=documents, assessments=1, batch_size=5, reviews=5)
     assert result['stats']['included'] == 5 and result['stats']['reviews'] == 5
     text = '\n'.join(result['messages'])
-    assert 'Сообщает: Игромания.' in text and text.count('проект не тестировала') == 2
-    assert 'Независимого подтверждения пока нет' in text
+    assert text.count('Автор пишет: https://') == 5
+    assert 'Независимого подтверждения' not in text and 'проект не тестировала' not in text
     class Partial(Sample):
         def __call__(self, stage, prompt, data):
             if stage == 'review' and data['documents']['1']['url'].endswith('/desk'):

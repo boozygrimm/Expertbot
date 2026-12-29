@@ -576,21 +576,10 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     for extra in (report['background'], report['impact']):
         if extra and extra.rstrip('.!?').casefold() not in {line.rstrip('.!?').casefold() for line in lines}:
             lines.append(extra)
+    attribution = 'Источник' if len(links) == 1 else 'Источники'
     if 'single_account' in report['caveats'] and not report['disputed']:
-        if group['topic'] == 'github':
-            lines.append('По описанию автора. Редакция проект не тестировала.')
-        elif group['topic'] == 'science':
-            lines.append('По сообщению источника. Независимого подтверждения пока нет.')
-        elif len(refs) == 1:
-            author = docs[refs[0]]['author']
-            label = author
-            if docs[refs[0]]['url'].startswith('https://t.me/'):
-                label = {'igromania': 'Игромания', 'rasofficial': 'РАН'}.get(author, author)
-            if re.fullmatch(r'[\w .–-]{2,70}', label) and label.casefold() not in ' '.join(lines).casefold():
-                lines.append('Сообщает: ' + label + '.')
-        else:
-            lines.append('Независимого подтверждения пока нет.')
-    lines.append(('Источник: ' if len(links) == 1 else 'Источники: ') + ' · '.join(links))
+        attribution = 'Автор пишет'
+    lines.append(attribution + ': ' + ' · '.join(links))
     story = '\n'.join(lines)
     evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
         caveats=report['caveats'], disputed=report['disputed'],
