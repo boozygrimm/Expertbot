@@ -575,7 +575,8 @@ async def test_worker_only_registers_dated_search_articles(desk, monkeypatch):
     assert desk.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
 
 
-def test_worker_staged_preview_local_only(tmp_path, monkeypatch):
+@pytest.mark.parametrize('automatic', [True, False])
+def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     from news_prototype import editorial_worker as worker, editorial_preview, editorial_store, article_fetch
     from unittest.mock import AsyncMock
     import json
@@ -585,10 +586,12 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch):
     key.chmod(0o600)
     cfg = dict(owner=123, day=now.date().isoformat(), slot='morning', model='fixture', max_bytes=2**20,
                reserve_bytes=1, limits={}, assessments=1, reviews=1)
+    def article(url):
+        return 'два игрока ' + ('описание игры от разработчика ' if 'studio' in url else 'впечатления журналиста ') * 12
     path = tmp_path / 'editorial.db'
     with editorial_store.open_store(path) as db:
         for host in ('studio.example', 'press.example'):
-            editorial_store.record_publication(db, dict(source_id='wire', title='Видеоигра «Маяк»',
+            editorial_store.record_publication(db, dict(source_id=host, summary=article(host), title='Видеоигра «Маяк»',
                 url=f'https://{host}/release', published_at=now.isoformat()), observed_at=now)
     class OfflineModel(FixtureEditor):
         def __call__(self, stage, prompt, data):
@@ -597,7 +600,8 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch):
             return super().__call__(stage, prompt, data)
     monkeypatch.setattr(editorial_preview, 'FreeModel', lambda *a, **kw: OfflineModel())
     async def fetch(url, *, for_review):
-        return dict(resolved_url=url, summary='два игрока ' + url)
+        return dict(resolved_url=url, summary=article(url), metadata=dict(author='Автор', canonical=url,
+                    article_markup=True, published_at=now.isoformat()))
     monkeypatch.setattr(article_fetch, 'fetch_article', AsyncMock(side_effect=fetch))
     def run(action):
         return worker.run_job(action, tmp_path, cfg, network=True, model_key=key)
@@ -606,8 +610,46 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch):
     pages = json.loads((tmp_path / 'sources.json').read_text())
     decisions = {k: dict(author='Автор', primary='studio' in v['url'], origin=v['url'], full_text=True,
                          digest=v['digest']) for k, v in pages.items()}
-    worker.write_json(tmp_path / 'decisions.json', decisions)
+    if automatic:
+        cfg.update(automatic_review=True, publishers={host: dict(host=host, primary='studio' in host, author='Автор')
+                   for host in ('studio.example', 'press.example')})
+    else:
+        worker.write_json(tmp_path / 'decisions.json', decisions)
     assert run('preview')['parts'] == 1
     assert 'Маяк' in (tmp_path / 'preview.json').read_text()
+    cfg['publishers'] = {}
     worker.write_json(tmp_path / 'decisions.json', {})
     assert run('preview')['parts'] == 0 and not (tmp_path / 'preview.json').exists()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['feed', 'structured', 'short', 'paywall', 'redirect', 'wrong_author', 'search'])
+async def test_automatic_publisher_review(desk, mode):
+    import json
+    from news_prototype import article_fetch, editorial_worker as worker, editorial_store
+    url = 'https://studio.example/news'
+    title = 'Новый выпуск'
+    body = 'Подробное описание новой версии приложения и изменений интерфейса. ' * 6
+    source = 'extra_search' if mode == 'search' else 'studio'
+    ref = editorial_store.record_publication(desk, dict(source_id=source, title=title, url=url,
+        published_at=NOW.isoformat(), summary=body[:60] if mode in ('structured', 'short') else body), observed_at=NOW)
+    record = {'@type': 'NewsArticle', 'author': {'name': 'Office'}, 'url': url, 'headline': title,
+              'articleBody': body, 'datePublished': NOW.isoformat(), 'isAccessibleForFree': mode != 'paywall'}
+    script = '<script type="application/ld+json">' + json.dumps(record) + '</script>'
+    html = (f'<link rel="canonical" href="{url}"><meta name="author" content="Office">'
+            f'<meta property="article:published_time" content="{NOW.isoformat()}">'
+            + (script if mode in ('structured', 'paywall') else '') + f'<article><p>{body}</p></article>')
+
+    async def fetch(address, *, for_review):
+        meta = {}
+        _, text, _ = article_fetch.extract_article_info(html.encode(), for_review=True, metadata=meta)
+        return dict(metadata=meta, summary=text, resolved_url=url + ('2' if mode == 'redirect' else ''))
+
+    pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
+    policies = {source: dict(host='studio.example', author='Other' if mode == 'wrong_author' else 'Office', primary=True)}
+    approved = worker.automatic_decisions(desk, pages, policies)
+    assert bool(approved) == (mode in ('feed', 'structured'))
+    if approved:
+        assert worker.reviewed_documents(pages, approved)[ref]['text'] == body.strip()
+    pages[ref]['text'] += 'изменение'
+    assert not worker.automatic_decisions(desk, pages, policies)
