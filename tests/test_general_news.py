@@ -356,3 +356,42 @@ def test_publication_rolls_back_if_source_write_fails():
         with pytest.raises(sqlite3.IntegrityError, match='source failed'):
             store.record_publication(db, item('https://example.com/news'), observed_at=NOW)
         assert not db.execute('SELECT 1 FROM publications').fetchone()
+
+
+def test_event_snapshots_survive_corrections_and_retries(tmp_path):
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'editorial.db'
+    with store.open_store(path) as db:
+        story = item('https://example.com/a')
+        first = store.record_publication(db, story, observed_at=NOW)
+        other = store.record_publication(db, item('https://example.org/b'), observed_at=NOW)
+        event = dict(event_id='mars', headline='Вода на Марсе', topic='science', recorded_at=NOW)
+        assert store.record_event(db, **event, expected_version=0, revisions=[first, other]) == 1
+        assert store.record_event(db, **event, expected_version=0, revisions=[other, first, first]) == 1
+        original = store.read_event(db, 'mars')
+        corrected = store.record_publication(db, dict(story, title='Correction'), observed_at=NOW)
+        assert store.read_event(db, 'mars') == original
+        assert store.record_event(db, **event, expected_version=1, revisions=[corrected, other]) == 2
+        with pytest.raises(ValueError, match='устарела'):
+            store.record_event(db, **event, expected_version=1, revisions=[first])
+    with store.open_store(path) as db:
+        assert store.read_event(db, 'mars', 1) == original
+        assert store.read_event(db, 'mars')['revisions'] == sorted([corrected, other])
+        assert store.read_event(db, 'mars', 3) is None
+        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+
+
+def test_event_rejects_empty_unknown_or_invalid_references():
+    import sqlite3
+    from news_prototype import editorial_store as store
+    with store.open_store(':memory:') as db:
+        ref = store.record_publication(db, item('https://example.com/a'), observed_at=NOW)
+        event = dict(event_id='release', headline='Релиз', recorded_at=NOW, expected_version=0)
+        with pytest.raises(ValueError):
+            store.record_event(db, **event, topic='games', revisions=[])
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, topic='games', revisions=[ref, 'unknown'])
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, topic='sport', revisions=[ref])
+        assert store.read_event(db, 'release') is None
+        assert not db.execute('SELECT 1 FROM event_publications').fetchone()
