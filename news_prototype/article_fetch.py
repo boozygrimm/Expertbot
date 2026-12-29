@@ -320,7 +320,16 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
                             candidate = telegram_public_source.parse_widget(current, bytes(data))
                             if candidate.caption_complete and candidate.caption == body:
                                 video_status = candidate.video_status
-                        except telegram_public_source.SourceError:
+                                if for_review:
+                                    from news_prototype.owner_discovery import ChannelParser
+                                    channel = post.split('/')[0]
+                                    parser = ChannelParser(channel)
+                                    parser.feed(bytes(data).decode('utf-8', errors='replace'))
+                                    matches = [p for p in parser.posts if p['post'].lower() == post.lower()]
+                                    if len(matches) == 1 and matches[0]['date']:
+                                        metadata.update(kind='telegram', author=channel, published_at=matches[0]['date'],
+                                                        canonical='https://t.me/' + post, article_markup=True)
+                        except (telegram_public_source.SourceError, ValueError):
                             pass
                     else:
                         title, body, image = extract_article_info(bytes(data), response.charset,

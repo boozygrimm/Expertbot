@@ -990,3 +990,56 @@ def test_http_success_batch_contract_and_early_stop(desk, monkeypatch, bad):
         assert not desk.execute('SELECT 1 FROM assessments').fetchone()
     else:
         assert stats['validated'] == 20 and post.call_count == 4 and groups
+
+
+@pytest.mark.asyncio
+async def test_github_readme_binds_project_and_still_needs_external_source(desk, monkeypatch):
+    import base64
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_store, editorial_selection
+    url = 'https://github.com/team/example'
+    ref = editorial_store.record_publication(desk, dict(source_id='github_new', title='Team/Example',
+        summary='Tool', url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    info = dict(full_name='Team/Example', owner=dict(login='Team'), html_url=url, description='Tool',
+                created_at=NOW.isoformat(), fork=False, private=False, archived=False, disabled=False)
+    raw = b'A tool for checking documents. ' * 12
+    readme = dict(content=base64.b64encode(raw).decode(), encoding='base64', type='file', size=len(raw), sha='abc')
+    fetch = AsyncMock(side_effect=[info, readme, info, readme | {'size': 2}, info | {'fork': True}])
+    monkeypatch.setattr(worker, '_github_json', fetch)
+    pages = await worker.prepare_sources(desk, [ref])
+    docs = worker.reviewed_documents(pages, worker.automatic_decisions(desk, pages, {}))
+    assert docs[ref]['primary'] and docs[ref]['author'] == 'Team'
+    report = editorial_selection.review_candidate(desk, 1, dict(event_id='demo', topic='github',
+        reports=[dict(revision=ref)]), documents=docs, claims={'Программа': {ref: ('supports', 'Tool')}},
+        background='Описание', impact='Результат')
+    assert 'insufficient_corroboration' in report['problems']
+    for _ in range(2):
+        assert (await worker.prepare_sources(desk, [ref]))[ref]['error'] == 'unavailable'
+
+
+@pytest.mark.asyncio
+async def test_exact_telegram_widget_requires_channel_policy(desk):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_store
+    url = 'https://t.me/Studio/45'
+    ref = editorial_store.record_publication(desk, dict(source_id='studio', title='Релиз', url=url,
+        published_at=NOW.isoformat()), observed_at=NOW)
+    fetch = AsyncMock(return_value=dict(resolved_url=url + '?embed=1', summary='Релиз игры. ' * 10,
+        metadata=dict(kind='telegram', author='Studio', canonical=url, article_markup=True,
+                      published_at=NOW.isoformat())))
+    pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
+    assert not worker.automatic_decisions(desk, pages, {})
+    rule = dict(channel='Studio', author='Studio', primary=True)
+    assert worker.automatic_decisions(desk, pages, {'studio': rule})[ref]['primary']
+    assert not worker.automatic_decisions(desk, pages, {'studio': rule | {'channel': 'Other'}})
+
+
+def test_audit_existing_draft_without_keys_or_database(tmp_path):
+    from news_prototype import editorial_worker as worker
+    rows = [dict(revision=str(i), summary=text, reason='Тест', url='https://example.org/story?private')
+            for i, text in enumerate(['Roborock released a cleaner', 'Проверка наличия скрытой проверки',
+                                      'Устройство меняет насадки'])]
+    worker.write_json(tmp_path / 'selection.json', [dict(topic='technology', score=8, reports=[r]) for r in rows])
+    result = worker.audit_candidates(tmp_path)
+    assert [item['readable'] for item in result['unverified']] == [False, False, True]
+    assert 'private' not in str(result) and len(list(tmp_path.iterdir())) == 1

@@ -49,6 +49,52 @@ def write_json(path, data):
             temp.unlink(missing_ok=True)
 
 
+async def _github_json(session, path):
+    async with session.get('https://api.github.com/repos/' + path, allow_redirects=False) as response:
+        if response.status != 200:
+            raise ValueError('Недоступны данные GitHub')
+        data = bytearray()
+        async for chunk in response.content.iter_chunked(16384):
+            data.extend(chunk)
+            if len(data) > 256_000:
+                raise ValueError('Слишком большой ответ GitHub')
+        result = json.loads(data)
+        if not isinstance(result, dict):
+            raise ValueError('Неверные метаданные GitHub')
+        return result
+
+
+async def project_document(row):
+    """Verify the exact public project and README. Never retrieve a tree or run code."""
+    import base64
+    from news_prototype.general_discovery import _new_projects
+    repo = row['url'].removeprefix('https://github.com/')
+    if not general_sources.valid_repository(repo) or row['url'] != 'https://github.com/' + repo:
+        raise ValueError('Неверный проект')
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=12), trust_env=False,
+                                     cookie_jar=aiohttp.DummyCookieJar()) as session:
+        info = await _github_json(session, repo)
+        created = datetime.fromisoformat(row['published_at'])
+        items = _new_projects(json.dumps({'items': [info]}), created, created)
+        if (not items or any(items[0][k] != row[k] for k in ('title', 'summary', 'url'))
+                or info.get('html_url', '').lower() != row['url']
+                or info['owner']['login'].lower() != repo.split('/')[0]):
+            raise ValueError('Изменились данные проекта')
+        readme = await _github_json(session, repo + '/readme')
+    if readme['type'] != 'file' or readme['encoding'] != 'base64':
+        raise ValueError('Недоступен README')
+    data = base64.b64decode(''.join(readme['content'].split()), validate=True)
+    text = data.decode('utf-8').strip()
+    if len(data) != readme['size'] or not 200 <= len(text) <= 95000 or '\x00' in text:
+        raise ValueError('Неполный README')
+    license_id = (info.get('license') or {}).get('spdx_id')
+    body = f"{row['title']}\n{row['summary']}\n"
+    if license_id and license_id != 'NOASSERTION':
+        body += f'GitHub SPDX: {license_id}\n'
+    return dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
+                metadata=dict(kind='github', author=info['owner']['login'], readme_sha=readme['sha']))
+
+
 async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
     """Fetch only a bounded, explicit selection of stored URLs. Never approve evidence."""
     if not isinstance(refs, list) or not 1 <= len(refs) <= 40 or not all(isinstance(r, str) for r in refs):
@@ -58,14 +104,23 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
     for ref in dict.fromkeys(refs):
         if busy():
             raise RuntimeError('Редакция приостановлена')
-        row = db.execute('SELECT url, published_at FROM publications WHERE revision=?', (ref,)).fetchone()
+        row = db.execute('''SELECT url, published_at, title, summary FROM publications
+                            WHERE revision=?''', (ref,)).fetchone()
         if not row:
             result[ref] = {'error': 'unknown_revision'}
             continue
         try:
+            if db.execute("SELECT 1 FROM publication_sources WHERE revision=? AND source_id='github_new'",
+                          (ref,)).fetchone():
+                result[ref] = await project_document(row)
+                result[ref]['digest'] = _digest(result[ref])
+                continue
             page = await fetch(row['url'], for_review=True)
             meta = page.get('metadata', {})
             resolved = canonical_url(page['resolved_url'])
+            if meta.get('kind') == 'telegram' and resolved in (row['url'] + '?embed=1',
+                                                             row['url'] + '?embed=1&single=1'):
+                resolved = row['url']
             declared = canonical_url(urljoin(resolved, meta.get('canonical') or resolved))
             published = news_sources.parse_date(meta.get('published_at') or '')
             flags = []
@@ -81,7 +136,7 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
             result[ref] = dict(row, text=text, resolved=resolved, declared=declared, metadata=meta,
                                flags=flags)
             result[ref]['digest'] = _digest(result[ref])
-        except (article_fetch.ArticleError, ValueError, OSError):
+        except (article_fetch.ArticleError, ValueError, OSError, aiohttp.ClientError, KeyError, TypeError, AttributeError):
             result[ref] = {'error': 'unavailable'}
     return result
 
@@ -166,6 +221,13 @@ def automatic_decisions(db, pages, policies):
             continue
         rows = db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE p.revision=?',
                           (ref,)).fetchall()
+        if (not search and page['metadata'].get('kind') == 'github'
+                and any(r['source_id'] == 'github_new' for r in rows)
+                and page['url'] == rows[0]['url'] and page['published_at'] == rows[0]['published_at']
+                and page['metadata']['author'].lower() == urlsplit(page['url']).path.split('/')[1]):
+            approved[ref] = dict(digest=page['digest'], author=page['metadata']['author'],
+                                 primary=True, full_text=True, origin=page['url'])
+            continue
         rules = [policies[r['source_id']] for r in rows if r['source_id'] != 'extra_search'
                  and r['source_id'] in policies]
         if search:
@@ -183,6 +245,13 @@ def automatic_decisions(db, pages, policies):
         url, meta = row['url'], page['metadata']
         author = meta.get('author', '')
         text = ' '.join(page['text'].split())
+        if meta.get('kind') == 'telegram':
+            if (not search and rule.get('channel') == author and rule.get('author') == author
+                    and type(rule.get('primary')) is bool and url.startswith('https://t.me/' + author + '/')
+                    and text.startswith(row['title']) and len(text) >= 80 and '�' not in text):
+                approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
+                                     full_text=True, origin=url)
+            continue
         if (type(rule.get('primary')) is not bool or not author or rule.get('author') != author
                 or not rule.get('host') or urlsplit(url).netloc != rule['host']
                 or not url.startswith('https://') or not meta.get('canonical')
@@ -547,7 +616,9 @@ def trial(root, *, key='', model=None, confirmed=None):
                 elif action == 'shortlist':
                     report[action] = result
                     groups = _load(root / 'selection.json')
-                    draft = {label: [g['reports'][0]['summary'] for g in groups if g['topic'] == topic]
+                    draft = {label: [dict(summary=g['reports'][0]['summary'], score=g['score'],
+                                          why=g['reports'][0]['reason'], source=g['reports'][0]['url'])
+                                     for g in groups if g['topic'] == topic]
                              for topic, label in editorial_preview.SECTIONS.items()}
                     write_json(root / 'candidates.json', {'ПРОВЕРКА НЕ ЗАВЕРШЕНА': draft})
                     report['candidates'] = {label: len(items) for label, items in draft.items()}
@@ -609,9 +680,27 @@ def trial(root, *, key='', model=None, confirmed=None):
     return report
 
 
+def audit_candidates(root):
+    """Explain existing files without re-assessing, mutating state, or opening secrets."""
+    groups = _load(root / 'selection.json')
+    pages = _load(root / 'sources.json') if (root / 'sources.json').exists() else {}
+    result = []
+    for group in groups:
+        best = group['reports'][0]
+        refs = {row['revision'] for row in group['reports']}
+        hosts = sorted({urlsplit(p['url']).hostname for p in pages.values()
+                        if refs.intersection(p.get('related', ())) and p.get('url')})
+        result.append(dict(section=editorial_preview.SECTIONS[group['topic']], score=group['score'],
+                           summary=best['summary'], reason=best['reason'],
+                           readable=editorial_selection.readable_summary(best['summary']),
+                           source=urlsplit(best['url']).hostname, extra_hosts=hosts,
+                           checks=[pages.get(ref, {}).get('flags', ['unavailable']) for ref in sorted(refs)]))
+    return {'unverified': result}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--multi', action='store_true')
@@ -633,6 +722,9 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'audit':
+        print(json.dumps(audit_candidates(root), ensure_ascii=False, indent=2))
+        return
     if args.action == 'trial':
         import getpass
         import sys
