@@ -24,7 +24,7 @@ ASSESS = selection.INTEREST + ('Оцени значимость, а не поп�
           'субъект, действие, уникальный эпизод с датой или версией; при сомнении null). '
           'summary и reason только по-русски, без тавтологии и домыслов. Для рекламы, неверной темы и неподтверждённых слухов ставь ниже 7. ')
 REVIEW = (
-    'Ты автор персональной газеты. Расскажи новость приятелю за кофе так, чтобы он дочитал, даже если '
+    'Ты Алкокула пера и ни пуха, главный редактор персональной газеты. Старый газетчик, любопытный скептик. Уважаешь инженеров, не веришь рекламным эпитетам. Не представляйся, не шути про спиртное по расписанию. Если history уместна, припомни прежний заголовок, не придумывай прошлых событий. Для шуток используй слова, а не вымышленные цифры. Расскажи новость приятелю за кофе так, чтобы он дочитал, даже если '
     'вчера ему было плевать на эту тему. Найди в событии деталь, за которую цепляется воображение. '
     'Начни с неё, с узнаваемой сцены или с самого события. Объясняй сложное на пальцах. '
     'Пиши цельный текст в своём ритме: короткой истории хватит пары фраз, интересную разверни. '
@@ -251,7 +251,9 @@ class ProviderRoutes:
                 client.last_response = max(c.last_response or 0 for k, c in self.clients.items()
                                            if k in ('flash', 'gemini')) or None
             try:
-                return client(stage, instruction, data)
+                result = client(stage, instruction, data)
+                self.writer = client.routes[0].model if isinstance(client, FreeRoutes) else client.model
+                return result
             except (RouteUnavailable, ProviderPaused):
                 continue
         raise RouteUnavailable('Нет доступных бесплатных провайдеров')
@@ -385,12 +387,22 @@ class FreeModel:
             self.meter.append(sample)
         with requests.Session() as session:
             session.trust_env = False
+            started = time.monotonic()
             try:
                 response = session.post(url, json=payload, headers=headers, timeout=(5, 60), allow_redirects=False)
-            except requests.RequestException:
+            except requests.RequestException as exc:
+                sample['reason'] = ('connect_timeout' if isinstance(exc, requests.ConnectTimeout) else
+                                    'read_timeout' if isinstance(exc, requests.ReadTimeout) else 'network')
+                if (self.provider == 'gemini' and isinstance(exc, (requests.ConnectionError, requests.Timeout))
+                        and not isinstance(exc, requests.exceptions.SSLError)):
+                    self.last_response = time.monotonic()
+                    error = TemporaryOutage('Сеть Gemini недоступна')
+                    error.sample = sample
+                    raise error from None
                 self.stopped = True
-                sample['reason'] = 'network'
                 raise RouteUnavailable('Сбой связи') from None
+            finally:
+                sample['elapsed_ms'] = round((time.monotonic() - started) * 1000)
             self.last_response = time.monotonic()
             sample['status'] = response.status_code
             if response.status_code != 200:
@@ -598,9 +610,11 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         result = cached
     if not result:
         return None, ['insufficient_facts']
-    body = result['body']
+    if not isinstance(result, dict) or not isinstance(result.get('claims'), dict) or not result.get('headline'):
+        return None, ['review_fields']
+    body = result.get('body')
     if not isinstance(body, str) or not body.strip() or len(body) > 3800:
-        raise ValueError('Нет готовой статьи или превышен размер сообщения')
+        return None, ['review_body']
     paragraphs = [_prose(line, 3800) for line in body.splitlines() if line.strip()]
     article = '\n\n'.join(paragraphs)
     claims = {}
@@ -635,7 +649,9 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         return set(re.findall(r'\d+(?:[.,]\d+)*', text.replace(',', '.')))
 
     available = set().union(*(numbers(docs[ref]['text']) for ref in refs))
-    if any(numbers(line) - available for line in (headline, article, *fresh)):
+    # A quoted idiom isn't a duration claim. Never exempt facts in the archive.
+    prose = re.sub(r'«(?:зайду|зашёл|зашла) на 5 минут»', '', article, flags=re.I)
+    if any(numbers(line) - available for line in (headline, prose, *fresh)):
         return None, ['unsupported_number']
     for claim in fresh:
         quoted = set().union(*(numbers(q) for stance, q in claims[claim].values() if stance == 'supports'))
@@ -661,11 +677,16 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
         caveats=report['caveats'], disputed=report['disputed'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
+    writer = cached.get('_writer', 'cache') if cached else getattr(model, 'writer', model.model)
+    if isinstance(model, FreeRoutes) and not cached:
+        writer = model.routes[0].model
+    evidence[group['event_id']]['writer'] = writer
     cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'body', 'material_update', 'unrelated') if k in result}
+    cache[fingerprint]['_writer'] = writer
     return story, []
 
 
-def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None):
+def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False):
     def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
@@ -693,7 +714,7 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None):
         return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, owner=owner, model=model.model, budget=assessments,
-        stopped=lambda: getattr(model, 'stopped', False) is True,
+        resilient=resilient, stopped=lambda: getattr(model, 'stopped', False) is True,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
 
@@ -741,6 +762,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
     messages, skipped, evidence = [], {}, {}
     cache = {} if review_cache is None else review_cache
     coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
+    posts = []
     sections = {topic: [] for topic in SECTIONS}
     for group in groups:
         key = group['event_id']
@@ -763,7 +785,13 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             continue
         try:
             story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now)
-        except (ValueError, KeyError, TypeError, AttributeError, OSError, article_fetch.ArticleError):
+        except KeyError:
+            skipped[key] = ['review_reference']
+            continue
+        except ValueError as exc:
+            skipped[key] = ['quotation_mismatch' if str(exc) == 'Цитата отсутствует в материале' else 'invalid_prose_or_evidence']
+            continue
+        except (TypeError, AttributeError, OSError, article_fetch.ArticleError):
             skipped[key] = ['review_failed']
             continue
         if problems:
@@ -780,6 +808,9 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
                 evidence.pop(key, None)
                 skipped[key] = ['oversize']
                 continue
+            entry = evidence[key]
+            posts.append(dict(id=len(posts)+1, writer=entry['writer'], topic=topic, headline=entry['headline'], story=story,
+                              event=key, refs=list(entry['sources']), urls=list(entry['sources'].values())))
             if messages and len((messages[-1] + '\n\n' + block).encode('utf-16-le')) <= 8192:
                 messages[-1] += '\n\n' + block
             else:
@@ -789,4 +820,4 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             first = False
             stats['included'] += 1
             coverage[topic]['included'] += 1
-    return {'messages': messages, 'part_events': part_events, 'evidence': evidence, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}
+    return {'posts': posts, 'messages': messages, 'part_events': part_events, 'evidence': evidence, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}

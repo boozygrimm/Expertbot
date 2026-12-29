@@ -14,7 +14,7 @@ import tempfile
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
-from news_prototype import editorial_diagnostics as diagnostics
+from news_prototype import editorial_diagnostics as diagnostics, editorial_channel
 import aiohttp
 from aiohttp import web
 
@@ -93,8 +93,15 @@ async def project_document(row):
     body = f"{row['title']}\n{row['summary']}\n"
     if license_id and license_id != 'NOASSERTION':
         body += f'GitHub SPDX: {license_id}\n'
-    return dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
+    page = dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
                 metadata=dict(kind='github', author=info['owner']['login'], readme_sha=readme['sha']))
+    # Only explicit images hosted on GitHub, not arbitrary README tracking URLs.
+    for target in re.findall(r'!\[[^\]\n]{0,120}\]\((https://[^\s)]{1,1500})', text):
+        if target.lower().startswith(('https://raw.githubusercontent.com/' + repo.lower() + '/',
+                                      'https://github.com/user-attachments/assets/')):
+            page['media'] = dict(kind='article_image', url=target)
+            break
+    return page
 
 
 async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
@@ -137,7 +144,7 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
                 flags.append('check_extraction')
             text = page['summary']
             result[ref] = dict(row, text=text, resolved=resolved, declared=declared, metadata=meta,
-                               flags=flags)
+                               media=page.get('media'), flags=flags)
             result[ref]['digest'] = _digest(result[ref])
         except (article_fetch.ArticleError, ValueError, OSError, aiohttp.ClientError, KeyError, TypeError, AttributeError):
             result[ref] = {'error': 'unavailable'}
@@ -183,6 +190,16 @@ def local_evidence(db, groups, pages, now, policies, previous):
         ORDER BY p.published_at DESC, p.revision LIMIT 2000''',
         (cutoff.isoformat(timespec='microseconds'), now.isoformat(timespec='microseconds'))).fetchall()
     pending = {}
+    for ref, page in list(pages.items()):
+        saved = previous.get(ref, {})
+        if page.get('error') != 'unavailable' or saved.get('flags') != [] or saved.get('digest') != _digest(saved):
+            continue
+        published = news_sources.parse_date(saved.get('published_at', ''))
+        if published and cutoff <= published <= now and db.execute(
+                'SELECT 1 FROM publications WHERE revision=? AND url=? AND published_at=?',
+                (ref, saved['url'], saved['published_at'])).fetchone():
+            pages[ref] = saved
+            counts['recovered_revision'] += 1
     for group in groups:
         refs = {r['revision'] for r in group['reports'] if pages.get(r['revision'], {}).get('url')}
         if not refs:
@@ -415,10 +432,13 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         if search:
             reasons[ref] = 'unverified_search_article'
             # A verified newsroom may contribute secondary evidence only, never primary.
+            if not page.get('metadata', {}).get('matched_article'):
+                reasons[ref] = 'search_missing_metadata'
             if (not page.get('related') or page.get('requested') != page['url']
                     or not page['metadata'].get('matched_article')
                     or not any(r['source_id'] == 'extra_search' for r in rows)):
                 continue
+            reasons[ref] = 'search_policy'
             rules = [rule for key, rule in policies.items() if key != 'extra_search'
                      and rule.get('host') == urlsplit(page['url']).netloc]
             if any(rule.get('allow_search') is not True or rule.get('primary') is not False for rule in rules):
@@ -833,7 +853,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model, owner=config.get('owner'),
-                    assessments=config['assessments'], batch_size=5)
+                    assessments=config['assessments'], batch_size=5, resilient='channel' in config)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
             day = date.fromisoformat(config['day'])
@@ -860,7 +880,14 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
             from collections import Counter
-            return {'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            channel = {}
+            if result['posts'] and 'channel' in config:
+                try:
+                    channel = asyncio.run(editorial_channel.render(root, result['posts'], pages,
+                        now.astimezone(ZoneInfo('Asia/Novosibirsk')), config['channel'], paused))
+                except (OSError, ValueError, KeyError):
+                    channel = {'error': 'layout_failed'}
+            return {'writers': [p['writer'] for p in result['posts']], 'channel': channel, 'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
 def trial(root, *, key='', model=None, confirmed=None):
@@ -869,11 +896,12 @@ def trial(root, *, key='', model=None, confirmed=None):
     import time
     started = time.monotonic()
     now = datetime.now(ZoneInfo('Asia/Novosibirsk'))
-    settings = dict(registry={},
+    channel = editorial_channel.settings(root)
+    settings = dict(registry={}, channel=channel,
                     owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
                     max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
                     model=model, limits=editorial_store.PROVIDER_LIMITS,
-                    assessments=4, reviews=10, search_events=3, search_limits=editorial_store.PROVIDER_LIMITS,
+                    assessments=channel['batches'], reviews=channel['reviews'], search_events=3, search_limits=editorial_store.PROVIDER_LIMITS,
                     publishers={}, automatic_review=True)
     path = root / 'gemini.json'
     settings['gemini'] = editorial_preview.gemini_settings(_load(path) if path.exists() else {})
@@ -887,13 +915,13 @@ def trial(root, *, key='', model=None, confirmed=None):
     trace, feeds, documents, events = [], {}, [], []
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
         marker = root / 'trial.json'
-        if not marker.exists() and any(p.name != 'trial.lock' for p in root.iterdir()):
+        if not marker.exists() and any(p.name not in ('trial.lock', 'channel.json', 'gemini.json') for p in root.iterdir()):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
         diagnostic_path = root / 'diagnostics.json'
         write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
-        previous = ['preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        previous = ['channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
             if (root / name).is_file():
                 (root / name).replace(root / ('previous-' + name))
@@ -930,8 +958,10 @@ def trial(root, *, key='', model=None, confirmed=None):
                         settings['alternate_model'] = routes[1]
                     stage = action
                 print('→', action, flush=True)
+                phase_start = time.monotonic()
                 result = run_job(action, root, settings, network=True, trial_key=pool,
                                  meter=report['model_calls'], direct=direct, search=search)
+                report.setdefault('stage_seconds', {})[action] = round(time.monotonic() - phase_start, 2)
                 if action == 'collect':
                     sources = feeds = result['sources']
                     write_json(root / 'collection.json', result)
@@ -1041,6 +1071,9 @@ def read_paper(root):
                    'contradiction': 'Источники противоречат друг другу',
                    'delivery_pending': 'Нужно уточнить доставку', 'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
                    'unsupported_number': 'В заметке появились числа без источника',
+                   'review_reference': 'Неизвестная ссылка на документ', 'review_fields': 'Нет заголовка или фактов',
+                   'review_body': 'Нет текста или превышен размер', 'quotation_mismatch': 'Цитата не совпала',
+                   'invalid_prose_or_evidence': 'Ошибка оформления текста или подтверждения',
                    'review_unfinished': 'Ответ не завершён', 'review_json': 'Ошибка JSON',
                    'review_response_shape': 'Неожиданный формат API', 'review_not_object': 'Нет объекта статьи',
                    'no_review_route': 'Нет доступных моделей для написания', 'review_api_error': 'Сбой API при написании', 'review_failed': 'Не удалось проверить текст'}

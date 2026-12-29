@@ -15,6 +15,7 @@ flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; 
 mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
+if [[ ${1:-} == channel ]]; then shift; [[ $# -le 1 ]]; exec "$py" -m news_prototype.editorial_channel "$root/state" "$@"; fi
 if [[ ${1:-} == publishers && $# == 2 ]]; then
     [[ $# == 2 && $2 =~ ^[0-9]{16,21}$ ]] || { echo 'Укажите номер снимка.'; exit 2; }
     exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state" --snapshot "$2"
@@ -33,7 +34,7 @@ if shutil.disk_usage('/data').free < 5 * 1024**3:
     sys.exit('Для установки нужно минимум 5 ГиБ свободного места.')
 PY
 if [[ ! -x $py ]]; then python3 -m venv "$root/venv"; fi
-"$py" -m pip --isolated install --disable-pip-version-check -q --only-binary=:all: 'aiohttp>=3.10,<4' 'requests>=2.31,<3'
+"$py" -m pip --isolated install --disable-pip-version-check -q --only-binary=:all: 'aiohttp>=3.10,<4' 'requests>=2.31,<3' 'Pillow>=10,<14'
 # Installation is explicit. Updating never starts the collector or opens the key file.
 if [[ ${1:-} == update ]]; then
     [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || { echo 'Укажите полный SHA проверенного коммита.'; exit 2; }
@@ -41,7 +42,7 @@ if [[ ${1:-} == update ]]; then
     trap 'rm -rf -- "$work"' EXIT
     curl -fsSL --max-time 180 "https://codeload.github.com/boozygrimm/Expertbot/tar.gz/$2" |
         tar -xz -C "$work" --strip-components=1 --wildcards '*/key_rotation.py' '*/news_prototype/*.py' \
-        '*/news_prototype/trial.sh' '*/handlers/__init__.py' '*/handlers/search_api.py'
+        '*/news_prototype/trial.sh' '*/news_prototype/alkokula.jpg' '*/handlers/__init__.py' '*/handlers/search_api.py'
     cd "$work"
     set -- install
 fi
@@ -50,7 +51,7 @@ if [[ ${1:-} == install ]]; then
     mkdir "$release/handlers" "$release/news_prototype"
     cp key_rotation.py "$release/"
     cp handlers/{__init__,search_api}.py "$release/handlers/"
-    cp news_prototype/{*.py,trial.sh} "$release/news_prototype/"
+    cp news_prototype/{*.py,trial.sh,alkokula.jpg} "$release/news_prototype/"
     chmod 700 "$release/news_prototype/trial.sh"
     (cd "$release" && "$py" -m news_prototype.editorial_worker check)
     if [[ -L $root/news ]]; then

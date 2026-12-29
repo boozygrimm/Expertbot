@@ -100,7 +100,7 @@ def _assessment(data):
 
 
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
-              batch_size=1, stopped=None, owner=None):
+              batch_size=1, stopped=None, owner=None, resilient=False):
     """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
     if type(batch_size) is not int or not 1 <= batch_size <= 5:
         raise ValueError('Размер пакета от 1 до 5')
@@ -161,18 +161,31 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             raw = [evaluate(*inputs[0])] if batch_size == 1 else evaluate(inputs)
             if not isinstance(raw, list) or len(raw) != len(batch):
                 raise ValueError('Неверное число оценок')
-            results = [_assessment(value) for value in raw]
+            results = []
+            for value in raw:
+                try:
+                    results.append(_assessment(value))
+                except BatchError as exc:
+                    if not resilient:
+                        raise
+                    stats['invalid_' + str(exc)] += 1
+                    stats['invalid_rows'] += 1
+                    results.append(None)  # preserve the mapping to verified response IDs
         except BatchError as exc:
             stats['failed'] += 1
             stats['invalid_' + str(exc)] += 1
+            if resilient:
+                continue
             stats['deferred'] += len(queue)
             break
         except (ValueError, OSError):
             stats['failed'] += 1
             continue
-        stats['validated'] += len(results)
+        stats['validated'] += sum(r is not None for r in results)
         with db:
             for (row, topic, key), result in zip(batch, results):
+                if result is None:
+                    continue
                 db.execute('INSERT INTO assessments(revision, profile, model, result) VALUES (?,?,?,?) '
                            'ON CONFLICT DO NOTHING', (*key, json.dumps(result, ensure_ascii=False)))
                 assessed.append((row, topic, result))

@@ -96,7 +96,7 @@ def inspect_body(data):
 
 def report_for_panel(report, rows, collection, documents, events):
     # Explicit projection, not a copy of trial.json or provider responses.
-    calls = [{k: c[k] for k in ('provider', 'stage', 'model', 'key_number', 'status', 'reason', 'reserved',
+    calls = [{k: c[k] for k in ('provider', 'stage', 'model', 'key_number', 'status', 'reason', 'reserved', 'elapsed_ms', 'finish_reason', 'thinking_tokens',
                                 'prompt_tokens', 'completion_tokens', 'total_tokens') if k in c}
              for c in report['model_calls']]
     usage = {}
@@ -106,7 +106,7 @@ def report_for_panel(report, rows, collection, documents, events):
         if 'total_tokens' in call:
             stage['known'] += 1
             stage['tokens'] += call['total_tokens']
-    details = {k: report[k] for k in ('started', 'result', 'stage', 'seconds', 'document_audit_error', 'sources', 'shortlist', 'candidates',
+    details = {k: report[k] for k in ('started', 'result', 'stage', 'seconds', 'stage_seconds', 'document_audit_error', 'sources', 'shortlist', 'candidates',
                                       'prepare', 'preview', 'flags', 'skipped', 'search') if k in report}
     details['switches'] = {p: report[p]['switches'] for p in ('groq', 'gemini', 'openrouter') if p in report}
     details.update(network=rows, feeds=collection, documents=documents, events=events, calls=calls, usage=usage)

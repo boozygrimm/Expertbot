@@ -1724,3 +1724,81 @@ def test_flash_http_200_truncated_uses_lite(desk, monkeypatch):
     assert config['thinkingConfig']['thinkingLevel'] == 'MINIMAL' and config['maxOutputTokens'] == 4096
     assert flash.meter[0]['finish_reason'] == 'MAX_TOKENS' and flash.meter[0]['thinking_tokens'] == 2399
     lite.assert_called_once_with('review', 'JSON', {})
+
+
+def test_resilient_assessment_keeps_indexes_and_next_batch(desk):
+    from news_prototype.editorial_selection import shortlist
+    for i in range(10):
+        publish(desk, str(i), 'Видеоигра Маяк ' + str(i))
+    batches = []
+    def evaluate(entries):
+        batches.append(entries)
+        results = [rate(*entry) for entry in entries]
+        if len(batches) == 1:
+            results[2]['identity'] = ['bad']
+        return results
+    _, stats = shortlist(desk, now=NOW, model='test', evaluate=evaluate, budget=2, batch_size=5, resilient=True)
+    assert stats['validated'] == 9 and stats['invalid_identity'] == 1
+    assert not desk.execute('SELECT 1 FROM assessments WHERE revision=?', (batches[0][2][0]['revision'],)).fetchone()
+
+
+@pytest.mark.asyncio
+async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_channel as ch, editorial_preview as p, news_image_fetch
+    from news_prototype.article_fetch import ArticleError
+    paper = p.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                      dossiers=demo_sources(desk), assessments=2, reviews=1)
+    post, = paper['posts']
+    assert post['story'] in paper['messages'][0]
+    posts = [dict(post, id=i+1, topic=t) for i, t in enumerate(p.SECTIONS)]
+    posts[0]['story'] = 'Заголовок\n<script> ' + 'я' * 1500 + '\nИсточник: https://example.org/'
+    cfg = ch.settings(tmp_path)
+    pages = {post['refs'][0]: {'media': {'kind': 'photo', 'url': 'https://example.org/img'}}}
+    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(side_effect=ArticleError('нет')))
+    summary = await ch.render(tmp_path, posts, pages, NOW.replace(hour=6), cfg, lambda: False)
+    assert summary['art'] == 4 and not summary['drafts']
+    html = (tmp_path / 'channel.html').read_text()
+    assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 4
+    plan = json.loads((tmp_path / 'channel-plan.json').read_text())
+    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 465, 480, 510, 555, 1230]
+    blocks = plan['items'][0]['rich_message']['blocks']
+    assert blocks[1]['type'] == 'photo' and len(blocks[2]['text']) > 1024
+    assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))
+    assert await ch.picture(post, pages, 'original') == ('', 'none')
+    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(return_value='jpeg'))
+    assert await ch.picture(post, pages, 'auto') == ('jpeg', 'original')
+    (tmp_path / 'channel.json').write_text('{"spacing":0}')
+    with pytest.raises(ValueError):
+        ch.settings(tmp_path)
+
+
+def test_channel_gemini_network_next_key(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from key_rotation import Rotation
+    from news_prototype import editorial_preview as p, editorial_store
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '{}'}]}}]}
+    post = Mock(side_effect=[requests.ConnectTimeout('secret'), ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    monkeypatch.setattr(p.time, 'sleep', lambda _: None)
+    client = p.FreeModel(desk, key=Rotation(['a', 'b']), model=p.FLASH, provider='gemini',
+                         confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    client.meter = []
+    assert client('review', 'JSON', {}) == {}
+    assert [s['key_number'] for s in client.meter] == [1, 2]
+    assert client.meter[0]['reason'] == 'connect_timeout' and 'secret' not in str(client.meter)
+
+
+def test_channel_reuse_only_intact_same_revision(desk):
+    from news_prototype import editorial_worker as w
+    ref = publish(desk, 'lost', 'Новый процессор')
+    page = dict(desk.execute('SELECT url, published_at FROM publications WHERE revision=?', (ref,)).fetchone())
+    page.update(flags=[], text='Оригинал')
+    page['digest'] = w._digest(page)
+    for text in ('Оригинал', 'Подмена'):
+        pages = {ref: {'error': 'unavailable'}}
+        w.local_evidence(desk, [], pages, NOW, {}, {ref: page | dict(text=text)})
+        assert ('error' not in pages[ref]) == (text == 'Оригинал')
