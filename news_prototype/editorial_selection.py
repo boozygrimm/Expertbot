@@ -10,7 +10,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from news_prototype import editorial_store, general_editorial, general_sources
+from news_prototype import editorial_store, general_editorial
 
 INTEREST = ('Достаточно одной сильной причины читать: польза, научное открытие, курьёз, приватность, '
             'необычное решение, влияние или юмор. В reason объясни конкретный интерес, а не достоверность. '
@@ -35,8 +35,6 @@ def _text(value, limit):
 
 
 def _profile(row):
-    if general_sources.disabled_editorial_post(row['url']):
-        return None
     for field in ('title', 'summary'):
         text = row[field]
         if (general_editorial.assess(text)['defer_reason'] or general_editorial.political_signal({'title': text})

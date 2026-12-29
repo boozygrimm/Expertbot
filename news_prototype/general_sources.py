@@ -159,16 +159,6 @@ def valid_repository(repo):
             and not repo.endswith(('/.', '/..')))
 
 
-# Newspaper only; the legacy owner registry and archived issues remain intact.
-DISABLED_EDITORIAL_CHANNELS = frozenset({'igromania'})
-
-
-def disabled_editorial_post(url):
-    parsed = urlsplit(url)
-    channel = parsed.path.strip('/').casefold().removeprefix('s/').split('/')[0]
-    return parsed.hostname in ('t.me', 'www.t.me', 'telegram.me') and channel in DISABLED_EDITORIAL_CHANNELS
-
-
 def editorial_sources(*, sources=None, google_queries=(), github_repos=(), github_new=True, hacker_news=True,
                       sensei=True) -> list[dict]:
     """Compile the collector registry from an owner snapshot plus explicit subscriptions.
@@ -205,8 +195,6 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), githu
     registry, disabled, ids = {}, set(), {}
     for row in entries:
         valid = validate_source(row['kind'], row['name'], row['location'], row.get('topic_hint', 'general'), editorial=True)
-        if valid['kind'] == 'telegram' and valid['location'].casefold() in DISABLED_EDITORIAL_CHANNELS:
-            continue
         key = identity(valid)
         if row.get('enabled', True) is not True:
             disabled.add(key)

@@ -1344,8 +1344,8 @@ def test_saved_trial_without_prompt(tmp_path, monkeypatch, capsys, multi, fields
 
 
 @pytest.mark.asyncio
-async def test_trial_channel_is_not_primary(desk, tmp_path):
-    source, author = 'ras', 'rasofficial'
+@pytest.mark.parametrize('source,author', [('ras', 'rasofficial'), ('igromania', 'igromania')])
+async def test_trial_channel_is_not_primary(desk, tmp_path, source, author):
     from unittest.mock import AsyncMock
     from news_prototype import editorial_worker as worker, editorial_store
     url = f'https://t.me/{author}/45'
@@ -1416,19 +1416,3 @@ def test_shadow_comparison_does_not_promote_author_claims(tmp_path):
     assert 'Дополнительно: 0' in worker.compare_snapshot(tmp_path, number)
     with pytest.raises(ValueError):
         worker.compare_snapshot(tmp_path, '../')
-
-
-@pytest.mark.asyncio
-async def test_igromania_disabled_in_newspaper_including_old_items(desk, tmp_path):
-    from news_prototype import editorial_worker as worker, editorial_store, editorial_selection
-    from unittest.mock import AsyncMock
-    games = worker.audit_registry({})['by_topic']['games']
-    assert 'igromania' not in games and 'stopgame' in games
-    assert 'igromania' not in worker.trial_publishers(tmp_path)
-    ref = editorial_store.record_publication(desk, dict(source_id='igromania', title='Новая видеоигра',
-        url='https://t.me/igromania/45', published_at=NOW.isoformat()), observed_at=NOW)
-    groups, stats = editorial_selection.shortlist(desk, now=NOW, model='test', evaluate=rate, budget=1)
-    assert not groups and stats['filtered'] == 1
-    fetch = AsyncMock()
-    assert (await worker.prepare_sources(desk, [ref], fetch=fetch))[ref]['error'] == 'disabled_source'
-    fetch.assert_not_awaited()

@@ -112,9 +112,6 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
             result[ref] = {'error': 'unknown_revision'}
             continue
         try:
-            if general_sources.disabled_editorial_post(row['url']):
-                result[ref] = {'error': 'disabled_source'}
-                continue
             if db.execute("SELECT 1 FROM publication_sources WHERE revision=? AND source_id='github_new'",
                           (ref,)).fetchone():
                 with diagnostics.request('github', url=row['url']):
@@ -168,7 +165,8 @@ def trial_publishers(root):
     path = root / 'publishers.json'
     if path.exists():
         return _load(path)
-    rules = {'ras': dict(channel='rasofficial', author='rasofficial', primary=False)}
+    rules = {key: dict(channel=channel, author=channel, primary=False)
+             for key, channel in [('ras', 'rasofficial'), ('igromania', 'igromania')]}
     for key, host in [('variety_film', 'variety.com'), ('techcrunch', 'techcrunch.com'),
                       ('verge', 'www.theverge.com'), ('wired', 'www.wired.com'),
                       ('pcgamer', 'www.pcgamer.com'), ('polygon', 'www.polygon.com')]:
@@ -382,9 +380,6 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         reasons = {}
     for ref, page in pages.items():
         reasons[ref] = 'unavailable' if 'error' in page else 'extraction_flags'
-        if general_sources.disabled_editorial_post(page.get('url', '')):
-            reasons[ref] = 'disabled_source'
-            continue
         search = page.get('flags') == ['verify_search_hit']
         if not search and page.get('flags') != []:
             continue
