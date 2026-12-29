@@ -119,6 +119,10 @@ def _route_error(response):
     return 'not_found'
 
 
+class ProviderPaused(ValueError):
+    pass
+
+
 class RouteUnavailable(ValueError):
     pass
 
@@ -144,10 +148,41 @@ class FreeRoutes:
             return self.routes[0](*args)
 
 
+DIRECT = {'groq': 'openai/gpt-oss-20b', 'gemini': 'gemini-3.5-flash-lite'}
+
+
+class ProviderRoutes:
+    """Different stage priorities, stable assessment cache identity, no retry of bad content."""
+    def __init__(self, clients):
+        self.clients = clients
+        self.model = 'providers:' + hashlib.sha256(json.dumps(
+            {p: c.model for p, c in clients.items()}, sort_keys=True).encode()).hexdigest()
+
+    @property
+    def stopped(self):
+        return all(c.stopped for c in self.clients.values())
+
+    def __call__(self, stage, instruction, data):
+        order = ('gemini', 'groq', 'openrouter') if stage == 'review' else ('groq', 'openrouter', 'gemini')
+        for name in order:
+            client = self.clients.get(name)
+            if client is None or client.stopped:
+                continue
+            try:
+                return client(stage, instruction, data)
+            except (RouteUnavailable, ProviderPaused):
+                continue
+        raise ValueError('Нет доступных бесплатных провайдеров')
+
+
 class FreeModel:
-    """Opt-in single-route OpenRouter adapter. One reservation per HTTP attempt."""
-    def __init__(self, db, *, key, model, limits):
-        if not key or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', model):
+    """Single physical request, direct APIs require explicit free-account confirmation."""
+    def __init__(self, db, *, key, model, limits, provider="openrouter", confirmed=False):
+        self.provider = provider
+        if provider != 'openrouter':
+            if not key or confirmed is not True or provider not in DIRECT or model != DIRECT[provider]:
+                raise ValueError('Нужен подтверждённый бесплатный аккаунт')
+        elif not key or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', model):
             raise ValueError('Нужны ключ и явная бесплатная модель')
         self.db, self.key, self.model, self.limits = db, key, model, limits
         if not isinstance(key, Rotation):
@@ -160,26 +195,44 @@ class FreeModel:
         import requests
         if self.stopped or (self.paused and self.paused()):
             raise ValueError('Маршрут остановлен')
-        pause = self.db.execute("SELECT resume_at FROM provider_pauses WHERE scope='openrouter'").fetchone()
+        pause = self.db.execute("SELECT resume_at FROM provider_pauses WHERE scope=?", (self.provider,)).fetchone()
         if pause and pause[0] > time.time():
             self.stopped = True
-            raise ValueError('Ожидание после ограничения OpenRouter')
+            raise ProviderPaused('Ожидание после ограничения')
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
         # Conservative local units: UTF-8 bytes plus output allowance, not billed usage.
         units = len((instruction + text).encode()) + output + 128
-        if not store.reserve_usage(self.db, 'editorial:openrouter', units=units, limits=self.limits):
+        if not store.reserve_usage(self.db, 'editorial:' + self.provider, units=units, limits=self.limits):
+            self.stopped = True
             raise ValueError('Нет свободной квоты')
         payload = {'model': self.model, 'max_tokens': output,
                    'provider': {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0, 'request': 0}},
                    'messages': [{'role': 'system', 'content': instruction}, {'role': 'user', 'content': text}]}
-        sample = {'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
+        url = 'https://openrouter.ai/api/v1/chat/completions'
+        key = self.key.take()
+        headers = {'Authorization': 'Bearer ' + key}
+        if self.provider == 'groq':
+            url = 'https://api.groq.com/openai/v1/chat/completions'
+            payload = dict(model=self.model, messages=payload['messages'], max_completion_tokens=output,
+                           reasoning_effort='low', response_format={'type': 'json_object'})
+        elif self.provider == 'gemini':
+            headers = {'x-goog-api-key': key}
+            url = f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent'
+            payload = {'systemInstruction': {'parts': [{'text': instruction}]},
+                       'contents': [{'role': 'user', 'parts': [{'text': text}]}],
+                       'generationConfig': {'maxOutputTokens': output, 'responseMimeType': 'application/json'}}
+        sample = {'provider': self.provider, 'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
         if self.meter is not None:
             self.meter.append(sample)
         with requests.Session() as session:
             session.trust_env = False
-            response = session.post('https://openrouter.ai/api/v1/chat/completions', json=payload,
-                headers={'Authorization': 'Bearer ' + self.key.take()}, timeout=(5, 60), allow_redirects=False)
+            try:
+                response = session.post(url, json=payload, headers=headers, timeout=(5, 60), allow_redirects=False)
+            except requests.RequestException:
+                self.stopped = True
+                sample['reason'] = 'network'
+                raise RouteUnavailable('Сбой связи') from None
             sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True
@@ -187,17 +240,26 @@ class FreeModel:
                     reason, until = _rate_limit(response, int(time.time()) + 1)
                     sample.update(reason=reason, resume_at=until)
                     with self.db:
-                        self.db.execute('''INSERT INTO provider_pauses VALUES ('openrouter', ?, ?, ?)
+                        self.db.execute('''INSERT INTO provider_pauses VALUES (?, ?, ?, ?)
                             ON CONFLICT(scope) DO UPDATE SET resume_at=excluded.resume_at,
                             reason=excluded.reason, model=excluded.model
-                            WHERE excluded.resume_at > provider_pauses.resume_at''', (until, reason, self.model))
-                    raise ValueError('Ограничение OpenRouter')
+                            WHERE excluded.resume_at > provider_pauses.resume_at''', (self.provider, until, reason, self.model))
+                    raise ProviderPaused('Ограничение провайдера')
                 sample['reason'] = _route_error(response)
-                if response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint':
+                if (response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint'
+                        or (self.provider in DIRECT and response.status_code == 404)):
                     raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
                 body = response.json()
+                if self.provider == 'gemini':
+                    meta = body.get('usageMetadata') or {}
+                    candidate = body['candidates'][0]
+                    parts = candidate['content']['parts']
+                    content = ''.join(part['text'] for part in parts if not part.get('thought'))
+                    body = dict(usage=dict(prompt_tokens=meta.get('promptTokenCount'),
+                        completion_tokens=meta.get('candidatesTokenCount'), total_tokens=meta.get('totalTokenCount')),
+                        choices=[dict(finish_reason=candidate['finishReason'].lower(), message={'content': content})])
                 usage = body.get('usage') if isinstance(body, dict) else None
                 if isinstance(usage, dict):
                     for field in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
@@ -207,20 +269,34 @@ class FreeModel:
                 if choice['finish_reason'] != 'stop':
                     raise ValueError('Ответ не завершён')
                 result = json.loads(choice['message']['content'], object_pairs_hook=_unique_fields)
-            except (KeyError, TypeError, IndexError) as exc:
+            except (KeyError, TypeError, IndexError, AttributeError) as exc:
                 raise ValueError('Неверный ответ модели') from exc
             if not isinstance(result, dict):
                 raise ValueError('Ожидался объект')
             return result
 
 
-async def discover_evidence(db, query, *, limits, exclude=()):
-    """Keyless search, bounded article extraction. Never treat a snippet as evidence."""
+async def discover_evidence(db, query, *, limits, exclude=(), search=None):
+    """Optional Basic search with keyless fallback, bounded article extraction. Never treat a snippet as evidence."""
     from handlers.search_api import fetch_firecrawl
     query = selection._text(query, 300)
-    if not store.reserve_usage(db, 'editorial:keyless-search', units=1, limits=limits):
-        return []
-    results = await fetch_firecrawl(query, news=False, days=None)
+    results = None
+    if search and search.get('key') and not search.get('paused'):
+        from handlers.search_api import fetch_tavily, SearchProviderError
+        import aiohttp
+        if not store.reserve_usage(db, 'editorial:tavily', units=1, limits=limits):
+            return []
+        search['tavily'] += 1
+        try:
+            results = await fetch_tavily(query, news=False, days=None, key=search['key'])
+        except (SearchProviderError, aiohttp.ClientError, TimeoutError, ValueError):
+            search['paused'] = True
+    if results is None:
+        if not store.reserve_usage(db, 'editorial:keyless-search', units=1, limits=limits):
+            return []
+        if search is not None:
+            search['firecrawl'] += 1
+        results = await fetch_firecrawl(query, news=False, days=None)
     seen = set(exclude)
     candidates = []
     for hit in results[:5]:

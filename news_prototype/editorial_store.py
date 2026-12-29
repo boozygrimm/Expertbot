@@ -528,6 +528,11 @@ def reserve_usage(db, scope: str, *, units: int, limits: dict[int, tuple[int, in
     if now.utcoffset() is None:
         raise ValueError('Нужно время с часовым поясом')
     second = int(now.timestamp())
+    # Provider pauses are independent, but switching cannot multiply the trial ceiling.
+    models = ('editorial:openrouter', 'editorial:groq', 'editorial:gemini')
+    searches = ('editorial:tavily', 'editorial:keyless-search')
+    family = models if scope in models else searches if scope in searches else (scope,)
+    marks = ','.join('?' for _ in family)
     retention = 31 * 86400
     with db:
         db.execute('BEGIN IMMEDIATE')
@@ -536,8 +541,8 @@ def reserve_usage(db, scope: str, *, units: int, limits: dict[int, tuple[int, in
                     any(type(n) is not int or n < 0 for n in (calls, ceiling))):
                 raise ValueError('Неверное окно или предел расхода')
             # Include the boundary second conservatively and count future rows on clock rollback.
-            used, total = db.execute('''SELECT count(*), coalesce(sum(units), 0) FROM quota_reservations
-                                        WHERE scope=? AND at>=?''', (scope, second-window)).fetchone()
+            used, total = db.execute(f'SELECT count(*), coalesce(sum(units), 0) FROM quota_reservations '
+                                     f'WHERE scope IN ({marks}) AND at>=?', (*family, second-window)).fetchone()
             if used >= calls or total + units > ceiling:
                 return False
         db.execute('DELETE FROM quota_reservations WHERE scope=? AND at<?', (scope, second-retention))
