@@ -721,7 +721,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 clients['openrouter'] = model
             model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
-                groups, stats = editorial_preview.select_groups(db, now=now, model=model,
+                groups, stats = editorial_preview.select_groups(db, now=now, model=model, owner=config.get('owner'),
                     assessments=config['assessments'], batch_size=5)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
@@ -901,7 +901,7 @@ def read_paper(root):
                    'insufficient_corroboration': 'Нет независимого подтверждения',
                    'missing_primary': 'Не найден первоисточник',
                    'contradiction': 'Источники противоречат друг другу',
-                   'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
+                   'delivery_pending': 'Нужно уточнить доставку', 'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
                    'unsupported_number': 'В заметке появились числа без источника',
                    'review_failed': 'Не удалось проверить текст'}
         marker = root / 'trial.json'

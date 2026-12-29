@@ -122,6 +122,14 @@ def open_store(path, *, max_bytes: int | None = None):
             CREATE TRIGGER IF NOT EXISTS index_part AFTER INSERT ON edition_parts BEGIN
                 INSERT INTO archive_search(rowid, body) VALUES (new.id, new.body);
             END;
+            CREATE TABLE IF NOT EXISTS edition_evidence (
+                edition INTEGER NOT NULL,
+                event_id TEXT NOT NULL,
+                fingerprint TEXT NOT NULL,
+                citations TEXT NOT NULL,
+                PRIMARY KEY (edition, event_id),
+                FOREIGN KEY (edition, event_id) REFERENCES edition_items(edition, event_id)
+            ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS delivery_attempts (
                 id INTEGER PRIMARY KEY,
                 part INTEGER NOT NULL REFERENCES edition_parts(id),
@@ -283,6 +291,15 @@ def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int
                  headline: str, topic: str, revisions: list[str], recorded_at: datetime,
                  claims: dict[str, dict[str, str]] | None = None) -> int:
     """Append a full snapshot for an explicitly grouped event. Zero means create."""
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        return _record_event(db, event_id, expected_version=expected_version, headline=headline, topic=topic,
+                             revisions=revisions, recorded_at=recorded_at, claims=claims)
+
+
+def _record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int,
+                 headline: str, topic: str, revisions: list[str], recorded_at: datetime,
+                 claims: dict[str, dict[str, str]] | None = None) -> int:
     if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 128:
         raise ValueError('Неверный идентификатор события')
     if type(expected_version) is not int or expected_version < 0 or recorded_at.utcoffset() is None:
@@ -295,31 +312,28 @@ def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int
     claims = _normalize_claims({} if claims is None else claims)
     refs = sorted(set(revisions))
     headline = ' '.join(headline.split())
-    with db:
-        # Serialize read/compare/append even when two workers open the same file.
-        db.execute('BEGIN IMMEDIATE')
-        current = read_event(db, event_id)
-        if current and current["claims"] and claims_omitted:
-            raise ValueError("Передайте утверждения новой версии явно")
-        if (current and current['headline'] == headline and current['topic'] == topic
-                and current['revisions'] == refs and current['claims'] == claims):
-            return current['version']
-        if expected_version != (current['version'] if current else 0):
-            raise ValueError('Версия события устарела')
-        version = expected_version + 1
-        db.execute('''
-            INSERT INTO event_versions (event_id, version, headline, topic, recorded_at)
-            VALUES (?, ?, ?, ?, ?)
-        ''', (event_id, version, headline, topic, recorded_at.astimezone(timezone.utc).isoformat(timespec='microseconds')))
+    current = read_event(db, event_id)
+    if current and current["claims"] and claims_omitted:
+        raise ValueError("Передайте утверждения новой версии явно")
+    if (current and current['headline'] == headline and current['topic'] == topic
+            and current['revisions'] == refs and current['claims'] == claims):
+        return current['version']
+    if expected_version != (current['version'] if current else 0):
+        raise ValueError('Версия события устарела')
+    version = expected_version + 1
+    db.execute('''
+        INSERT INTO event_versions (event_id, version, headline, topic, recorded_at)
+        VALUES (?, ?, ?, ?, ?)
+    ''', (event_id, version, headline, topic, recorded_at.astimezone(timezone.utc).isoformat(timespec='microseconds')))
+    db.executemany('''
+        INSERT INTO event_publications (event_id, version, revision) VALUES (?, ?, ?)
+    ''', [(event_id, version, ref) for ref in refs])
+    for number, (statement, evidence) in enumerate(claims.items(), 1):
+        db.execute('INSERT INTO event_claims (event_id, version, claim_no, statement) VALUES (?, ?, ?, ?)',
+                   (event_id, version, number, statement))
         db.executemany('''
-            INSERT INTO event_publications (event_id, version, revision) VALUES (?, ?, ?)
-        ''', [(event_id, version, ref) for ref in refs])
-        for number, (statement, evidence) in enumerate(claims.items(), 1):
-            db.execute('INSERT INTO event_claims (event_id, version, claim_no, statement) VALUES (?, ?, ?, ?)',
-                       (event_id, version, number, statement))
-            db.executemany('''
-                INSERT INTO claim_evidence (event_id, version, claim_no, revision, stance) VALUES (?, ?, ?, ?, ?)
-            ''', [(event_id, version, number, ref, stance) for ref, stance in evidence.items()])
+            INSERT INTO claim_evidence (event_id, version, claim_no, revision, stance) VALUES (?, ?, ?, ?, ?)
+        ''', [(event_id, version, number, ref, stance) for ref, stance in evidence.items()])
     return version
 
 
@@ -338,6 +352,12 @@ def read_edition(db, owner: int, edition: int) -> list[dict] | None:
 
 def save_edition(db, owner: int, day: date, slot: str, parts: list[dict]) -> int:
     """Freeze already composed plain-text messages. Never replace a published slot."""
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        return _save_edition(db, owner, day, slot, parts)
+
+
+def _save_edition(db, owner: int, day: date, slot: str, parts: list[dict]) -> int:
     if type(owner) is not int or owner <= 0 or type(day) is not date or slot not in ('morning', 'evening'):
         raise ValueError('Неверный ключ выпуска')
     if not parts:
@@ -354,21 +374,68 @@ def save_edition(db, owner: int, day: date, slot: str, parts: list[dict]) -> int
     hour = 6 if slot == 'morning' else 18
     local = datetime(day.year, day.month, day.day, hour, tzinfo=ZoneInfo('Asia/Novosibirsk'))
     key = (owner, day.isoformat(), slot)
+    existing = db.execute('SELECT id FROM editions WHERE owner=? AND day=? AND slot=?', key).fetchone()
+    if existing:
+        if read_edition(db, owner, existing[0]) != normalized:
+            raise ValueError('Выпуск уже зафиксирован с другим содержимым')
+        return existing[0]
+    edition = db.execute('INSERT INTO editions(owner, day, slot, scheduled_at) VALUES (?,?,?,?)',
+                         (*key, local.astimezone(timezone.utc).isoformat())).lastrowid
+    for pos, part in enumerate(normalized):
+        part_id = db.execute('INSERT INTO edition_parts(edition, position, body) VALUES (?,?,?)',
+                             (edition, pos, part['body'])).lastrowid
+        db.executemany('INSERT INTO edition_items(edition, part, position, event_id, version) VALUES (?,?,?,?,?)',
+                       [(edition, part_id, i, k, v) for i, (k, v) in enumerate(part['events'])])
+    return edition
+
+
+def edition_id(db, owner, day, slot):
+    row = db.execute('SELECT id FROM editions WHERE owner=? AND day=? AND slot=?',
+                     (owner, day.isoformat(), slot)).fetchone()
+    return row[0] if row else None
+
+
+def unresolved_delivery(db, owner, event_id):
+    return db.execute("""SELECT 1 FROM edition_items i JOIN editions e ON e.id=i.edition
+        JOIN delivery_attempts a ON a.part=i.part WHERE e.owner=? AND i.event_id=?
+        AND a.state IN ('sending','uncertain') LIMIT 1""", (owner, event_id)).fetchone() is not None
+
+
+def freeze_reviewed(db, owner, day, slot, parts, evidence, recorded_at):
+    """Internal composer handoff. No HTTP payloads or files; one transaction for all parts."""
     with db:
         db.execute('BEGIN IMMEDIATE')
-        existing = db.execute('SELECT id FROM editions WHERE owner=? AND day=? AND slot=?', key).fetchone()
-        if existing:
-            if read_edition(db, owner, existing[0]) != normalized:
-                raise ValueError('Выпуск уже зафиксирован с другим содержимым')
-            return existing[0]
-        edition = db.execute('INSERT INTO editions(owner, day, slot, scheduled_at) VALUES (?,?,?,?)',
-                             (*key, local.astimezone(timezone.utc).isoformat())).lastrowid
-        for pos, part in enumerate(normalized):
-            part_id = db.execute('INSERT INTO edition_parts(edition, position, body) VALUES (?,?,?)',
-                                 (edition, pos, part['body'])).lastrowid
-            db.executemany('INSERT INTO edition_items(edition, part, position, event_id, version) VALUES (?,?,?,?,?)',
-                           [(edition, part_id, i, k, v) for i, (k, v) in enumerate(part['events'])])
-    return edition
+        existing = edition_id(db, owner, day, slot)
+        if existing is not None:
+            return existing
+        keys = [key for part in parts for key in part['events']]
+        if len(keys) != len(evidence) or set(keys) != set(evidence):
+            raise ValueError('Неполная привязка заметок к сообщениям')
+        versions = {}
+        for key in keys:
+            item = evidence[key]
+            prior = last_delivered(db, owner, key)
+            if unresolved_delivery(db, owner, key) or prior != item['prior']:
+                raise ValueError('Статус доставки изменился, пересоберите выпуск')
+            claims = {text: {ref: citation[0] for ref, citation in refs.items()}
+                      for text, refs in item['claims'].items()}
+            versions[key] = _record_event(db, key, expected_version=item['base_version'],
+                headline=item['headline'], topic=item['topic'], revisions=list(item['sources']),
+                recorded_at=recorded_at, claims=claims)
+        frozen = [dict(body=part['body'], events=[(key, versions[key]) for key in part['events']])
+                  for part in parts]
+        issue = _save_edition(db, owner, day, slot, frozen)
+        db.executemany('INSERT INTO edition_evidence VALUES (?,?,?,?)', [
+            (issue, key, item['fingerprint'], json.dumps(item['claims'], ensure_ascii=False))
+            for key, item in evidence.items()])
+        return issue
+
+
+def read_citations(db, owner, edition, event_id):
+    """Quotes belong to the exact issue, even when several issues share one event version."""
+    row = db.execute('SELECT citations FROM edition_evidence c JOIN editions e ON e.id=c.edition '
+                     'WHERE e.owner=? AND e.id=? AND c.event_id=?', (owner, edition, event_id)).fetchone()
+    return json.loads(row[0]) if row else None
 
 
 def archive(db, owner: int, query: str = '', *, before: str | None = None, limit: int = 20) -> list[dict]:
@@ -398,6 +465,13 @@ def claim_part(db, owner: int, edition: int) -> dict | None:
             ORDER BY p.position LIMIT 1
         ''', (owner, edition)).fetchone()
         if not row or row['state']:
+            return None
+        # A later issue may have picked up undelivered stories while this one was interrupted.
+        # Never resume an obsolete part or split its frozen body during delivery.
+        if db.execute("""SELECT 1 FROM edition_items old JOIN editions earlier ON earlier.id=old.edition
+                JOIN edition_items new ON new.event_id=old.event_id JOIN editions later ON later.id=new.edition
+                WHERE old.part=? AND later.owner=earlier.owner AND later.scheduled_at>earlier.scheduled_at
+                LIMIT 1""", (row['id'],)).fetchone():
             return None
         now = datetime.now(timezone.utc).isoformat()
         attempt = db.execute('''INSERT INTO delivery_attempts(part, state, started_at, updated_at)

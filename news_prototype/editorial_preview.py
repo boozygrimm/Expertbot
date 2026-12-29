@@ -369,8 +369,7 @@ def writing_style(tone):
             'Отделяй комментарий от фактов. В claims, цитатах и оценке изменений никакой иронии. ')
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style):
-    prior = store.last_delivered(db, owner, group['event_id'])
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
@@ -417,13 +416,13 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     paragraphs = [claim for claim in fresh if claim.rstrip('.!').casefold() != headline.rstrip('.!').casefold()]
     story = '\n'.join([headline, *paragraphs, 'Контекст: ' + report['background'],
                        'Что дальше: ' + report['impact'], 'Источники: ' + ' · '.join(links)])
-    evidence[group['event_id']] = dict(headline=headline, claims=claims,
+    evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
     cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'background', 'impact', 'material_update') if k in result}
     return story, []
 
 
-def select_groups(db, *, now, model, assessments=0, batch_size=1):
+def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None):
     def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
@@ -450,7 +449,7 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1):
             raise selection.BatchError('wrong_ids')
         return [response[key] for key in entries]
 
-    return selection.shortlist(db, now=now, model=model.model, budget=assessments,
+    return selection.shortlist(db, now=now, owner=owner, model=model.model, budget=assessments,
         stopped=lambda: getattr(model, 'stopped', False) is True,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
@@ -472,7 +471,25 @@ def source_problem(db, group, docs):
     return None
 
 
-def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
+def build_edition(db, owner, *, now, day, slot, **options):
+    """Explicit local assembly. Return an immutable issue id, or None for an empty slot."""
+    if type(owner) is not int or owner <= 0 or type(day) is not date or slot not in ('morning', 'evening'):
+        raise ValueError('Неверный ключ выпуска')
+    existing = store.edition_id(db, owner, day, slot)
+    if existing is not None:
+        return existing
+    result = _compose(db, owner, now=now, day=day, slot=slot, draft=False, **options)
+    if not result['messages']:
+        return None
+    parts = [dict(body=body, events=keys) for body, keys in zip(result['messages'], result['part_events'], strict=True)]
+    return store.freeze_reviewed(db, owner, day, slot, parts, result['evidence'], now)
+
+
+def preview(db, owner, **options):
+    return _compose(db, owner, draft=True, **options)
+
+
+def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, documents=None,
             assessments=0, reviews=0, batch_size=1, review_cache=None, tone='1'):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
     style = writing_style(tone)
@@ -480,9 +497,11 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
     documents = documents or {}
     if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
         raise ValueError('Неверные параметры предпросмотра')
-    groups, stats = select_groups(db, now=now, model=model, assessments=assessments, batch_size=batch_size)
+    groups, stats = select_groups(db, now=now, owner=owner, model=model, assessments=assessments, batch_size=batch_size)
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
-    header = 'ПРЕДПРОСМОТР · ' + header
+    if draft:
+        header = 'ПРЕДПРОСМОТР · ' + header
+    part_events = []
     messages, skipped, evidence = [], {}, {}
     cache = {} if review_cache is None else review_cache
     coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
@@ -497,19 +516,24 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
         if problem:
             skipped[key] = [problem]
             continue
+        if store.unresolved_delivery(db, owner, key):
+            skipped[key] = ['delivery_pending']
+            continue
+        current = store.read_event(db, key)
         prior = store.last_delivered(db, owner, key)
         if prior and set(docs) == set(store.read_event(db, key, prior['version'])['revisions']):
             skipped[key] = ['no_material_change']
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, article_fetch.ArticleError):
             skipped[key] = ['review_failed']
             continue
         if problems:
             skipped[key] = problems
             continue
+        evidence[key]['base_version'] = current['version'] if current else 0
         sections[group['topic']].append((key, story))
     for topic, label in SECTIONS.items():
         first = True
@@ -524,7 +548,9 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
                 messages[-1] += '\n\n' + block
             else:
                 messages.append(single)
+                part_events.append([])
+            part_events[-1].append(key)
             first = False
             stats['included'] += 1
             coverage[topic]['included'] += 1
-    return {'messages': messages, 'evidence': evidence, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}
+    return {'messages': messages, 'part_events': part_events, 'evidence': evidence, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}

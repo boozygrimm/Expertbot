@@ -343,11 +343,8 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
     groups, _ = shortlist(desk, now=NOW, model=FixtureEditor.model, evaluate=rate, budget=2)
     event = groups[0]['event_id']
     docs = next(iter(dossiers.values()))
-    # Simulate an already delivered morning issue solely in this in-memory fixture.
-    store.record_event(desk, event, expected_version=0, headline='Маяк', topic='games', recorded_at=NOW,
-        revisions=list(docs), claims={'В одной партии теперь могут участвовать два игрока.':
-                                    {ref: 'supports' for ref in docs}})
-    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [{'body': 'Маяк', 'events': [(event, 1)]}])
+    from news_prototype.editorial_preview import build_edition
+    issue = build_edition(desk, 123, model=FixtureEditor(), **(options | {'slot': 'morning'}))
     store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
     result = preview(desk, 123, model=FixtureEditor(), **options)
     assert result['messages'] == [] and result['skipped'][event] == ['no_material_change']
@@ -386,9 +383,15 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
     assert 'сбой при сохранении' in result['messages'][0]
     assert 'В одной партии' not in result['messages'][0]
     assert store.last_delivered(desk, 123, event)['version'] == 1
+    evening = build_edition(desk, 123, model=WithContext(), **options)
+    assert store.read_edition(desk, 123, evening)[0]['events'] == [(event, 2)]
+    assert store.last_delivered(desk, 123, event)['version'] == 1
+    store.finish_part(desk, 123, store.claim_part(desk, 123, evening)['attempt'], 'sent', 2)
+    assert store.last_delivered(desk, 123, event)['version'] == 2
 
 
-def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
+@pytest.mark.parametrize('delivery', ['full', 'partial', 'uncertain'])
+def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, delivery):
     from news_prototype import editorial_store as store
     from news_prototype.editorial_preview import preview, SECTIONS
     documents, dossiers, calls = {}, {}, Counter()
@@ -451,26 +454,42 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
     assert all(c['included'] == 2 for c in result['coverage'].values())
-    # Simulate delivery of one story per section. The remaining five are new at night.
-    from news_prototype.editorial_preview import select_groups
-    groups, _ = select_groups(desk, now=NOW, model=options['model'], batch_size=5)
-    sent = {}
-    for group in groups:
-        if group['topic'] in sent:
-            continue
-        event = group['event_id']
-        refs = [r['revision'] for r in group['reports']]
-        title = documents[refs[0]]['text'].split(': ', 1)[1]
-        store.record_event(desk, event, expected_version=0, headline=title, topic=group['topic'],
-                           revisions=refs, recorded_at=NOW, claims={title: {r: 'supports' for r in refs}})
-        sent[group['topic']] = (event, title)
-    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(
-        body='\n'.join(t for _, t in sent.values()), events=[(e, 1) for e, _ in sent.values()])])
-    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
-    evening = preview(desk, 123, **(options | {'slot': 'evening'}))
-    assert all(c['included'] == 1 for c in evening['coverage'].values())
-    assert all(t not in ''.join(evening['messages']) for _, t in sent.values())
-    assert len(evening['skipped']) == 5 and calls['batch'] == 4
+    from news_prototype.editorial_preview import build_edition
+    options.update(review_cache={})
+    issue = build_edition(desk, 123, **options)
+    parts = store.read_edition(desk, 123, issue)
+    assert [part['body'] for part in parts] == [m.removeprefix('ПРЕДПРОСМОТР · ') for m in result['messages']]
+    assert sum(len(part['events']) for part in parts) == 10
+    before = calls.copy()
+    assert build_edition(desk, 123, **options) == issue and calls == before
+    pending = set(result['evidence'])
+    for index, part in enumerate(parts):
+        if index and delivery != 'full':
+            break
+        claim = store.claim_part(desk, 123, issue)
+        assert claim['body'] == part['body']
+        for key, version in part['events']:
+            pending.remove(key)
+            event = store.read_event(desk, key, version)
+            assert store.read_citations(desk, 123, issue, key) == result['evidence'][key]['claims']
+            assert store.read_citations(desk, 124, issue, key) is None
+            assert event['headline'] in claim['body'] and event['topic'] in SECTIONS
+            assert set(event['revisions']) == set(result['evidence'][key]['sources'])
+        if delivery == 'uncertain':
+            store.finish_part(desk, 123, claim['attempt'], 'uncertain')
+        else:
+            store.finish_part(desk, 123, claim['attempt'], 'sent', index + 1)
+    evening = build_edition(desk, 123, **(options | {'slot': 'evening'}))
+    assert calls == before
+    if delivery == 'full':
+        assert evening is None and not pending
+    else:
+        assert pending and evening != issue
+        assert store.claim_part(desk, 123, issue) is None
+        rest = store.read_edition(desk, 123, evening)
+        assert {k for part in rest for k, _ in part['events']} == pending
+        assert all(part['body'].startswith('Вечерняя газета') for part in rest)
+    assert not desk.execute('SELECT 1 FROM event_versions WHERE version > 1').fetchone()
 
 
 def test_bad_batch_never_caches_partial_or_misattributed_scores(desk):
@@ -1209,3 +1228,35 @@ async def test_publisher_replay_and_search_budget(tmp_path):
     assert result['events'] == {'insufficient_corroboration': 1}
     assert result['documents'][0]['status'] == 'primary'
     assert text.strip() not in str(result) and not (tmp_path / 'preview.json').exists()
+
+
+def test_new_event_wins_limited_slot_only_for_owner_who_received_old_story(desk):
+    from news_prototype import editorial_selection as selection, editorial_store as store
+    first = publish(desk, 'old', 'Видеоигра v1')
+    options = dict(now=NOW, model='fixture', evaluate=rate, budget=2, per_topic=1)
+    groups, _ = selection.shortlist(desk, **options)
+    key = groups[0]['event_id']
+    store.record_event(desk, key, expected_version=0, headline='Игра', topic='games',
+                       revisions=[first], recorded_at=NOW)
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(body='Игра', events=[(key, 1)])])
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    second = publish(desk, 'new', 'Видеоигра v2')
+    options['evaluate'] = lambda *a: rate(*a) | {'score': 7}
+    for owner, ref in [(123, second), (124, first)]:
+        selected, _ = selection.shortlist(desk, owner=owner, **options)
+        assert selected[0]['reports'][0]['revision'] == ref
+
+
+def test_failed_freeze_rolls_back_events_and_allows_retry(desk):
+    import sqlite3
+    from news_prototype.editorial_preview import build_edition
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                   dossiers=demo_sources(desk), assessments=2, reviews=1, review_cache={})
+    desk.execute("CREATE TEMP TRIGGER refuse BEFORE INSERT ON edition_evidence BEGIN SELECT RAISE(ABORT,'fail'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        build_edition(desk, 123, **options)
+    for table in ('event_versions', 'event_claims', 'editions', 'edition_parts', 'archive_search'):
+        assert not desk.execute('SELECT 1 FROM ' + table).fetchone()
+    desk.execute('DROP TRIGGER refuse')
+    options.update(assessments=0, reviews=0)
+    assert build_edition(desk, 123, **options)
