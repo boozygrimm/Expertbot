@@ -203,7 +203,7 @@ DIRECT = {'groq': 'openai/gpt-oss-20b', 'gemini': 'gemini-3.5-flash-lite'}
 
 
 FLASH = 'gemini-3-flash-preview'
-GEMINI_DEFAULTS = dict(review_model=FLASH, model=DIRECT['gemini'], attempts=7, interval_ms=1000,
+GEMINI_DEFAULTS = dict(review_model=FLASH, thinking='minimal', output_tokens=4096, model=DIRECT['gemini'], attempts=7, interval_ms=1000,
                        retry_min_ms=2000, retry_max_ms=4000, cooldown_s=60)
 
 
@@ -215,7 +215,9 @@ def gemini_settings(values):
         raise ValueError('Неизвестная модель Gemini')
     if cfg['review_model'] not in (FLASH, 'lite'):
         raise ValueError('Неверная модель редактора')
-    for key, low, high in [('attempts', 1, 20), ('interval_ms', 0, 30000), ('retry_min_ms', 0, 30000),
+    if cfg['thinking'] not in ('minimal', 'low', 'medium', 'high'):
+        raise ValueError('Неверный уровень Gemini')
+    for key, low, high in [('output_tokens', 1024, 8192), ('attempts', 1, 20), ('interval_ms', 0, 30000), ('retry_min_ms', 0, 30000),
                            ('retry_max_ms', 0, 30000), ('cooldown_s', 1, 86400)]:
         if type(cfg[key]) is not int or not low <= cfg[key] <= high:
             raise ValueError('Неверное значение Gemini: ' + key)
@@ -349,6 +351,8 @@ class FreeModel:
     def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
+        if self.model == FLASH and stage == 'review':
+            output = self.gemini['output_tokens']
         text = json.dumps(data, ensure_ascii=False)
         # Conservative local units: UTF-8 bytes plus output allowance, not billed usage.
         units = len((instruction + text).encode()) + output + 128
@@ -374,6 +378,8 @@ class FreeModel:
             payload = {'systemInstruction': {'parts': [{'text': instruction}]},
                        'contents': [{'role': 'user', 'parts': [{'text': text}]}],
                        'generationConfig': {'maxOutputTokens': output, 'responseMimeType': 'application/json'}}
+            if self.model == FLASH:
+                payload['generationConfig']['thinkingConfig'] = {'thinkingLevel': self.gemini['thinking'].upper()}
         sample = {'key_number': key_number, 'provider': self.provider, 'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
         if self.meter is not None:
             self.meter.append(sample)
@@ -429,7 +435,12 @@ class FreeModel:
                         sample['model_version'] = version
                     meta = body.get('usageMetadata') or {}
                     candidate = body['candidates'][0]
-                    parts = candidate['content']['parts']
+                    finish = candidate.get('finishReason')
+                    sample['finish_reason'] = finish if finish in ('STOP', 'MAX_TOKENS', 'SAFETY', 'RECITATION') else 'OTHER'
+                    thoughts = meta.get('thoughtsTokenCount')
+                    if type(thoughts) is int and thoughts >= 0:
+                        sample['thinking_tokens'] = thoughts
+                    parts = candidate.get('content', {}).get('parts', [])
                     content = ''.join(part['text'] for part in parts if not part.get('thought'))
                     body = dict(usage=dict(prompt_tokens=meta.get('promptTokenCount'),
                         completion_tokens=meta.get('candidatesTokenCount'), total_tokens=meta.get('totalTokenCount')),
@@ -440,10 +451,13 @@ class FreeModel:
                         if type(usage.get(field)) is int and usage[field] >= 0:
                             sample[field] = usage[field]
                 choice = body['choices'][0]
+                if self.model == FLASH and choice['finish_reason'] == 'max_tokens':
+                    sample['reason'] = 'output_limit'
+                    raise RouteUnavailable('Ответ Flash обрезан')
                 if choice['finish_reason'] != 'stop':
                     raise selection.BatchError('unfinished')
                 result = json.loads(choice['message']['content'], object_pairs_hook=_unique_fields)
-            except selection.BatchError:
+            except (selection.BatchError, RouteUnavailable):
                 raise
             except (ValueError, RecursionError) as exc:
                 raise selection.BatchError('json') from exc
@@ -576,6 +590,9 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
             result = model('review', prompt, data)
         except (RouteUnavailable, ProviderPaused):
             return None, ['review_api_error']
+        except selection.BatchError as exc:
+            reason = str(exc)
+            return None, ['review_' + reason if reason in ('unfinished', 'json', 'response_shape', 'not_object') else 'review_failed']
     else:
         stats['review_cache_hits'] += 1
         result = cached

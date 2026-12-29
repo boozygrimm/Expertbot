@@ -1703,3 +1703,24 @@ def test_author_voice_and_long_article(desk, tone, marker):
                      model=Columnist(), dossiers=demo_sources(desk), assessments=2, reviews=1)
     message, = result['messages']
     assert 'Играть будем' in message and 'В одной партии' not in message
+
+
+def test_flash_http_200_truncated_uses_lite(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as p, editorial_store
+    cut = Mock(status_code=200)
+    cut.json.return_value = {'usageMetadata': {'thoughtsTokenCount': 2399, 'totalTokenCount': 4297},
+                             'candidates': [{'finishReason': 'MAX_TOKENS'}]}
+    post = Mock(return_value=cut)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    flash = p.FreeModel(desk, key='fixture', model=p.FLASH, provider='gemini', confirmed=True,
+                        limits=editorial_store.PROVIDER_LIMITS)
+    flash.meter = []
+    lite = Mock(stopped=False, last_response=None, model=p.DIRECT['gemini'], return_value={'ok': True})
+    routes = p.ProviderRoutes({'flash': flash, 'gemini': lite})
+    assert routes('review', 'JSON', {}) == {'ok': True}
+    config = post.call_args.kwargs['json']['generationConfig']
+    assert config['thinkingConfig']['thinkingLevel'] == 'MINIMAL' and config['maxOutputTokens'] == 4096
+    assert flash.meter[0]['finish_reason'] == 'MAX_TOKENS' and flash.meter[0]['thinking_tokens'] == 2399
+    lite.assert_called_once_with('review', 'JSON', {})
