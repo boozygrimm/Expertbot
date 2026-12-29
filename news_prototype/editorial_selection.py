@@ -45,6 +45,20 @@ def _profile(row):
     return matches.pop() if len(matches) == 1 else None
 
 
+def _event_identity(identity, title):
+    if not identity:
+        return None
+    subject, action, episode = identity
+    if action in {'выпуск', 'релиз', 'released', 'launch', 'вышла', 'release'}:
+        action = 'release'
+    episode = re.sub(r'^(?:версия|version|v)\s*(?=\d)', '', episode)
+    # A model may give two releases the same episode. Never erase explicit versions.
+    versions = sorted(set(re.findall(r'(?i)(?<![\w.])(?:v)?(\d+\.\d+(?:\.\d+)*(?:-[a-z]+\d*)?)(?![\w.])', title)))
+    if versions and versions != [episode]:
+        episode += ' | ' + ','.join(versions)
+    return [subject, action, episode]
+
+
 def _assessment(data):
     if not isinstance(data, dict):
         raise ValueError('Нет оценки')
@@ -138,7 +152,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
     for row, topic, result in assessed:
         ref = row['revision']
         identity = result['identity'] if result['confidence'] >= 0.8 else None
-        group = [topic, identity or ref]
+        group = [topic, _event_identity(identity, row['title']) or ref]
         if topic == 'github':
             # Even a confident model can label two different projects simply "v1".
             group = [topic, row['url']]
@@ -240,7 +254,7 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
     prior = editorial_store.last_delivered(db, owner, candidate['event_id'])
     if prior:
         old = editorial_store.read_event(db, candidate['event_id'], prior['version'])
-        if set(old['claims']) == set(positions) or material_update is not True:
+        if not set(positions).difference(old['claims']) or material_update is not True:
             problems.add('no_material_change')
     return dict(event_id=candidate['event_id'], topic=candidate['topic'], revisions=sorted(sources),
                 claims=positions, background=_text(background, 2000), impact=_text(impact, 2000),

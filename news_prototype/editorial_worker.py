@@ -19,6 +19,7 @@ from aiohttp import web
 
 from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
 from news_prototype.owner_discovery import canonical_url
+from news_prototype import general_sources, editorial_selection
 
 MAX_PACKET = 512 * 1024
 
@@ -84,7 +85,37 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
     return result
 
 
-async def supplement(db, pages, queries, limits, now, busy):
+def search_plan(db, groups, pages, count):
+    """Use only public stored headlines, never keys, private prompts or full texts."""
+    if type(count) is not int or not 0 <= count <= 10:
+        raise ValueError('Нужен предел от 0 до 10')
+    plan = {}
+    for group in groups:
+        if len(plan) >= count:
+            break
+        refs = [r['revision'] for r in group['reports']]
+        if not refs or not all(r in pages for r in refs):
+            continue
+        title = db.execute('SELECT title FROM publications WHERE revision=?', (refs[0],)).fetchone()
+        if title and '://' not in title[0]:
+            plan.setdefault(title[0], []).extend(refs)
+    return plan
+
+
+def linked_dossiers(groups, pages, documents):
+    result = {}
+    for group in groups:
+        refs = {r['revision'] for r in group['reports']}
+        if not refs or not refs.issubset(documents):
+            continue
+        extra = {r for r in documents if refs.intersection(pages[r].get('related', []))}
+        if extra:
+            for ref in refs:
+                result[ref] = {r: documents[r] for r in refs | extra}
+    return result
+
+
+async def supplement(db, pages, queries, limits, now, busy, *, plan=None):
     """Explicit queries only. Register dated, resolved articles, never search snippets."""
     from handlers.search_api import SearchProviderError
     if not isinstance(queries, list) or len(queries) > 10:
@@ -114,7 +145,9 @@ async def supplement(db, pages, queries, limits, now, busy):
                         summary=hit['text'][:1200])
             ref = editorial_store.record_publication(db, item, observed_at=now)
             pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
-                              published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'])
+                              published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'],
+                              requested=hit.get('url'))
+            pages[ref]['related'] = (plan or {}).get(query, [])
             pages[ref]['digest'] = _digest(pages[ref])
 
 
@@ -127,12 +160,22 @@ def automatic_decisions(db, pages, policies):
     """Only opt-in publisher feeds. No trust derived from search or model output."""
     approved = {}
     for ref, page in pages.items():
-        if page.get('flags') != [] or page.get('digest') != _digest(page):
+        search = page.get('flags') == ['verify_search_hit']
+        if (not search and page.get('flags') != []) or page.get('digest') != _digest(page):
             continue
         rows = db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE p.revision=?',
                           (ref,)).fetchall()
         rules = [policies[r['source_id']] for r in rows if r['source_id'] != 'extra_search'
                  and r['source_id'] in policies]
+        if search:
+            # A verified newsroom may contribute secondary evidence only, never primary.
+            if (not page.get('related') or page.get('requested') != page['url']
+                    or not page['metadata'].get('matched_article')
+                    or not any(r['source_id'] == 'extra_search' for r in rows)):
+                continue
+            rules = [rule for key, rule in policies.items() if key != 'extra_search'
+                     and rule.get('allow_search') is True and rule.get('primary') is False
+                     and rule.get('host') == urlsplit(page['url']).netloc]
         if len(rules) != 1:
             continue
         row, rule = rows[0], rules[0]
@@ -148,7 +191,7 @@ def automatic_decisions(db, pages, policies):
                 or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
             continue
         structured = meta.get('matched_article', {})
-        if meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
+        if search or meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
             if structured != dict(url=url, author=author, title=row['title'], date=meta.get('published_at')):
                 continue
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
@@ -236,6 +279,17 @@ async def read_preview(base_url, secret, owner, day, slot):
             return _validate_packet(json.loads(raw), owner, day, slot)
 
 
+def audit_registry(settings):
+    registry = general_sources.editorial_sources(**settings)
+    coverage = {topic: [] for topic in editorial_preview.SECTIONS}
+    for row in registry:
+        topic = row['topic_hint']
+        topic = editorial_selection.ROUTES.get(topic, topic)
+        if topic in coverage:
+            coverage[topic].append(row['id'])
+    return dict(total=len(registry), by_topic=coverage, missing=[t for t, ids in coverage.items() if not ids])
+
+
 def check():
     """Offline readiness check; never open a production file."""
     import sqlite3
@@ -296,7 +350,10 @@ def run_job(action, root, config, *, network=False, model_key=None):
             raise FileNotFoundError('Нет базы редакции')
         with editorial_store.open_store(path, max_bytes=cap) as db:
             if action == 'status':
-                return dict(editorial_store.storage_bytes(db), publications=db.execute(
+                usage = [dict(r) for r in db.execute(
+                    'SELECT scope, count(*) calls, sum(units) units FROM quota_reservations WHERE at>=? GROUP BY scope',
+                    (int(now.timestamp()) - 86400,))]
+                return dict(editorial_store.storage_bytes(db), usage_24h=usage, publications=db.execute(
                     'SELECT count(*) FROM publications').fetchone()[0])
             if action == 'prepare':
                 refs = config.get('revisions')
@@ -304,9 +361,13 @@ def run_job(action, root, config, *, network=False, model_key=None):
                     refs = list(dict.fromkeys(r['revision'] for group in _load(root / 'selection.json')
                                                for r in group['reports']))
                 pages = asyncio.run(prepare_sources(db, refs, busy=paused))
-                if config.get('queries'):
+                plan = {}
+                if config.get('search_events'):
+                    plan = search_plan(db, _load(root / 'selection.json'), pages, config['search_events'])
+                queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
+                if queries:
                     limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
-                    asyncio.run(supplement(db, pages, config['queries'], limits, now, paused))
+                    asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan))
                 write_json(root / 'sources.json', pages)
                 return {'total': len(pages), 'errors': sum('error' in page for page in pages.values())}
             if action not in ('shortlist', 'preview') or model_key is None or not network:
@@ -314,6 +375,11 @@ def run_job(action, root, config, *, network=False, model_key=None):
             limits = {int(k): v for k, v in config['limits'].items()}
             model = editorial_preview.FreeModel(db, key=_secret(model_key), model=config['model'], limits=limits)
             model.paused = paused
+            if config.get('alternate_model'):
+                alternate = editorial_preview.FreeModel(db, key=_secret(model_key),
+                    model=config['alternate_model'], limits=limits)
+                alternate.paused = paused
+                model = editorial_preview.FreeRoutes(model, alternate)
             if action == 'shortlist':
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model,
                     assessments=config['assessments'], batch_size=5)
@@ -329,17 +395,20 @@ def run_job(action, root, config, *, network=False, model_key=None):
             else:
                 decisions = _load(root / 'decisions.json')
             docs = reviewed_documents(pages, decisions)
-            extras = {ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()}
+            extras = {}
+            if config.get('search_events'):
+                extras = linked_dossiers(_load(root / 'selection.json'), pages, docs)
+            extras.update({ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()})
             result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
                 batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras)
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
-            return {'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('check', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--root', type=Path)
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
@@ -354,6 +423,9 @@ def main():
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
     config = _load(root / 'config.json')
+    if args.action == 'registry':
+        print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))
+        return
     if args.action == 'serve':
         app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'))
         web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
