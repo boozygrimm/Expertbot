@@ -40,10 +40,11 @@ class FreeModel:
             raise ValueError('Нужны ключ и явная бесплатная модель')
         self.db, self.key, self.model, self.limits = db, key, model, limits
         self.stopped = False
+        self.paused = None
 
     def __call__(self, stage, instruction, data):
         import requests
-        if self.stopped:
+        if self.stopped or (self.paused and self.paused()):
             raise ValueError('Маршрут остановлен')
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
@@ -93,7 +94,8 @@ async def discover_evidence(db, query, *, limits, exclude=()):
             if resolved != url and resolved in seen:
                 continue
             seen.add(resolved)
-            candidates.append(dict(url=url, resolved_url=resolved, title=article['title'], text=article['summary']))
+            candidates.append(dict(url=url, resolved_url=resolved, title=article['title'], text=article['summary'],
+                                   metadata=article.get('metadata', {})))
         except (ValueError, article_fetch.ArticleError):
             continue
     return candidates
@@ -136,13 +138,7 @@ def _story(db, owner, group, docs, model):
     return story, []
 
 
-def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1):
-    """Assemble dossiers by revision; explicit dossiers can include extra sources."""
-    dossiers = dossiers or {}
-    documents = documents or {}
-    if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
-        raise ValueError('Неверные параметры предпросмотра')
+def select_groups(db, *, now, model, assessments=0, batch_size=1):
     def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
@@ -163,8 +159,18 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
             raise ValueError('Неверные номера оценок')
         return [response[key] for key in entries]
 
-    groups, stats = selection.shortlist(db, now=now, model=model.model, budget=assessments,
+    return selection.shortlist(db, now=now, model=model.model, budget=assessments,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
+
+
+def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
+            assessments=0, reviews=0, batch_size=1):
+    """Assemble dossiers by revision; explicit dossiers can include extra sources."""
+    dossiers = dossiers or {}
+    documents = documents or {}
+    if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
+        raise ValueError('Неверные параметры предпросмотра')
+    groups, stats = select_groups(db, now=now, model=model, assessments=assessments, batch_size=batch_size)
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     header = 'ПРЕДПРОСМОТР · ' + header
     messages, skipped = [], {}

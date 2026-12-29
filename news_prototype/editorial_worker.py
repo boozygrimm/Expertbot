@@ -1,0 +1,332 @@
+"""Standalone InstaBox jobs and read-only preview exchange. No Telegram or MongoDB."""
+import argparse
+import asyncio
+from contextlib import contextmanager
+from datetime import date, datetime, timezone
+import hashlib
+import hmac
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import tempfile
+from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
+
+import aiohttp
+from aiohttp import web
+
+from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
+from news_prototype.owner_discovery import canonical_url
+
+MAX_PACKET = 512 * 1024
+
+
+@contextmanager
+def exclusive(path, *, reserve_bytes):
+    """One process per local store. Only the CLI uses this Linux lock."""
+    import fcntl
+    if reserve_bytes <= 0 or shutil.disk_usage(path.parent).free < reserve_bytes:
+        raise RuntimeError('Недостаточно свободного места для работы студии')
+    with path.with_name(path.name + '.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def write_json(path, data):
+    """Replace the previous completed artifact only after a successful write."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write(json.dumps(data, ensure_ascii=False).encode())
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
+    """Fetch only a bounded, explicit selection of stored URLs. Never approve evidence."""
+    if not isinstance(refs, list) or not 1 <= len(refs) <= 40 or not all(isinstance(r, str) for r in refs):
+        raise ValueError('Выберите 1–40 версий публикаций')
+    fetch = fetch or article_fetch.fetch_article
+    result = {}
+    for ref in dict.fromkeys(refs):
+        if busy():
+            raise RuntimeError('Редакция приостановлена')
+        row = db.execute('SELECT url, published_at FROM publications WHERE revision=?', (ref,)).fetchone()
+        if not row:
+            result[ref] = {'error': 'unknown_revision'}
+            continue
+        try:
+            page = await fetch(row['url'], for_review=True)
+            meta = page.get('metadata', {})
+            resolved = canonical_url(page['resolved_url'])
+            declared = canonical_url(urljoin(resolved, meta.get('canonical') or resolved))
+            published = news_sources.parse_date(meta.get('published_at') or '')
+            flags = []
+            if declared != row['url'] or resolved != row['url']:
+                flags.append('check_origin')
+            if not published or published != datetime.fromisoformat(row['published_at']):
+                flags.append('check_date')
+            if not meta.get('author'):
+                flags.append('check_author')
+            if not meta.get('article_markup'):
+                flags.append('check_extraction')
+            text = page['summary']
+            result[ref] = dict(row, text=text, resolved=resolved, declared=declared, metadata=meta,
+                               flags=flags)
+            result[ref]['digest'] = _digest(result[ref])
+        except (article_fetch.ArticleError, ValueError, OSError):
+            result[ref] = {'error': 'unavailable'}
+    return result
+
+
+async def supplement(db, pages, queries, limits, now, busy):
+    """Explicit queries only. Register dated, resolved articles, never search snippets."""
+    from handlers.search_api import SearchProviderError
+    if not isinstance(queries, list) or len(queries) > 10:
+        raise ValueError('Не более десяти запросов')
+    seen = {page['url'] for page in pages.values() if 'url' in page}
+    for query in queries:
+        if busy() or len(pages) >= 40:
+            break
+        try:
+            hits = await editorial_preview.discover_evidence(db, query, limits=limits, exclude=seen)
+        except (SearchProviderError, aiohttp.ClientError, TimeoutError, ValueError):
+            break
+        for hit in hits:
+            if len(pages) >= 40:
+                break
+            meta = hit['metadata']
+            url = hit['resolved_url']
+            published = news_sources.parse_date(meta.get('published_at') or '')
+            if not published or published > now or url in seen or not hit['title'].strip():
+                continue
+            try:
+                declared = canonical_url(urljoin(url, meta.get('canonical') or url))
+            except (article_fetch.ArticleError, ValueError):
+                continue
+            seen.add(url)
+            item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
+                        summary=hit['text'][:1200])
+            ref = editorial_store.record_publication(db, item, observed_at=now)
+            pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
+                              published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'])
+            pages[ref]['digest'] = _digest(pages[ref])
+
+
+def _digest(page):
+    fields = {key: value for key, value in page.items() if key != 'digest'}
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def reviewed_documents(candidates, decisions):
+    """Manual provenance decisions are separate from downloaded, untrusted content."""
+    documents = {}
+    for ref, decision in decisions.items():
+        page = candidates[ref]
+        text = page['text']
+        if (decision.get('digest') != _digest(page)
+                or decision.get('full_text') is not True or type(decision.get('primary')) is not bool):
+            raise ValueError('Текст изменился или проверка не завершена')
+        documents[ref] = dict(text=text, url=page['url'], published_at=page['published_at'],
+                              author=decision['author'], origin=decision['origin'],
+                              full_text=True, primary=decision['primary'])
+    return documents
+
+
+def packet(owner, day, slot, messages):
+    if type(owner) is not int or owner <= 0 or type(day) is not date or slot not in ('morning', 'evening'):
+        raise ValueError('Неверный выпуск')
+    if (not isinstance(messages, list) or not 1 <= len(messages) <= 20 or
+            not all(isinstance(m, str) and m.startswith('ПРЕДПРОСМОТР · ') and
+                    len(m.encode('utf-16-le')) <= 8192 for m in messages)):
+        raise ValueError('Неверный предпросмотр')
+    return dict(owner=owner, day=day.isoformat(), slot=slot, messages=messages)
+
+
+def _validate_packet(data, owner, day, slot):
+    if not isinstance(data, dict) or data != packet(owner, day, slot, data.get('messages')):
+        raise ValueError('Чужой или устаревший выпуск')
+    return data
+
+
+def _auth(secret):
+    if not isinstance(secret, str) or not re.fullmatch(r'[a-fA-F0-9]{64}', secret):
+        raise ValueError('Нужен отдельный случайный ключ редакции в hex')
+    return 'Bearer ' + secret
+
+
+def preview_app(path, owner, secret):
+    """Serve one fixed artifact only. No job submission, file paths or network actions."""
+    expected = _auth(secret).encode()
+    async def read(request):
+        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
+            raise web.HTTPUnauthorized()
+        try:
+            day = date.fromisoformat(request.match_info['day'])
+            with path.open('rb') as stream:
+                raw = stream.read(MAX_PACKET + 1)
+            if len(raw) > MAX_PACKET:
+                raise ValueError
+            result = _validate_packet(json.loads(raw), owner, day, request.match_info['slot'])
+        except (OSError, ValueError, TypeError):
+            raise web.HTTPNotFound() from None
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
+    app = web.Application()
+    app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
+    return app
+
+
+async def read_preview(base_url, secret, owner, day, slot):
+    """Render side. One authenticated GET, no redirects, retries or dispatch."""
+    parsed = urlsplit(base_url)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
+            or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
+        raise ValueError('Нужен HTTPS-адрес редакции')
+    if type(day) is not date or slot not in ('morning', 'evening'):
+        raise ValueError('Неверный выпуск')
+    url = f'{base_url.rstrip("/")}/preview/{day.isoformat()}/{slot}'
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60), trust_env=False) as session:
+        async with session.get(url, headers={'Authorization': _auth(secret)}, allow_redirects=False) as response:
+            response.raise_for_status()
+            if response.status != 200:
+                raise ValueError('Нет предпросмотра')
+            raw = bytearray()
+            async for chunk in response.content.iter_chunked(8192):
+                raw.extend(chunk)
+                if len(raw) > MAX_PACKET:
+                    raise ValueError('Слишком большой ответ')
+            return _validate_packet(json.loads(raw), owner, day, slot)
+
+
+def check():
+    """Offline readiness check; never open a production file."""
+    import sqlite3
+    import requests  # noqa: F401 - required by the optional model adapter
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        with editorial_store.open_store(root / 'check.db') as db:
+            editorial_store.backup(db, root / 'snapshot.db')
+        editorial_store.restore(root / 'snapshot.db', root / 'restore.db')
+    return dict(sqlite=sqlite3.sqlite_version, timezone=ZoneInfo('Asia/Novosibirsk').key,
+                fts5=True, backup_restore=True)
+
+
+def _load(path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def _secret(path):
+    if path.stat().st_mode & 0o077:
+        raise ValueError('Файл ключа должен быть доступен только владельцу')
+    return path.read_text().strip()
+
+
+def run_job(action, root, config, *, network=False, model_key=None):
+    """Paths and limits are local operator settings, never provided by HTTP."""
+    path = root / 'editorial.db'
+    def paused():
+        return (root / 'PAUSE').exists() or os.getloadavg()[0] >= config.get('max_load', float('inf'))
+
+    if paused():
+        raise RuntimeError('Редакция приостановлена')
+    if action in ('collect', 'prepare', 'shortlist', 'preview') and not network:
+        raise ValueError('Сеть выключена')
+    cap = config['max_bytes']
+    reserve = config['reserve_bytes']
+    if type(cap) is not int or cap <= 0 or type(reserve) is not int or reserve <= 0:
+        raise ValueError('Нужны лимит и свободный запас диска')
+    with exclusive(path, reserve_bytes=reserve):
+        now = datetime.now(timezone.utc)
+        available = shutil.disk_usage(root).free - reserve
+        cap = min(cap, (path.stat().st_size if path.exists() else 0) + available)
+        if cap < 4096:
+            raise RuntimeError('Недостаточно места для SQLite')
+        if action == 'collect':
+            settings = config['registry']
+            if set(settings) - {'sources', 'google_queries', 'github_repos', 'github_new', 'sensei', 'hacker_news'}:
+                raise ValueError('Неизвестная настройка источников')
+            async def guarded_fetch(session, url):
+                from news_prototype.owner_discovery import _fetch
+                if paused():
+                    raise RuntimeError('Редакция приостановлена')
+                return await _fetch(session, url)
+            return asyncio.run(general_collection.collect_editorial(path, max_bytes=cap, now=now,
+                                                                   fetch=guarded_fetch, **settings))
+        if action == 'preview':
+            (root / 'preview.json').unlink(missing_ok=True)
+        if not path.is_file():
+            raise FileNotFoundError('Нет базы редакции')
+        with editorial_store.open_store(path, max_bytes=cap) as db:
+            if action == 'status':
+                return dict(editorial_store.storage_bytes(db), publications=db.execute(
+                    'SELECT count(*) FROM publications').fetchone()[0])
+            if action == 'prepare':
+                refs = config.get('revisions')
+                if refs is None:
+                    refs = list(dict.fromkeys(r['revision'] for group in _load(root / 'selection.json')
+                                               for r in group['reports']))
+                pages = asyncio.run(prepare_sources(db, refs, busy=paused))
+                if config.get('queries'):
+                    limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
+                    asyncio.run(supplement(db, pages, config['queries'], limits, now, paused))
+                write_json(root / 'sources.json', pages)
+                return {'total': len(pages), 'errors': sum('error' in page for page in pages.values())}
+            if action not in ('shortlist', 'preview') or model_key is None or not network:
+                raise ValueError('Модель не подключена')
+            limits = {int(k): v for k, v in config['limits'].items()}
+            model = editorial_preview.FreeModel(db, key=_secret(model_key), model=config['model'], limits=limits)
+            model.paused = paused
+            if action == 'shortlist':
+                groups, stats = editorial_preview.select_groups(db, now=now, model=model,
+                    assessments=config['assessments'], batch_size=5)
+                write_json(root / 'selection.json', groups)
+                return dict(stats)
+            day = date.fromisoformat(config['day'])
+            slot, owner = config['slot'], config['owner']
+            if type(owner) is not int or owner <= 0 or slot not in ('morning', 'evening'):
+                raise ValueError('Неверный выпуск')
+            docs = reviewed_documents(_load(root / 'sources.json'), _load(root / 'decisions.json'))
+            extras = {ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()}
+            result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
+                batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras)
+            if result['messages']:
+                write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
+            return {'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=('check', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('--root', type=Path)
+    parser.add_argument('--network', action='store_true')
+    parser.add_argument('--port', type=int, default=8787)
+    args = parser.parse_args()
+    os.umask(0o077)
+    if args.action == 'check':
+        print(json.dumps(check()))
+        return
+    if not args.root or not args.root.is_dir():
+        parser.error('Укажите отдельный каталог --root')
+    root = args.root.resolve()
+    if root.stat().st_mode & 0o077:
+        parser.error('Закройте каталог редакции от других пользователей (0700)')
+    config = _load(root / 'config.json')
+    if args.action == 'serve':
+        app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'))
+        web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
+        return
+    if args.action != 'status':
+        if not 0 < config.get('max_load', 0) <= 4:
+            parser.error('Укажите max_load от 0 (не включая) до 4')
+        os.nice(10)
+    result = run_job(args.action, root, config, network=args.network, model_key=root / 'model.key')
+    print(json.dumps(result, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

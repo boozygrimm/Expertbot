@@ -491,3 +491,123 @@ def test_batch_budget_charges_once_and_rejects_duplicate_numbers(desk):
     assert second['cached'] == 5 and seen == [5, 2] and reserve.call_count == 2
     _, third = shortlist(desk, **options)
     assert third['cached'] == 7 and reserve.call_count == 2
+
+
+def test_worker_offline_check_and_lock(tmp_path):
+    from news_prototype import editorial_worker as worker
+    import subprocess
+    import sys
+    import json
+    env = {k: v for k, v in os.environ.items() if k not in ('MONGO_URI', 'TELEGRAM_TOKEN', 'ADMIN_ID', 'PYTHONPATH')}
+    output = subprocess.check_output([sys.executable, '-m', 'news_prototype.editorial_worker', 'check'], env=env)
+    assert json.loads(output)['backup_restore']
+    cfg = {'reserve_bytes': 1, 'max_bytes': 2**20}
+    with pytest.raises(ValueError, match='Сеть'):
+        worker.run_job('collect', tmp_path, cfg)
+    with worker.exclusive(tmp_path / 'editorial.db', reserve_bytes=1):
+        with pytest.raises(BlockingIOError):
+            worker.run_job('status', tmp_path, cfg)
+    with pytest.raises(RuntimeError, match="приостановлена"):
+        worker.run_job("collect", tmp_path, cfg | {"max_load": 0}, network=True)
+    (tmp_path / 'PAUSE').touch()
+    with pytest.raises(RuntimeError, match='приостановлена'):
+        worker.run_job('prepare', tmp_path, cfg, network=True)
+    assert not (tmp_path / 'editorial.db').exists()
+
+
+@pytest.mark.asyncio
+async def test_worker_preparation_and_explicit_decision(desk):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, article_fetch
+    ref = publish(desk, 'item', 'Новая видеоигра')
+    meta = {}
+    html = ('<link rel="canonical" href="/source"><meta name="author" content="Writer">'
+            '<meta property="article:published_time" content="2026-01-02T08:00:00Z">'
+            '<article><p>' + 'Example article. ' * 10 + '</p></article>').encode()
+    _, text, _ = article_fetch.extract_article_info(html, for_review=True, metadata=meta)
+    fetch = AsyncMock(return_value=dict(resolved_url='https://example.org/item', summary=text, metadata=meta))
+    pages = await worker.prepare_sources(desk, [ref, ref, 'unknown'], fetch=fetch)
+    assert pages[ref]['flags'] == ['check_origin'] and pages['unknown']['error'] == 'unknown_revision'
+    assert pages[ref]['metadata']['author'] == 'Writer' and fetch.await_count == 1
+    assert not worker.reviewed_documents(pages, {})
+    choice = {ref: dict(digest=pages[ref]['digest'], full_text=True, primary=False,
+                        author='Writer', origin=pages[ref]['declared'])}
+    assert worker.reviewed_documents(pages, choice)[ref]['text'] == text
+    pages[ref]['text'] += 'edit'
+    with pytest.raises(ValueError):
+        worker.reviewed_documents(pages, choice)
+
+
+@pytest.mark.asyncio
+async def test_worker_transport_scoped_read_only(tmp_path):
+    from aiohttp.test_utils import TestClient, TestServer
+    from news_prototype import editorial_worker as worker
+    artifact = tmp_path / 'preview.json'
+    secret = 'a' * 64
+    headers = {'Authorization': 'Bearer ' + secret}
+    payload = worker.packet(123, NOW.date(), 'morning', ['ПРЕДПРОСМОТР · Наука'])
+    worker.write_json(artifact, payload)
+    url = '/preview/2026-01-02/morning'
+    async with TestClient(TestServer(worker.preview_app(artifact, 123, secret))) as client:
+        assert (await client.get(url)).status == 401
+        assert (await client.post(url, headers=headers)).status == 405
+        assert (await client.get(url.replace('morning', 'evening'), headers=headers)).status == 404
+        result = await client.get(url, headers=headers)
+        assert await result.json() == payload and result.headers['Cache-Control'] == 'no-store'
+        worker.write_json(artifact, payload | {'owner': 124})
+        assert (await client.get(url, headers=headers)).status == 404
+    with pytest.raises(ValueError):
+        await worker.read_preview('http://example.org', secret, 123, NOW.date(), 'morning')
+
+
+@pytest.mark.asyncio
+async def test_worker_only_registers_dated_search_articles(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_preview
+    hit = dict(resolved_url='https://press.example/story', title='Story', text='Full text', metadata={})
+    dated = hit | {'metadata': {'published_at': NOW.isoformat()}}
+    search = AsyncMock(return_value=[hit, dated, dated])
+    monkeypatch.setattr(editorial_preview, 'discover_evidence', search)
+    pages = {}
+    await worker.supplement(desk, pages, ['query'], {60: (1, 1)}, NOW, lambda: False)
+    assert len(pages) == 1
+    assert next(iter(pages.values()))['flags'] == ['verify_search_hit']
+    assert desk.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
+
+
+def test_worker_staged_preview_local_only(tmp_path, monkeypatch):
+    from news_prototype import editorial_worker as worker, editorial_preview, editorial_store, article_fetch
+    from unittest.mock import AsyncMock
+    import json
+    now = datetime.now(timezone.utc)
+    key = tmp_path / 'model.key'
+    key.write_text('offline')
+    key.chmod(0o600)
+    cfg = dict(owner=123, day=now.date().isoformat(), slot='morning', model='fixture', max_bytes=2**20,
+               reserve_bytes=1, limits={}, assessments=1, reviews=1)
+    path = tmp_path / 'editorial.db'
+    with editorial_store.open_store(path) as db:
+        for host in ('studio.example', 'press.example'):
+            editorial_store.record_publication(db, dict(source_id='wire', title='Видеоигра «Маяк»',
+                url=f'https://{host}/release', published_at=now.isoformat()), observed_at=now)
+    class OfflineModel(FixtureEditor):
+        def __call__(self, stage, prompt, data):
+            if stage == 'batch':
+                return {i: rate(entry, 'games', prompt) for i, entry in data['entries'].items()}
+            return super().__call__(stage, prompt, data)
+    monkeypatch.setattr(editorial_preview, 'FreeModel', lambda *a, **kw: OfflineModel())
+    async def fetch(url, *, for_review):
+        return dict(resolved_url=url, summary='два игрока ' + url)
+    monkeypatch.setattr(article_fetch, 'fetch_article', AsyncMock(side_effect=fetch))
+    def run(action):
+        return worker.run_job(action, tmp_path, cfg, network=True, model_key=key)
+    assert run('shortlist')['attempts'] == 1
+    assert run('prepare')['total'] == 2
+    pages = json.loads((tmp_path / 'sources.json').read_text())
+    decisions = {k: dict(author='Автор', primary='studio' in v['url'], origin=v['url'], full_text=True,
+                         digest=v['digest']) for k, v in pages.items()}
+    worker.write_json(tmp_path / 'decisions.json', decisions)
+    assert run('preview')['parts'] == 1
+    assert 'Маяк' in (tmp_path / 'preview.json').read_text()
+    worker.write_json(tmp_path / 'decisions.json', {})
+    assert run('preview')['parts'] == 0 and not (tmp_path / 'preview.json').exists()
