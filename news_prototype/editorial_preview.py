@@ -35,6 +35,48 @@ def _unique_fields(pairs):
     return result
 
 
+def free_catalog():
+    """Public metadata only. A listing does not guarantee account access."""
+    import requests
+    with requests.Session() as session:
+        session.trust_env = False
+        response = session.get('https://openrouter.ai/api/v1/models', timeout=(5, 15), allow_redirects=False)
+        if response.status_code != 200:
+            raise ValueError('Нет каталога')
+        rows = response.json()['data']
+    if not isinstance(rows, list):
+        raise ValueError('Некорректный каталог')
+    eligible = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name, prices, arch = row.get('id'), row.get('pricing'), row.get('architecture')
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', name)
+                or not isinstance(prices, dict) or not isinstance(arch, dict)
+                or not all(re.fullmatch(r'0(?:\.0+)?', str(prices.get(k, '0' if k == 'request' else '')))
+                           for k in ('prompt', 'completion', 'request'))
+                or 'text' not in (arch.get('input_modalities') or [])
+                or 'text' not in (arch.get('output_modalities') or [])
+                or type(row.get('context_length')) is not int or row['context_length'] < 8192):
+            continue
+        eligible[name] = ('response_format' in (row.get('supported_parameters') or []), row['context_length'])
+    return sorted(eligible, key=lambda name: eligible[name], reverse=True)
+
+
+def _route_error(response):
+    if response.status_code != 404:
+        return 'http_error'
+    try:
+        message = response.json()['error']['message'].lower()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return 'not_found'
+    if any(term in message for term in ('privacy', 'data policy', 'data collection', 'guardrail')):
+        return 'policy_restricted'
+    if 'no endpoints' in message or 'model not found' in message:
+        return 'missing_endpoint'
+    return 'not_found'
+
+
 class RouteUnavailable(ValueError):
     pass
 
@@ -45,6 +87,10 @@ class FreeRoutes:
         self.routes = [primary, alternate]
         self.model = 'routes:' + hashlib.sha256(json.dumps(
             [r.model for r in self.routes]).encode()).hexdigest()
+
+    @property
+    def stopped(self):
+        return self.routes[0].stopped
 
     def __call__(self, *args):
         try:
@@ -81,7 +127,7 @@ class FreeModel:
         payload = {'model': self.model, 'max_tokens': output,
                    'provider': {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0, 'request': 0}},
                    'messages': [{'role': 'system', 'content': instruction}, {'role': 'user', 'content': text}]}
-        sample = {'stage': stage, 'reserved': units, 'status': 'unknown'}
+        sample = {'model': self.model, 'stage': stage, 'reserved': units, 'status': 'unknown'}
         if self.meter is not None:
             self.meter.append(sample)
         with requests.Session() as session:
@@ -91,7 +137,8 @@ class FreeModel:
             sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True
-                if response.status_code in (502, 503, 504):
+                sample['reason'] = _route_error(response)
+                if response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint':
                     raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
@@ -198,6 +245,7 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1):
         return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, model=model.model, budget=assessments,
+        stopped=lambda: getattr(model, 'stopped', False) is True,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
 
