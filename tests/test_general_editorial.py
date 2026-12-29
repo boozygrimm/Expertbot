@@ -1863,3 +1863,45 @@ def test_search_without_jsonld_still_requires_full_matching_article(desk):
     meta['has_structured'] = False
     page['text'] += 'Читать далее'
     assert not check()
+
+
+@pytest.mark.parametrize('failure', ['ok', 'reject', 'timeout'])
+def test_manual_channel_delivery(tmp_path, failure):
+    import json
+    import sqlite3
+    from news_prototype import editorial_publish as pub, editorial_channel as ch
+    db = sqlite3.connect(':memory:')
+    post = dict(headline='Кот', story='Кот\n' + 'я' * 1500 + '\nАвтор пишет: https://t.me/example/12')
+    item = dict(event='cat', id=1, topic='science', draft=True, image='art', attachments={'photo1': ch.drawing('science')},
+                rich_message=dict(blocks=ch.rich_blocks(post, 'photo1')))
+    (tmp_path / 'channel-plan.json').write_text(json.dumps(dict(day='test', dry_run=True, items=[item, {'index': []}])))
+    sends = []
+    def call(method, data, files=None):
+        if method == 'getMe':
+            return dict(id=1, username='example')
+        if method == 'getChat':
+            assert data['chat_id'] == '@alcocoola'
+            return dict(id=-1001, type='channel', username='alcocoola')
+        if method == 'getChatMember':
+            return dict(status='administrator', can_post_messages=True)
+        assert method == 'sendRichMessage' and data['chat_id'] == -1001 and data['disable_notification'] == 'true'
+        blocks = json.loads(data['rich_message'])['blocks']
+        assert blocks[1]['photo']['media'] == 'attach://image' and files['image'][1][:2] == b'\xff\xd8'
+        assert blocks[-1]['text'] == '#Наука' and blocks[-2]['text']['type'] == 'url'
+        sends.append(method)
+        if failure == 'timeout':
+            raise TimeoutError
+        if failure == 'reject':
+            raise pub.Rejected(400)
+        return dict(chat={'id': -1001}, message_id=44)
+    cid = pub.bind(db, call)
+    pub.publish(tmp_path, db, call, cid, lambda n: False)
+    assert not sends
+    if failure == 'ok':
+        pub.publish(tmp_path, db, call, cid, bool)
+    else:
+        with pytest.raises(TimeoutError if failure == 'timeout' else pub.Rejected):
+            pub.publish(tmp_path, db, call, cid, bool)
+    failure_before, failure = failure, 'ok'
+    pub.publish(tmp_path, db, call, cid, bool)
+    assert len(sends) == (2 if failure_before == 'reject' else 1)

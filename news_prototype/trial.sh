@@ -15,6 +15,10 @@ flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; 
 mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
+if [[ ${1:-} == publish || ${1:-} == channel-check ]]; then
+    [[ $# == 1 ]] || exit 2
+    exec "$py" -m news_prototype.editorial_publish "$root/state" "$1"
+fi
 if [[ ${1:-} == channel ]]; then shift; [[ $# -le 1 ]]; exec "$py" -m news_prototype.editorial_channel "$root/state" "$@"; fi
 if [[ ${1:-} == publishers && $# == 2 ]]; then
     [[ $# == 2 && $2 =~ ^[0-9]{16,21}$ ]] || { echo 'Укажите номер снимка.'; exit 2; }

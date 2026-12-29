@@ -921,7 +921,7 @@ def trial(root, *, key='', model=None, confirmed=None):
     trace, feeds, documents, events = [], {}, [], []
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
         marker = root / 'trial.json'
-        if not marker.exists() and any(p.name not in ('trial.lock', 'channel.json', 'gemini.json') for p in root.iterdir()):
+        if not marker.exists() and any(p.name not in ('trial.lock', 'channel.json', 'gemini.json', 'channel-delivery.db') for p in root.iterdir()):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
         diagnostic_path = root / 'diagnostics.json'
