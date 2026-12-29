@@ -108,7 +108,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(panel.owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
             text, markup = await panel.home_content()
         self.assertIn('готово к проверке: 1', text)
-        self.assertTrue({'owner_panel:news', 'gnews:home', 'news_panel:scripts', 'news_panel:editions',
+        self.assertTrue({'owner_panel:news',
                          'ovideo:open', 'owner_panel:status', 'owner_panel:group_menu',
                          'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats',
                          'snowball_owner:home'} <= callbacks(markup))

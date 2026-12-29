@@ -56,12 +56,8 @@ async def home_content():
             'Картинки и поиск настраиваются во всех чатах; модули группы — через /panel в её чате.')
     builder = InlineKeyboardBuilder()
     # В каждой строке — связанные разделы; прежние callback-адреса сохранены.
-    builder.row(types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'))
     builder.row(
-        types.InlineKeyboardButton(text='🌍 Общая подборка', callback_data='gnews:home'),
-        types.InlineKeyboardButton(text='📝 Сценарии', callback_data='news_panel:scripts'))
-    builder.row(
-        types.InlineKeyboardButton(text='🎞 Выпуски', callback_data='news_panel:editions'),
+        types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'),
         types.InlineKeyboardButton(text='✉️ Сообщение в чат', callback_data='ovideo:open'))
     builder.row(
         types.InlineKeyboardButton(text='🎮 RAID · статистика', callback_data='owner_panel:raid_stats'),
