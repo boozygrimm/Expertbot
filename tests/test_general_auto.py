@@ -32,14 +32,13 @@ async def test_disabled_defaults_missing_keys_and_drafts_stop_work():
     work = AsyncMock(side_effect=mark_done)
     with patch.object(general_auto, 'keys_ready', return_value=False), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
-        assert await general_auto.tick(db, 123, now=NOW, prepare=work) == 'off'
         await general_auto.set_enabled(db, True)
         assert await general_auto.enabled(db)
-        assert await general_auto.tick(db, 123, now=NOW, prepare=work) == 'keys_missing'
+        assert await general_auto._prepare_one(db, 123, now=NOW, prepare=work) == 'keys_missing'
         assert await general_auto.usage(db, NOW) == 0
     with patch.object(general_auto, 'keys_ready', return_value=True), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=False)):
-        assert await general_auto.tick(db, 123, now=NOW, prepare=work) == 'drafts_off'
+        assert await general_auto._prepare_one(db, 123, now=NOW, prepare=work) == 'drafts_off'
     work.assert_not_awaited()
 
 
@@ -53,19 +52,19 @@ async def test_daily_budget_counts_attempts_and_resets_at_moscow_midnight():
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
         await general_auto.set_enabled(db, True)
         for i in range(10):
-            assert await general_auto.tick(db, 123, now=NOW + timedelta(minutes=15*i), prepare=work) == 'draft_ready'
+            assert await general_auto._prepare_one(db, 123, now=NOW + timedelta(minutes=15*i), prepare=work) == 'draft_ready'
         assert await general_auto.usage(db, NOW) == 10
-        assert await general_auto.tick(db, 123, now=NOW + timedelta(minutes=150), prepare=work) == 'budget_exhausted'
+        assert await general_auto._prepare_one(db, 123, now=NOW + timedelta(minutes=150), prepare=work) == 'budget_exhausted'
         assert work.await_count == 10
         next_day = datetime(2026, 1, 2, 21, 1, tzinfo=timezone.utc)  # 00:01 MSK
         assert await general_auto.usage(db, next_day) == 0
         # Manual entries without a publication date remain eligible.
-        assert await general_auto.tick(db, 123, now=next_day, prepare=work) == 'draft_ready'
+        assert await general_auto._prepare_one(db, 123, now=next_day, prepare=work) == 'draft_ready'
         assert await general_auto.usage(db, next_day) == 1
 
 
 @pytest.mark.asyncio
-async def test_concurrent_workers_and_cadence_do_not_duplicate_work():
+async def test_concurrent_requests_do_not_duplicate_work():
     db = make_test_db()
     await add(db, 1); await add(db, 2)
     entered, release = asyncio.Event(), asyncio.Event()
@@ -76,12 +75,12 @@ async def test_concurrent_workers_and_cadence_do_not_duplicate_work():
     with patch.object(general_auto, 'keys_ready', return_value=True), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
         await general_auto.set_enabled(db, True)
-        task = asyncio.create_task(general_auto.tick(db, 123, now=NOW, prepare=prepare))
+        task = asyncio.create_task(general_auto._prepare_one(db, 123, now=NOW, prepare=prepare))
         await entered.wait()
-        assert await general_auto.tick(db, 123, now=NOW, prepare=prepare) == 'busy'
+        assert await general_auto._prepare_one(db, 123, now=NOW, prepare=prepare) == 'busy'
         release.set()
         assert await task == 'draft_ready'
-        assert await general_auto.tick(db, 123, now=NOW + timedelta(minutes=1), prepare=prepare) == 'throttled'
+        assert await db.news_general_state.find_one({'_id': 'auto_cadence'}) is None
         assert await general_auto.usage(db, NOW) == 1
 
 
@@ -98,10 +97,10 @@ async def test_timeout_consumes_attempt_and_does_not_replay_claimed_candidate():
          patch.object(general_auto, 'WORK_TIMEOUT', 2.0), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
         await general_auto.set_enabled(db, True)
-        assert await general_auto.tick(db, 123, now=NOW, prepare=hanging) == 'timeout_uncertain'
+        assert await general_auto._prepare_one(db, 123, now=NOW, prepare=hanging) == 'timeout_uncertain'
         assert await general_auto.usage(db, NOW) == 1
         assert (await db.news_general_candidates.find_one({'_id': key}))['stage'] == 'reserved'
-        assert await general_auto.tick(db, 123, now=NOW+timedelta(minutes=15), prepare=hanging) == 'no_candidates'
+        assert await general_auto._prepare_one(db, 123, now=NOW+timedelta(minutes=15), prepare=hanging) == 'no_candidates'
 
 
 @pytest.mark.asyncio
@@ -158,7 +157,7 @@ async def test_scheduler_jobs_registered_but_off_do_not_call_collect_or_editor()
 
 
 @pytest.mark.asyncio
-async def test_background_creates_one_draft_and_runs_independent_review():
+async def test_confirmed_batch_creates_one_draft_and_runs_independent_review():
     from news_prototype import article_fetch, owner_drafts, story_review
     from handlers import news_owner_drafts
     db = make_test_db()
@@ -176,7 +175,7 @@ async def test_background_creates_one_draft_and_runs_independent_review():
          patch.object(article_fetch, 'fetch_article', fetch), patch.object(news_owner_drafts, 'make_draft', editor), \
          patch.object(story_review, 'check', review):
         await general_auto.set_enabled(db, True)
-        assert await general_auto.tick(db, 123, now=NOW) == 'draft_ready'
+        assert await general_auto._prepare_one(db, 123, now=NOW) == 'draft_ready'
     draft = await owner_drafts.get(db, 123, general_queue.draft_id_for(key))
     assert draft['independent_review']['status'] == 'issues'
     assert draft['verification'] == 'needs_review'
@@ -322,7 +321,7 @@ async def test_button_batch_no_overlap_and_no_drafts_when_collection_fails():
 
 
 @pytest.mark.asyncio
-async def test_button_and_automatic_editor_share_lock():
+async def test_button_respects_editor_lock():
     db = make_test_db()
     await general_queue.add_news(db, 'https://example.com/locked')
     lock = await general_auto._claim_lock(db, datetime.now(timezone.utc))

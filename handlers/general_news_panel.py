@@ -77,7 +77,7 @@ def run_summary(result):
               'budget_exhausted': 'дневной лимит исчерпан', 'busy': 'другой запуск или редактор занят',
               'collect_busy': 'сбор уже идёт', 'collect_failed': 'сбор не завершён',
               'drafts_off': 'подготовка сценариев выключена', 'keys_missing': 'нет ключей',
-              'off': 'подготовка недоступна', 'throttled': 'ограничение частоты',
+              'off': 'подготовка недоступна',
               'timeout_uncertain': 'время обработки истекло; результат не подтверждён',
               'uncertain': 'результат не подтверждён', 'already_claimed': 'новость уже занята'}
     status = labels.get(result.get('status'), 'состояние неизвестно')

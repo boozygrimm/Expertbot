@@ -209,16 +209,6 @@ async def _status(db, status, now):
     await db.news_general_state.update_one({'_id': 'auto_last'}, {'$set': {'status': status, 'at': now}}, upsert=True)
 
 
-async def _take_interval(db, now):
-    # Enforce cadence across scheduler processes, not only max_instances=1.
-    await db.news_general_state.update_one({'_id': 'auto_cadence'},
-        {'$setOnInsert': {'next_at': datetime(1970, 1, 1, tzinfo=timezone.utc)}}, upsert=True)
-    claimed = await db.news_general_state.find_one_and_update(
-        {'_id': 'auto_cadence', 'next_at': {'$lte': now}},
-        {'$set': {'next_at': now + timedelta(minutes=15)}}, return_document=ReturnDocument.AFTER)
-    return claimed is not None
-
-
 async def _claim_lock(db, now, name='auto-editor', lease=LEASE):
     await db.news_general_locks.update_one({'_id': name},
         {'$setOnInsert': {'until': datetime(1970, 1, 1, tzinfo=timezone.utc)}}, upsert=True)
@@ -229,8 +219,8 @@ async def _claim_lock(db, now, name='auto-editor', lease=LEASE):
     return token if locked else None
 
 
-async def tick(db, owner_id: int, *, now=None, prepare=None, manual=False) -> str:
-    """At most one candidate per tick and ten attempts per Moscow day.
+async def _prepare_one(db, owner_id: int, *, now=None, prepare=None) -> str:
+    """Prepare one candidate in a confirmed batch, subject to the daily budget.
 
     The lock outlives the 150s work timeout. A crashed process eventually
     releases by expiry; its reserved candidate remains blocked, not replayed.
@@ -242,8 +232,6 @@ async def tick(db, owner_id: int, *, now=None, prepare=None, manual=False) -> st
     now = _now(now)
     if not isinstance(owner_id, int) or isinstance(owner_id, bool) or owner_id <= 0:
         raise ValueError('Неверный владелец')
-    if not manual and not await enabled(db):
-        return 'off'
     if not await owner_trial.drafts_enabled(db):
         await _status(db, 'drafts_off', now)
         return 'drafts_off'
@@ -254,21 +242,19 @@ async def tick(db, owner_id: int, *, now=None, prepare=None, manual=False) -> st
     if not token:
         return 'busy'
     async def work():
-        if (not manual and not await enabled(db)) or not await owner_trial.drafts_enabled(db) or not keys_ready():
+        if not await owner_trial.drafts_enabled(db) or not keys_ready():
             return 'off'
         candidate = await pick(db, now)
         if not candidate:
             return 'no_candidates'
         if await usage(db, now) >= DAILY_ATTEMPTS:
             return 'budget_exhausted'
-        if not manual and not await _take_interval(db, now):
-            return 'throttled'
         if not await _take_budget(db, now):
             return 'budget_exhausted'
         # The attempt is consumed before any possibly ambiguous external call.
         await db.news_general_attempts.insert_one({'_id': token, 'candidate_id': candidate['_id'],
             'at': now, 'source_id': candidate.get('source_id', ''), 'topic_hint': candidate.get('topic_hint', 'general'),
-            'mode': 'button' if manual else 'automatic'})
+            'mode': 'button'})
         if prepare is None:
             from handlers import news_owner_drafts
             from news_prototype import article_fetch, news_image_fetch, story_review
@@ -293,8 +279,7 @@ async def tick(db, owner_id: int, *, now=None, prepare=None, manual=False) -> st
 async def run_once(db, owner_id: int, *, poll=None, prepare=None):
     """One confirmed, bounded collection and batch; never enables the scheduler.
 
-    Shares editor lock and daily budget with automatic ticks. An ambiguous
-    attempt stops the batch and is never replayed. Collection has its own
+    An ambiguous attempt stops the batch and is never replayed. Collection has its own
     shared lock and is skipped if another collection is running.
     """
     from news_prototype import owner_trial
@@ -330,8 +315,8 @@ async def run_once(db, owner_id: int, *, poll=None, prepare=None):
         result['inserted'], result['failed'] = collected['result']
         await save()
         for _ in range(ONE_SHOT_ATTEMPTS):
-            status = await tick(db, owner_id, manual=True, prepare=prepare)
-            if status in ('off', 'drafts_off', 'keys_missing', 'busy', 'no_candidates', 'budget_exhausted', 'throttled'):
+            status = await _prepare_one(db, owner_id, prepare=prepare)
+            if status in ('off', 'drafts_off', 'keys_missing', 'busy', 'no_candidates', 'budget_exhausted'):
                 result['status'] = status
                 break
             result['attempts'] += 1
