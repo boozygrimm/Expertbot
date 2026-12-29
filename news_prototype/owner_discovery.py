@@ -5,12 +5,10 @@ immutable owner-scoped snapshot so a numbered selection never changes meaning.
 """
 from __future__ import annotations
 
-import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 import html
 import json
-import logging
 import re
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -21,7 +19,6 @@ SOURCES = {
     'telegram': ('Crypto Sensei', 'https://t.me/s/SenseiDurova'),
     **{key: news_sources.FEEDS[key] for key in ('openai', 'huggingface', 'cointelegraph', 'decrypt')},
 }
-logger = logging.getLogger(__name__)
 MAX_SOURCE_ITEMS = 4
 MAX_RESULTS = 20
 MAX_BYTES = 2_000_000
@@ -167,35 +164,21 @@ async def collect(*, now: datetime | None = None, per_source_limit: int = MAX_SO
     if (type(per_source_limit) is not int or not 1 <= per_source_limit <= 100
             or type(max_results) is not int or not 1 <= max_results <= 500):
         raise ValueError('Неверный размер подборки')
-    now = now or datetime.now(timezone.utc)
-    if now.tzinfo is None:
-        raise ValueError('Нужно время с часовым поясом')
-    now = now.astimezone(timezone.utc)
-    since = now - timedelta(hours=24)
-    resolver = article_fetch.PublicResolver()
-    connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False)
-    timeout = aiohttp.ClientTimeout(total=15, connect=7, sock_read=8)
-    try:
-        async with aiohttp.ClientSession(connector=connector, timeout=timeout, trust_env=False,
-                auto_decompress=False, cookie_jar=aiohttp.DummyCookieJar(),
-                headers={'User-Agent': 'Expertbot-NewsTrial/1.0', 'Accept-Encoding': 'identity'}) as session:
-            async def one(source_id):
-                data = await _fetch(session, SOURCES[source_id][1])
-                if source_id == 'telegram':
-                    return parse_channel(data, since=since, now=now)
-                return _clean_feed(news_sources.parse_feed(data, source_id, since=since, now=now, max_items=5000), now)
-            results = await asyncio.gather(*(one(key) for key in SOURCES), return_exceptions=True)
-    finally:
-        await resolver.close()
-    combined, failed, seen = [], [], set()
-    for (source_id, (name, _)), result in zip(SOURCES.items(), results):
-        if isinstance(result, BaseException):
-            # FeedError uses only controlled parser messages; other exceptions may
-            # contain URLs or response data, so log only their type.
-            reason = str(result) if isinstance(result, (news_sources.FeedError, DiscoveryFetchError)) else type(result).__name__
-            logger.warning('Источник новостей %s недоступен: %s', name, reason)
-            failed.append(name)
-            continue
+    from news_prototype import general_discovery
+
+    records = [{'id': key, 'name': name, 'topic_hint': None,
+                'kind': 'telegram' if key == 'telegram' else 'rss',
+                'location': url.rsplit('/', 1)[-1] if key == 'telegram' else url}
+               for key, (name, url) in SOURCES.items()]
+    items, errors = await general_discovery._collect_records(records, now=now)
+    failed = [SOURCES[key][0] for key in errors]
+    # Preserve the old snapshot schema, source priority and caps before deduplication.
+    grouped = {key: [] for key in SOURCES}
+    for item in items:
+        grouped[item['source_id']].append({field: item[field] for field in
+                                           ('source', 'title', 'url', 'published_at')})
+    combined, seen = [], set()
+    for result in grouped.values():
         for item in sorted(result, key=lambda x: x['published_at'], reverse=True)[:per_source_limit]:
             if item['url'] not in seen:
                 combined.append(item)

@@ -84,11 +84,6 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
     DNS, HTTPS and same-host redirects using owner_discovery._fetch. The 24-hour
     window and available page contents cannot fill gaps during long outages.
     """
-    now = now or datetime.now(timezone.utc)
-    if now.tzinfo is None or now.utcoffset() is None:
-        raise ValueError('Нужно время с часовым поясом')
-    now = now.astimezone(timezone.utc)
-    since = now - timedelta(days=1)
     from news_prototype import general_sources
     sources = general_sources.builtin_sources() if sources is None else sources
     # Revalidate every record at the network boundary, including persisted ones.
@@ -98,6 +93,16 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
             continue
         valid = general_sources.validate_source(source['kind'], source['name'], source['location'], source['topic_hint'])
         records.append(valid | {'id': source['id']})
+    return await _collect_records(records, now=now, fetch=fetch)
+
+
+async def _collect_records(records, *, now, fetch=None):
+    """Only validated registry entries or the fixed legacy source list."""
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError('Нужно время с часовым поясом')
+    now = now.astimezone(timezone.utc)
+    since = now - timedelta(days=1)
     resolver = article_fetch.PublicResolver()
     connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False,
                                      limit=SOURCE_CONCURRENCY, limit_per_host=PER_HOST_CONCURRENCY)
@@ -140,13 +145,7 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
         source_id = source['id']
         if isinstance(result, BaseException):
             reason = type(result).__name__
-            # Our own controlled messages (channel page could not be parsed,
-            # HTTP status, redirect, size) are safe to log; other exceptions
-            # may contain URLs or response data, so only their type is logged.
-            if isinstance(result, (news_sources.FeedError, owner_discovery.DiscoveryFetchError, ValueError)):
-                logger.warning('Общий источник %s недоступен: %s (%s)', source_id, reason, result)
-            else:
-                logger.warning('Общий источник %s недоступен: %s', source_id, reason)
+            logger.warning('Источник %s недоступен: %s', source_id, reason)
             failed.append(source_id)
         else:
             combined.extend(result)
