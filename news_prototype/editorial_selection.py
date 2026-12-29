@@ -1,0 +1,189 @@
+"""Offline editorial shortlist. No provider, fetching, delivery or automatic approval.
+
+The evaluator proposes a subject/action/occurrence identity, never just a product.
+A separate reviewer must check the complete source texts and their provenance.
+"""
+from collections import Counter, defaultdict
+from datetime import timedelta, timezone
+import hashlib
+import json
+from urllib.parse import urlsplit
+
+from news_prototype import editorial_store, general_editorial
+
+PROFILES = {
+    'science': 'Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
+    'technology': 'Оцени новизну, доступность и измеримую пользу. Отличай анонс и демонстрацию от релиза.',
+    'games': 'Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
+    'humor': 'Оцени оригинальность, авторство и контекст. Не выдавай сатиру за реальное происшествие.',
+}
+ROUTES = {'space': 'science', 'nature': 'science', 'health': 'science', 'ai': 'technology',
+          'internet': 'technology'}
+
+
+def _text(value, limit):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ValueError('Неверное текстовое поле')
+    return ' '.join(value.split())
+
+
+def _profile(row):
+    for field in ('title', 'summary'):
+        text = row[field]
+        if (general_editorial.assess(text)['defer_reason'] or general_editorial.political_signal({'title': text})
+                or general_editorial.sport_signal({'title': text})):
+            return None
+    assessment = general_editorial.assess(row['title'] + ' ' + row['summary'])
+    topics = assessment['topics'] if assessment['basis'] == 'headline' else row['hints'].split(',')
+    matches = {ROUTES.get(t, t) for t in topics} & PROFILES.keys()
+    return matches.pop() if len(matches) == 1 else None
+
+
+def _assessment(data):
+    if not isinstance(data, dict):
+        raise ValueError('Нет оценки')
+    for key, maximum in [('score', 10), ('confidence', 1)]:
+        if type(data.get(key)) not in (int, float) or not 0 <= data[key] <= maximum:
+            raise ValueError('Оценка вне диапазона')
+    tags = data.get('tags')
+    if not isinstance(tags, list) or len(tags) > 10:
+        raise ValueError('Неверные теги')
+    identity = data.get('identity')
+    if identity is not None:
+        if not isinstance(identity, list) or len(identity) != 3:
+            raise ValueError('Нужны субъект, действие и конкретный эпизод')
+        identity = [_text(x, 120).casefold() for x in identity]
+    return dict(score=data['score'], confidence=data['confidence'], identity=identity,
+                tags=[_text(t, 60) for t in tags], summary=_text(data.get('summary'), 1000),
+                reason=_text(data.get('reason'), 500))
+
+
+def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20):
+    """Evaluate at most budget cache misses, including errors. Return review candidates only."""
+    if now.utcoffset() is None or type(budget) is not int or budget < 0 or not 0 <= threshold <= 10:
+        raise ValueError('Неверное окно, бюджет или порог')
+    if type(per_topic) is not int or type(limit) is not int or not 1 <= per_topic <= 20 or not 1 <= limit <= 20:
+        raise ValueError('Неверная квота')
+    model = _text(model, 120)
+    now = now.astimezone(timezone.utc)
+    bounds = [(now - timedelta(days=1)).isoformat(timespec='microseconds'), now.isoformat(timespec='microseconds')]
+    rows = db.execute('''
+        WITH ranked AS (
+            SELECT p.*, row_number() OVER (PARTITION BY url ORDER BY first_seen_at DESC, revision) AS n
+            FROM publications p WHERE published_at BETWEEN ? AND ? AND first_seen_at<=?
+        )
+        SELECT r.*, coalesce(group_concat(DISTINCT s.topic_hint),'') AS hints
+        FROM ranked r JOIN publication_sources ps USING(revision) LEFT JOIN source_status s USING(source_id)
+        WHERE n=1 GROUP BY r.revision ORDER BY r.published_at DESC, r.revision
+    ''', (*bounds, bounds[1])).fetchall()
+    stats = Counter()
+    groups = defaultdict(list)
+    for row in rows:
+        topic = _profile(row)
+        if not topic:
+            stats['filtered'] += 1
+            continue
+        ref = row['revision']
+        profile = hashlib.sha256((topic + PROFILES[topic]).encode()).hexdigest()
+        key = (ref, profile, model)
+        cached = db.execute('SELECT result FROM assessments WHERE revision=? AND profile=? AND model=?', key).fetchone()
+        if cached:
+            result = _assessment(json.loads(cached[0]))
+            stats['cached'] += 1
+        else:
+            if stats['attempts'] >= budget:
+                stats['deferred'] += 1
+                continue
+            stats['attempts'] += 1
+            try:
+                result = _assessment(evaluate(dict(row), topic, PROFILES[topic]))
+            except (ValueError, TimeoutError, OSError):
+                stats['failed'] += 1
+                continue
+            with db:
+                db.execute('INSERT INTO assessments(revision, profile, model, result) VALUES (?,?,?,?) '
+                           'ON CONFLICT DO NOTHING', (*key, json.dumps(result, ensure_ascii=False)))
+        identity = result['identity'] if result['confidence'] >= 0.8 else None
+        group = [topic, identity or ref]
+        event_id = hashlib.sha256(json.dumps(group, ensure_ascii=False).encode()).hexdigest()
+        groups[event_id].append(result | {'revision': ref, 'topic': topic, 'url': row['url']})
+    candidates = []
+    for event_id, reports in groups.items():
+        reports.sort(key=lambda x: (-x['score'], -x['confidence'], x['revision']))
+        best = reports[0]
+        if best['score'] < threshold:
+            stats['below_threshold'] += 1
+            continue
+        candidates.append(dict(event_id=event_id, topic=best['topic'], score=best['score'], reports=reports))
+    counts = Counter()
+    selected = []
+    for group in sorted(candidates, key=lambda x: (-x['score'], x['event_id'])):
+        if counts[group['topic']] < per_topic and len(selected) < limit:
+            selected.append(group)
+            counts[group['topic']] += 1
+    return selected, stats
+
+
+def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
+    """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
+
+    documents maps publication revisions to full text, verified upstream origin URL,
+    author, date and a primary-source flag. claims maps statements to revision ->
+    (stance, verbatim excerpt). No text is ever fetched by this function.
+    """
+    from news_prototype.owner_discovery import canonical_url
+    refs = {r['revision'] for r in candidate['reports']}
+    if not refs or not refs.issubset(documents) or not claims:
+        raise ValueError('Неполное досье')
+    sources = {}
+    for ref, doc in documents.items():
+        row = db.execute('SELECT url, published_at FROM publications WHERE revision=?', (ref,)).fetchone()
+        if not row or row['published_at'] != doc.get('published_at') or row['url'] != doc.get('url'):
+            raise ValueError('Неизвестная версия или несовпадение даты и адреса')
+        _text(doc.get('author'), 300)
+        text = _text(doc.get('text'), 100000)
+        if doc.get('full_text') is not True or type(doc.get('primary')) is not bool:
+            raise ValueError('Нужен полный материал и его происхождение')
+        origin = canonical_url(doc['origin'])
+        if doc['primary'] and origin != row['url']:
+            raise ValueError('Для первоисточника нужна его собственная публикация')
+        sources[ref] = (urlsplit(origin).hostname.removeprefix('www.'), text, doc['primary'])
+    problems = set()
+    positions = {}
+    for statement, evidence in claims.items():
+        statement = _text(statement, 2000)
+        if statement in positions:
+            raise ValueError('Повтор утверждения')
+        positions[statement] = {}
+        supporting = []
+        for ref, citation in evidence.items():
+            if not isinstance(citation, (tuple, list)) or len(citation) != 2:
+                raise ValueError('Нужны позиция и цитата')
+            stance, quote = citation
+            if ref not in sources or stance not in ('supports', 'contradicts'):
+                raise ValueError('Неверная ссылка или позиция')
+            origin, text, primary = sources[ref]
+            if _text(quote, 2000) not in text:
+                raise ValueError('Цитата отсутствует в материале')
+            positions[statement][ref] = stance
+            if stance == 'contradicts':
+                problems.add('contradiction')
+            else:
+                supporting.append((origin, text, primary))
+        if not any(primary for _, _, primary in supporting):
+            problems.add('missing_primary')
+        if candidate['topic'] != 'humor' and not any(
+            x != y and a != b for x, a, primary in supporting if primary for y, b, _ in supporting
+        ):
+            problems.add('insufficient_corroboration')
+    cited = {ref for evidence in positions.values() for ref in evidence}
+    if cited != set(sources):
+        problems.add('unassessed_sources')
+    prior = editorial_store.last_delivered(db, owner, candidate['event_id'])
+    if prior:
+        old = editorial_store.read_event(db, candidate['event_id'], prior['version'])
+        if set(old['claims']) == set(positions) or material_update is not True:
+            problems.add('no_material_change')
+    return dict(event_id=candidate['event_id'], topic=candidate['topic'], revisions=sorted(sources),
+                claims=positions, background=_text(background, 2000), impact=_text(impact, 2000),
+                problems=sorted(problems))

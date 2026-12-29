@@ -138,6 +138,13 @@ def open_store(path, *, max_bytes: int | None = None):
                 received INTEGER NOT NULL,
                 rejected INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS assessments (
+                revision TEXT NOT NULL REFERENCES publications(revision) ON DELETE CASCADE,
+                profile TEXT NOT NULL,
+                model TEXT NOT NULL,
+                result TEXT NOT NULL,
+                PRIMARY KEY (revision, profile, model)
+            ) WITHOUT ROWID;
             COMMIT;
         """)
         yield db

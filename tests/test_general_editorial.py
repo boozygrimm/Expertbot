@@ -115,3 +115,105 @@ def test_obvious_political_headlines_get_preliminary_label(title):
 ])
 def test_additional_categories(title, topic):
     assert topic in general_editorial.assess(title)['topics']
+
+
+@pytest.fixture
+def desk():
+    from news_prototype import editorial_store
+    with editorial_store.open_store(':memory:') as db:
+        yield db
+
+
+def publish(db, key, title, at=NOW):
+    from news_prototype import editorial_store
+    return editorial_store.record_publication(db, dict(source_id='wire', url='https://example.org/' + key,
+        title=title, published_at=at.isoformat()), observed_at=at)
+
+
+def rate(row, topic, instructions):
+    assert instructions
+    episode = 'v2' if 'v2' in row['title'] else 'v1'
+    return dict(score=5 if 'minor' in row['title'] else 9, confidence=0.95, tags=[topic],
+                identity=['Product', 'release', episode], reason='Релиз', summary='Вышла версия')
+
+
+def test_shortlist_profiles_grouping_freshness_and_cache(desk):
+    from datetime import timedelta
+    from news_prototype.editorial_selection import shortlist, PROFILES
+    for i, title in enumerate(['Вышла видеоигра', 'Video game released', 'Video game v2',
+                               'Мем недели', 'Физики провели эксперимент', 'Новый процессор',
+                               'Реклама: видеоигра', 'Чемпионат по футболу', 'Процессор minor v2']):
+        publish(desk, str(i), title)
+    publish(desk, 'old', 'Мем дня', NOW-timedelta(days=2))
+    options = dict(now=NOW, model='fixture', evaluate=rate)
+    selected, stats = shortlist(desk, **options, budget=10)
+    assert stats['attempts'] == 7 and stats['filtered'] == 2 and stats['below_threshold'] == 1
+    assert {r['topic'] for r in selected} == set(PROFILES)
+    assert sorted(len(g['reports']) for g in selected if g['topic'] == 'games') == [1, 2]
+    again, stats = shortlist(desk, **options, per_topic=1)
+    assert stats['cached'] == 7 and not stats['attempts'] and len(again) == 4
+    assert not shortlist(desk, **(options | {'model': 'new'}))[0]
+
+
+def test_shortlist_invalid_results_cost_budget_not_cached(desk):
+    from news_prototype.editorial_selection import shortlist
+    publish(desk, '1', 'Мем недели')
+    publish(desk, '2', 'Мем дня')
+    def invalid(*args):
+        return rate(*args) | {'score': float('nan')}
+    result, stats = shortlist(desk, now=NOW, model='fixture', evaluate=invalid, budget=1)
+    assert not result and stats['failed'] == stats['deferred'] == 1
+    def unsure(*args):
+        return rate(*args) | {'confidence': 0.4}
+    result, stats = shortlist(desk, now=NOW, model='fixture', evaluate=unsure, budget=2)
+    assert len(result) == 2 and not stats['cached']
+
+
+def test_review_reprints_contradiction_bad_quotes_and_evening(desk):
+    from news_prototype import editorial_store as store
+    from news_prototype.editorial_selection import shortlist, review_candidate
+    a = publish(desk, 'a', 'Новая видеоигра')
+    b = store.record_publication(desk, dict(source_id='second', url='https://other.example/b',
+        title='Video game', published_at=NOW.isoformat()), observed_at=NOW)
+    groups, _ = shortlist(desk, now=NOW, model='fixture', evaluate=rate, budget=2)
+    group, = groups
+    docs = {r['revision']: dict(url=r['url'], published_at=NOW.isoformat(timespec='microseconds'),
+            full_text=True, origin='https://example.org/a', primary=r['revision'] == a,
+            text='Вышла игра' if r['revision'] == a else 'Релиз игры', author='Автор') for r in group['reports']}
+    def check(statement='Игра вышла', stance='supports', quote='Релиз игры', update=False):
+        return review_candidate(desk, 123, group, documents=docs, background='Анонс', impact='Доступна игрокам',
+            claims={statement: {a: ('supports', 'Вышла игра'), b: (stance, quote)}}, material_update=update)
+    assert check()['problems'] == ['insufficient_corroboration']
+    docs[b]['origin'] = docs[b]['url']
+    assert 'contradiction' in check(stance='contradicts')['problems']
+    with pytest.raises(ValueError):
+        check(quote='Выдуманная цитата')
+    docs[b]['full_text'] = False
+    with pytest.raises(ValueError):
+        check()
+    docs[b]['full_text'] = True
+    report = check()
+    assert not report['problems']
+    key = group['event_id']
+    store.record_event(desk, key, expected_version=0, headline='Игра', topic='games', recorded_at=NOW,
+                       revisions=report['revisions'], claims=report['claims'])
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [{'body': 'Игра', 'events': [(key, 1)]}])
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    assert check(update=True)['problems'] == ['no_material_change']
+    assert check('Игра доступна')['problems'] == ['no_material_change']
+    assert not check('Игра доступна', update=True)['problems']
+
+
+def test_humor_needs_original_context_not_a_second_reprint(desk):
+    from news_prototype.editorial_selection import shortlist, review_candidate
+    ref = publish(desk, 'joke', 'Мем дня')
+    groups, _ = shortlist(desk, now=NOW, model='fixture', evaluate=rate, budget=1)
+    doc = dict(url='https://example.org/joke', origin='https://example.org/joke', primary=True,
+               full_text=True, author='Комик', text='Сатирический комикс', published_at=NOW.isoformat(timespec='microseconds'))
+    def review():
+        return review_candidate(desk, 123, groups[0], documents={ref: doc},
+            claims={'Комик опубликовал шутку': {ref: ('supports', 'Сатирический комикс')}},
+            background='Контекст шутки', impact='Реакция читателей')
+    assert not review()['problems']
+    doc['primary'] = False
+    assert review()['problems'] == ['missing_primary']
