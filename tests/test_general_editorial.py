@@ -729,3 +729,51 @@ def test_five_sections_offline_registry_audit():
     registry = audit_registry({'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]})
     assert registry['missing'] == [] and registry['by_topic']['humor'][0].startswith('google:')
     assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0
+
+
+@pytest.mark.parametrize('with_key', [False, True])
+def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_key):
+    from unittest.mock import Mock, AsyncMock
+    import json
+    import requests
+    from news_prototype import editorial_worker as worker, editorial_store, editorial_preview, article_fetch
+    monkeypatch.setattr(os, 'getloadavg', lambda: (0, 0, 0))
+    monkeypatch.setattr(worker.shutil, 'disk_usage', lambda path: Mock(free=10**10))
+
+    async def collect(path, *, now, **kwargs):
+        source = dict(id='studio', name='Studio', location='https://example.org/rss', topic_hint='games')
+        item = dict(source_id='studio', url='https://example.org/story', title='Видеоигра Маяк',
+                    published_at=now.isoformat())
+        return editorial_store.save_collection(path, [source], [item], {}, now)
+
+    monkeypatch.setattr(worker.general_collection, 'collect_editorial', collect)
+    monkeypatch.setattr(article_fetch, 'fetch_article', AsyncMock(return_value=dict(
+        resolved_url='https://example.org/story', summary='Тест')))
+    monkeypatch.setattr(editorial_preview, 'discover_evidence', AsyncMock(return_value=[]))
+    answer = {'1': rate({'title': 'Маяк'}, 'games', 'prompt')}
+    response = Mock(status_code=200)
+    response.json.return_value = dict(usage={'total_tokens': 77, 'debug': 'private'}, choices=[dict(
+        finish_reason='stop', message=dict(content=json.dumps(answer)))])
+    post = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    report = worker.trial(tmp_path, key='trial-secret' if with_key else '')
+    assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
+    assert report['sources']['unique'] == 1 and post.call_count == int(with_key)
+    if with_key:
+        assert report['model_calls'][0]['total_tokens'] == 77
+        assert report['candidates']['Игры'] == 1 and report['skipped'] == {'missing_documents': 1}
+    assert not (tmp_path / 'preview.json').exists()
+    assert all(b'trial-secret' not in p.read_bytes() and b'private' not in p.read_bytes()
+               for p in tmp_path.glob('*.json'))
+    assert not (tmp_path / 'model.key').exists()
+
+
+def test_trial_refuses_existing_production_store(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from news_prototype import editorial_worker as worker
+    monkeypatch.setattr(worker.shutil, 'disk_usage', lambda path: Mock(free=10**10))
+    original = tmp_path / 'editorial.db'
+    original.write_bytes(b'unrelated')
+    with pytest.raises(ValueError):
+        worker.trial(tmp_path)
+    assert original.read_bytes() == b'unrelated'
