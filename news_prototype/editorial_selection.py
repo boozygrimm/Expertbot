@@ -59,23 +59,34 @@ def _event_identity(identity, title):
     return [subject, action, episode]
 
 
+class BatchError(ValueError):
+    """Static diagnostics only; never expose untrusted provider content in counters."""
+
+
+def _field(value, maximum, name):
+    try:
+        return _text(value, maximum)
+    except ValueError as exc:
+        raise BatchError(name) from exc
+
+
 def _assessment(data):
     if not isinstance(data, dict):
-        raise ValueError('Нет оценки')
+        raise BatchError('assessment_shape')
     for key, maximum in [('score', 10), ('confidence', 1)]:
         if type(data.get(key)) not in (int, float) or not 0 <= data[key] <= maximum:
-            raise ValueError('Оценка вне диапазона')
+            raise BatchError(key)
     tags = data.get('tags')
     if not isinstance(tags, list) or len(tags) > 10:
-        raise ValueError('Неверные теги')
+        raise BatchError('tags')
     identity = data.get('identity')
     if identity is not None:
         if not isinstance(identity, list) or len(identity) != 3:
-            raise ValueError('Нужны субъект, действие и конкретный эпизод')
-        identity = [_text(x, 120).casefold() for x in identity]
+            raise BatchError('identity')
+        identity = [_field(x, 120, 'identity').casefold() for x in identity]
     return dict(score=data['score'], confidence=data['confidence'], identity=identity,
-                tags=[_text(t, 60) for t in tags], summary=_text(data.get('summary'), 1000),
-                reason=_text(data.get('reason'), 500))
+                tags=[_field(t, 60, 'tags') for t in tags], summary=_field(data.get('summary'), 1000, 'summary'),
+                reason=_field(data.get('reason'), 500, 'reason'))
 
 
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
@@ -141,9 +152,15 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             if not isinstance(raw, list) or len(raw) != len(batch):
                 raise ValueError('Неверное число оценок')
             results = [_assessment(value) for value in raw]
+        except BatchError as exc:
+            stats['failed'] += 1
+            stats['invalid_' + str(exc)] += 1
+            stats['deferred'] += len(queue)
+            break
         except (ValueError, OSError):
             stats['failed'] += 1
             continue
+        stats['validated'] += len(results)
         with db:
             for (row, topic, key), result in zip(batch, results):
                 db.execute('INSERT INTO assessments(revision, profile, model, result) VALUES (?,?,?,?) '

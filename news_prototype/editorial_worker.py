@@ -552,7 +552,12 @@ def trial(root, *, key='', model=None, confirmed=None):
                     write_json(root / 'candidates.json', {'ПРОВЕРКА НЕ ЗАВЕРШЕНА': draft})
                     report['candidates'] = {label: len(items) for label, items in draft.items()}
                     if not groups:
-                        report['result'] = 'no_candidates'
+                        if any(k.startswith('invalid_') for k in result):
+                            report['result'] = 'invalid_assessment'
+                        elif result.get('failed'):
+                            report['result'] = 'assessment_failed'
+                        else:
+                            report['result'] = 'no_candidates'
                         break
                     # Do not split a group just to stay within the document limit.
                     refs = []
@@ -580,7 +585,7 @@ def trial(root, *, key='', model=None, confirmed=None):
             report.update(result='failed', stage=stage, error=type(exc).__name__)
         finally:
             calls = report['model_calls']
-            if report['result'] == 'no_candidates' and calls and calls[-1]['status'] != 200:
+            if report['result'] in ('assessment_failed', 'no_candidates') and calls and calls[-1]['status'] != 200:
                 report['result'] = {429: 'rate_limited', 401: 'authentication_failed',
                                     404: 'route_unavailable'}.get(calls[-1]['status'], 'provider_error')
             for call in calls:
