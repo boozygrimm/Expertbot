@@ -11,6 +11,7 @@ import json
 import logging
 from urllib.parse import urlencode, urlsplit
 
+from news_prototype import editorial_diagnostics as diagnostics
 import aiohttp
 from news_prototype import article_fetch, news_sources, owner_discovery
 
@@ -171,7 +172,8 @@ async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=
                 # limit: slow Telegram requests must not starve unrelated RSS.
                 async with host_semaphores[host]:
                     async with semaphore:
-                        return await asyncio.wait_for(read_source(source), timeout=SOURCE_TIMEOUT)
+                        with diagnostics.request('feed', source=source['id']):
+                            return await asyncio.wait_for(read_source(source), timeout=SOURCE_TIMEOUT)
             results = await asyncio.gather(*(one(source) for source in pending.values()), return_exceptions=True)
     finally:
         await resolver.close()

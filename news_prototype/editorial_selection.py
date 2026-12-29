@@ -99,7 +99,7 @@ def _assessment(data):
 
 
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
-              batch_size=1, stopped=None):
+              batch_size=1, stopped=None, owner=None):
     """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
     if type(batch_size) is not int or not 1 <= batch_size <= 5:
         raise ValueError('Размер пакета от 1 до 5')
@@ -197,7 +197,19 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         candidates.append(dict(event_id=event_id, topic=best['topic'], score=best['score'], reports=reports))
     counts = Counter()
     selected = []
-    for group in sorted(candidates, key=lambda x: (-x['score'], x['event_id'])):
+    def priority(group):
+        key = group['event_id']
+        old = False
+        if owner is not None:
+            prior = editorial_store.last_delivered(db, owner, key)
+            old = editorial_store.unresolved_delivery(db, owner, key)
+            if prior and not old:
+                previous = editorial_store.read_event(db, key, prior['version'])
+                old = all(r['revision'] in previous['revisions'] for r in group['reports'])
+        # Keep old groups eligible for new supporting documents, but not at the expense of new stories.
+        return old, -group['score'], key
+
+    for group in sorted(candidates, key=priority):
         if counts[group['topic']] < per_topic and len(selected) < limit:
             selected.append(group)
             counts[group['topic']] += 1

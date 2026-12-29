@@ -14,6 +14,7 @@ import tempfile
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
+from news_prototype import editorial_diagnostics as diagnostics
 import aiohttp
 from aiohttp import web
 
@@ -51,6 +52,7 @@ def write_json(path, data):
 
 async def _github_json(session, path):
     async with session.get('https://api.github.com/repos/' + path, allow_redirects=False) as response:
+        diagnostics.response(response.status)
         if response.status != 200:
             raise ValueError('Недоступны данные GitHub')
         data = bytearray()
@@ -112,7 +114,8 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
         try:
             if db.execute("SELECT 1 FROM publication_sources WHERE revision=? AND source_id='github_new'",
                           (ref,)).fetchone():
-                result[ref] = await project_document(row)
+                with diagnostics.request('github', url=row['url']):
+                    result[ref] = await project_document(row)
                 result[ref]['digest'] = _digest(result[ref])
                 continue
             page = await fetch(row['url'], for_review=True)
@@ -209,20 +212,36 @@ def local_evidence(db, groups, pages, now, policies, previous):
     return dict(list(pending.items())[:40 - len(pages)]), counts
 
 
-def needs_search(db, groups, pages, policies):
-    """Only skip external search for dossiers already meeting the source gate."""
+def search_hosts(policies):
+    candidates = {}
+    for key, rule in policies.items():
+        host = rule.get('host')
+        if (key != 'extra_search' and rule.get('allow_search') is True and rule.get('primary') is False
+                and isinstance(host, str) and re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+)+', host)):
+            candidates.setdefault(host, []).append(rule)
+    return sorted(host for host, rules in candidates.items() if len(rules) == 1 and _authors(rules[0]))
+
+
+def needs_search(db, groups, pages, policies, counts):
+    """Search can add secondary evidence, never repair a missing primary."""
     docs = reviewed_documents(pages, automatic_decisions(db, pages, policies))
     extras = linked_dossiers(groups, pages, docs)
     remaining = []
+    searchable = search_hosts(policies)
     for group in groups:
         refs = [r['revision'] for r in group['reports']]
         subset = extras.get(refs[0], {r: docs[r] for r in refs if r in docs})
-        if editorial_preview.source_problem(db, group, subset):
+        reason = editorial_preview.source_problem(db, group, subset)
+        if reason == 'insufficient_corroboration' and searchable:
             remaining.append(group)
+        elif reason == 'insufficient_corroboration':
+            counts['no_search_publisher'] += 1
+        else:
+            counts[reason or 'ready'] += 1
     return remaining
 
 
-def search_plan(db, groups, pages, count):
+def search_plan(db, groups, pages, count, *, hosts=None):
     """Use only public stored headlines, never keys, private prompts or full texts."""
     if type(count) is not int or not 0 <= count <= 10:
         raise ValueError('Нужен предел от 0 до 10')
@@ -241,6 +260,12 @@ def search_plan(db, groups, pages, count):
         if repo:
             owner, project = repo.split('/')
             query = f'"{owner}" "{project}" GitHub'
+        if hosts is not None:
+            sites = ' OR '.join('site:' + host for host in hosts)
+            if not sites:
+                continue
+            if len(query) + len(sites) + 3 <= 300:
+                query += ' (' + sites + ')'
         ranked.append((counts.get(topic, 0), query, refs))
         counts[topic] = counts.get(topic, 0) + 1
     for _, query, refs in sorted(ranked, key=lambda entry: entry[0]):
@@ -282,16 +307,21 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
                 break
             related = (plan or {}).get(query, [])
             if related and not any(_matches_project(pages[ref].get('url', ''), hit['text']) for ref in related):
+                diagnostics.search_hit(hit['resolved_url'], related, 'project_mismatch')
                 continue
             meta = hit['metadata']
             url = hit['resolved_url']
             published = news_sources.parse_date(meta.get('published_at') or '')
             if not published or published > now or url in seen or not hit['title'].strip():
+                diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
+                                       else 'duplicate' if url in seen else 'missing_title')
                 continue
             try:
                 declared = canonical_url(urljoin(url, meta.get('canonical') or url))
             except (article_fetch.ArticleError, ValueError):
+                diagnostics.search_hit(url, related, 'invalid_canonical')
                 continue
+            diagnostics.search_hit(url, related, 'registered_unverified')
             seen.add(url)
             item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
                         summary=hit['text'][:1200])
@@ -308,12 +338,26 @@ def _digest(page):
     return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def automatic_decisions(db, pages, policies):
+def _authors(rule):
+    names = rule.get('authors', [rule.get('author')])
+    if ('authors' in rule and 'author' in rule or not isinstance(names, list)
+            or not all(isinstance(name, str) and name.strip() and '*' not in name for name in names)):
+        return ()
+    return names
+
+
+def automatic_decisions(db, pages, policies, *, reasons=None):
     """Only opt-in publisher feeds. No trust derived from search or model output."""
     approved = {}
+    if reasons is None:
+        reasons = {}
     for ref, page in pages.items():
+        reasons[ref] = 'unavailable' if 'error' in page else 'extraction_flags'
         search = page.get('flags') == ['verify_search_hit']
-        if (not search and page.get('flags') != []) or page.get('digest') != _digest(page):
+        if not search and page.get('flags') != []:
+            continue
+        if page.get('digest') != _digest(page):
+            reasons[ref] = 'digest_mismatch'
             continue
         rows = db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE p.revision=?',
                           (ref,)).fetchall()
@@ -327,6 +371,7 @@ def automatic_decisions(db, pages, policies):
         rules = [policies[r['source_id']] for r in rows if r['source_id'] != 'extra_search'
                  and r['source_id'] in policies]
         if search:
+            reasons[ref] = 'unverified_search_article'
             # A verified newsroom may contribute secondary evidence only, never primary.
             if (not page.get('related') or page.get('requested') != page['url']
                     or not page['metadata'].get('matched_article')
@@ -336,24 +381,31 @@ def automatic_decisions(db, pages, policies):
                      and rule.get('allow_search') is True and rule.get('primary') is False
                      and rule.get('host') == urlsplit(page['url']).netloc]
         if len(rules) != 1:
+            reasons[ref] = 'ambiguous_policy' if rules else 'missing_policy'
             continue
         row, rule = rows[0], rules[0]
         url, meta = row['url'], page['metadata']
         author = meta.get('author', '')
         text = ' '.join(page['text'].split())
         if meta.get('kind') == 'telegram':
+            reasons[ref] = 'channel_mismatch'
             if (not search and rule.get('channel') == author and rule.get('author') == author
                     and type(rule.get('primary')) is bool and url.startswith('https://t.me/' + author + '/')
                     and text.startswith(row['title']) and len(text) >= 80 and '�' not in text):
                 approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                                      full_text=True, origin=url)
             continue
-        if (type(rule.get('primary')) is not bool or not author or rule.get('author') != author
-                or not rule.get('host') or urlsplit(url).netloc != rule['host']
+        if not author or author not in _authors(rule):
+            reasons[ref] = 'author_mismatch'
+            continue
+        reasons[ref] = 'origin_mismatch'
+        if (type(rule.get('primary')) is not bool or not rule.get('host') or urlsplit(url).netloc != rule['host']
                 or not url.startswith('https://') or not meta.get('canonical')
                 or any(page[k] != url for k in ('url', 'resolved', 'declared'))
-                or page['published_at'] != row['published_at'] or not meta.get('article_markup')
-                or len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
+                or page['published_at'] != row['published_at'] or not meta.get('article_markup')):
+            continue
+        reasons[ref] = 'incomplete_text'
+        if (len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
                 or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
             continue
         structured = meta.get('matched_article', {})
@@ -362,6 +414,8 @@ def automatic_decisions(db, pages, policies):
                 continue
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                              full_text=True, origin=url)
+    for ref, decision in approved.items():
+        reasons[ref] = 'primary' if decision['primary'] else 'secondary'
     return approved
 
 
@@ -402,8 +456,17 @@ def _auth(secret):
     return 'Bearer ' + secret
 
 
-def preview_app(path, owner, secret):
-    """Serve one fixed artifact only. No job submission, file paths or network actions."""
+def read_tone(root):
+    try:
+        tone = json.loads((root / 'tone.json').read_text())
+    except FileNotFoundError:
+        return '1'
+    editorial_preview.writing_style(tone)
+    return tone
+
+
+def preview_app(path, owner, secret, *, tone_secret=None):
+    """Serve a fixed artifact and optionally one preference. No job submission, file paths or network actions."""
     expected = _auth(secret).encode()
     async def read(request):
         if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
@@ -418,17 +481,85 @@ def preview_app(path, owner, secret):
         except (OSError, ValueError, TypeError):
             raise web.HTTPNotFound() from None
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
+    async def diagnostic_report(request):
+        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
+            raise web.HTTPUnauthorized()
+        try:
+            with path.with_name('diagnostics.json').open('rb') as stream:
+                raw = stream.read(diagnostics.LIMIT + 1)
+            if len(raw) > diagnostics.LIMIT:
+                raise ValueError
+            diagnostics.summary(json.loads(raw))
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            raise web.HTTPNotFound() from None
+        return web.Response(body=raw, content_type='application/json', headers={'Cache-Control': 'no-store'})
+
     app = web.Application()
+    app.router.add_get('/diagnostics', diagnostic_report, allow_head=False)
     app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
+    if tone_secret is not None:
+        token = _auth(tone_secret).encode()
+        if token == expected:
+            raise ValueError('Для настройки нужен отдельный ключ')
+
+        async def preference(request):
+            if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), token):
+                raise web.HTTPUnauthorized()
+            if request.method == 'PUT':
+                level = request.match_info['level']
+                if level not in editorial_preview.TONES:
+                    raise web.HTTPBadRequest()
+                write_json(path.parent / 'tone.json', level)
+            return web.Response(text=read_tone(path.parent), headers={'Cache-Control': 'no-store'})
+
+        app.router.add_get('/tone', preference, allow_head=False)
+        app.router.add_put('/tone/{level}', preference)
     return app
 
 
-async def read_preview(base_url, secret, owner, day, slot):
-    """Render side. One authenticated GET, no redirects, retries or dispatch."""
+def _validate_host(base_url):
     parsed = urlsplit(base_url)
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
             or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
         raise ValueError('Нужен HTTPS-адрес редакции')
+
+
+async def panel_diagnostics():
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    headers = {'Authorization': _auth(os.getenv('NEWS_EDITORIAL_READ_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10), trust_env=False) as session:
+        async with session.get(base.rstrip('/') + '/diagnostics', headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Нет отчёта')
+            raw = bytearray()
+            async for chunk in response.content.iter_chunked(8192):
+                raw.extend(chunk)
+                if len(raw) > diagnostics.LIMIT:
+                    raise ValueError('Слишком большой отчёт')
+            return json.loads(raw)
+
+
+async def panel_tone(level=None):
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    if level is not None and level not in editorial_preview.TONES:
+        raise ValueError('Неверный уровень')
+    url = base.rstrip('/') + '/tone' + (('/' + level) if level else '')
+    headers = {'Authorization': _auth(os.getenv('NEWS_TONE_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=False) as session:
+        async with session.request('PUT' if level else 'GET', url, headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Редакция не ответила')
+            value = (await response.content.readexactly(1)).decode()
+            if await response.content.read(1) or value not in editorial_preview.TONES or (level and level != value):
+                raise ValueError('Нет подтверждения настройки')
+            return value
+
+
+async def read_preview(base_url, secret, owner, day, slot):
+    """Render side. One authenticated GET, no redirects, retries or dispatch."""
+    _validate_host(base_url)
     if type(day) is not date or slot not in ('morning', 'evening'):
         raise ValueError('Неверный выпуск')
     url = f'{base_url.rstrip("/")}/preview/{day.isoformat()}/{slot}'
@@ -582,6 +713,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 plan, local = {}, {}
                 if config.get('search_events'):
                     groups = _load(root / 'selection.json')
+                    hosts = None
                     if config.get('automatic_review') is True:
                         previous = root / 'previous-sources.json'
                         pending, local = local_evidence(db, groups, pages, now, config['publishers'],
@@ -594,8 +726,9 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                                     page['digest'] = _digest(page)
                                     pages[ref] = page
                                     local['from_registry'] += 1
-                        groups = needs_search(db, groups, pages, config['publishers'])
-                    plan = search_plan(db, groups, pages, config['search_events'])
+                        groups = needs_search(db, groups, pages, config['publishers'], local)
+                        hosts = search_hosts(config['publishers'])
+                    plan = search_plan(db, groups, pages, config['search_events'], hosts=hosts)
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
                     limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
@@ -626,7 +759,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 clients['openrouter'] = model
             model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
-                groups, stats = editorial_preview.select_groups(db, now=now, model=model,
+                groups, stats = editorial_preview.select_groups(db, now=now, model=model, owner=config.get('owner'),
                     assessments=config['assessments'], batch_size=5)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
@@ -635,8 +768,9 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             if type(owner) is not int or owner <= 0 or slot not in ('morning', 'evening'):
                 raise ValueError('Неверный выпуск')
             pages = _load(root / 'sources.json')
+            reasons = {}
             if config.get('automatic_review') is True:
-                decisions = automatic_decisions(db, pages, config['publishers'])
+                decisions = automatic_decisions(db, pages, config['publishers'], reasons=reasons)
             else:
                 decisions = _load(root / 'decisions.json')
             docs = reviewed_documents(pages, decisions)
@@ -647,12 +781,13 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             cache_path = root / 'review-cache.json'
             cache = _load(cache_path) if cache_path.is_file() else {}
             result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
-                batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+                tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             write_json(root / 'evidence.json', result['evidence'])
             write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
-            return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            from collections import Counter
+            return {'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
 def trial(root, *, key='', model=None, confirmed=None):
@@ -673,11 +808,14 @@ def trial(root, *, key='', model=None, confirmed=None):
     direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
     search = dict(key=confirmed.get('tavily', [None])[0], tavily=0, firecrawl=0, paused=False)
     stage = 'check'
-    with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']):
+    trace, feeds, documents, events = [], {}, [], []
+    with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
         marker = root / 'trial.json'
         if not marker.exists() and any(p.name != 'trial.lock' for p in root.iterdir()):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
+        diagnostic_path = root / 'diagnostics.json'
+        write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
         previous = ['preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
@@ -720,7 +858,7 @@ def trial(root, *, key='', model=None, confirmed=None):
                 result = run_job(action, root, settings, network=True, trial_key=pool,
                                  meter=report['model_calls'], direct=direct, search=search)
                 if action == 'collect':
-                    sources = result['sources']
+                    sources = feeds = result['sources']
                     write_json(root / 'collection.json', result)
                     report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
                         with_items=sum(s['received'] > 0 for s in sources.values()),
@@ -758,9 +896,18 @@ def trial(root, *, key='', model=None, confirmed=None):
                 elif action == 'prepare':
                     report[action] = result
                     pages = _load(root / 'sources.json')
+                    try:
+                        audit = audit_publishers(root)
+                        documents = [{k: v for k, v in entry.items() if k != 'claimed_author'}
+                                     for entry in audit['documents']]
+                    except Exception:
+                        report['document_audit_error'] = True
                     report['flags'] = dict(Counter(flag for p in pages.values() for flag in p.get('flags', [])))
                 else:
                     skipped = result.pop('skipped')
+                    for group in groups:
+                        events.append(dict(topic=group['topic'], reasons=skipped.get(group['event_id'], []),
+                            documents=[row['revision'][:12] for row in group['reports']]))
                     report['skipped'] = dict(Counter(reason for reasons in skipped.values() for reason in reasons))
                     report[action] = result
                     report['result'] = 'preview' if result['parts'] else 'no_verified_stories'
@@ -791,6 +938,18 @@ def trial(root, *, key='', model=None, confirmed=None):
                     completion_tokens=sum(c.get('completion_tokens', 0) for c in attempts),
                     reported_tokens=sum(c.get('total_tokens', 0) for c in attempts))
             report['seconds'] = round(time.monotonic() - started, 1)
+            try:
+                report['snapshot'] = diagnostics.retain(root)
+            except Exception:
+                report['snapshot'] = 'failed'
+            try:
+                details = diagnostics.report_for_panel(report, trace, feeds, documents, events)
+                details['snapshot'] = report['snapshot']
+                if len(json.dumps(details, ensure_ascii=False).encode()) > diagnostics.LIMIT:
+                    raise ValueError('Слишком большой отчёт')
+                write_json(diagnostic_path, details)
+            except (OSError, ValueError):
+                report['diagnostics_error'] = True
             write_json(marker, report)
     return report
 
@@ -804,7 +963,7 @@ def read_paper(root):
                    'insufficient_corroboration': 'Нет независимого подтверждения',
                    'missing_primary': 'Не найден первоисточник',
                    'contradiction': 'Источники противоречат друг другу',
-                   'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
+                   'delivery_pending': 'Нужно уточнить доставку', 'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
                    'unsupported_number': 'В заметке появились числа без источника',
                    'review_failed': 'Не удалось проверить текст'}
         marker = root / 'trial.json'
@@ -818,6 +977,41 @@ def read_paper(root):
     packet_data = _validate_packet(data, data['owner'], date.fromisoformat(data['day']), data['slot'])
     text = ('\n\n' + '─' * 36 + '\n\n').join(packet_data['messages'])
     return ''.join(c for c in text if c == '\n' or c.isprintable())
+
+
+def audit_publishers(root, *, snapshot=None):
+    """Replay the actual gates without AI, fetching, writing rules or approving stories."""
+    from collections import Counter
+    folder = root
+    if snapshot is not None:
+        if not re.fullmatch(r'[0-9]{16,21}', snapshot):
+            raise ValueError('Неверный номер снимка')
+        folder = root / 'snapshots' / snapshot
+    pages = _load(folder / 'sources.json')
+    groups = _load(folder / 'selection.json')
+    path = root / 'publishers.json'
+    policies = _load(path) if path.exists() else {}
+    reasons, entries = {}, []
+    with diagnostics.publication_db(root, folder if snapshot else None) as db:
+        decisions = automatic_decisions(db, pages, policies, reasons=reasons)
+        documents = reviewed_documents(pages, decisions)
+        extras = linked_dossiers(groups, pages, documents)
+        gates = Counter()
+        for group in groups:
+            refs = [r['revision'] for r in group['reports']]
+            subset = extras.get(refs[0], {r: documents[r] for r in refs if r in documents})
+            gates[editorial_preview.source_problem(db, group, subset) or 'ready_for_review'] += 1
+        for ref, page in pages.items():
+            sources = [r[0] for r in db.execute(
+                'SELECT source_id FROM publication_sources WHERE revision=? ORDER BY source_id', (ref,))]
+            entries.append(dict(document=ref[:12], related=[r[:12] for r in page.get('related', [])],
+                                flags=page.get('flags', []), characters=len(page.get('text', '')),
+                                has_author=bool(page.get('metadata', {}).get('author')),
+                                has_date=bool(page.get('metadata', {}).get('published_at') or
+                                              page.get('metadata', {}).get('kind') == 'github'),
+                                sources=sources, host=urlsplit(page.get('url', '')).hostname,
+                                claimed_author=page.get('metadata', {}).get('author'), status=reasons[ref]))
+    return dict(events=dict(gates), documents=entries)
 
 
 def audit_candidates(root):
@@ -846,9 +1040,10 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
+    parser.add_argument('--snapshot')
     parser.add_argument('--multi', action='store_true')
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
@@ -870,6 +1065,12 @@ def main():
         parser.error('Закройте каталог редакции от других пользователей (0700)')
     if args.action == 'read':
         print(read_paper(root))
+        return
+    if args.action == 'diagnostics':
+        print(json.dumps(_load(root / 'diagnostics.json'), ensure_ascii=False, indent=2))
+        return
+    if args.action == 'publishers':
+        print(json.dumps(audit_publishers(root, snapshot=args.snapshot), indent=2))
         return
     if args.action == 'audit':
         print(json.dumps(audit_candidates(root), ensure_ascii=False, indent=2))
@@ -910,7 +1111,9 @@ def main():
         print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))
         return
     if args.action == 'serve':
-        app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'))
+        key = root / 'tone.key'
+        app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'),
+                          tone_secret=_secret(key) if key.exists() else None)
         web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
         return
     if args.action != 'status':

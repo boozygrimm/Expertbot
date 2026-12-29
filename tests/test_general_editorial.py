@@ -343,11 +343,8 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
     groups, _ = shortlist(desk, now=NOW, model=FixtureEditor.model, evaluate=rate, budget=2)
     event = groups[0]['event_id']
     docs = next(iter(dossiers.values()))
-    # Simulate an already delivered morning issue solely in this in-memory fixture.
-    store.record_event(desk, event, expected_version=0, headline='Маяк', topic='games', recorded_at=NOW,
-        revisions=list(docs), claims={'В одной партии теперь могут участвовать два игрока.':
-                                    {ref: 'supports' for ref in docs}})
-    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [{'body': 'Маяк', 'events': [(event, 1)]}])
+    from news_prototype.editorial_preview import build_edition
+    issue = build_edition(desk, 123, model=FixtureEditor(), **(options | {'slot': 'morning'}))
     store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
     result = preview(desk, 123, model=FixtureEditor(), **options)
     assert result['messages'] == [] and result['skipped'][event] == ['no_material_change']
@@ -386,9 +383,15 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
     assert 'сбой при сохранении' in result['messages'][0]
     assert 'В одной партии' not in result['messages'][0]
     assert store.last_delivered(desk, 123, event)['version'] == 1
+    evening = build_edition(desk, 123, model=WithContext(), **options)
+    assert store.read_edition(desk, 123, evening)[0]['events'] == [(event, 2)]
+    assert store.last_delivered(desk, 123, event)['version'] == 1
+    store.finish_part(desk, 123, store.claim_part(desk, 123, evening)['attempt'], 'sent', 2)
+    assert store.last_delivered(desk, 123, event)['version'] == 2
 
 
-def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
+@pytest.mark.parametrize('delivery', ['full', 'partial', 'uncertain'])
+def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, delivery):
     from news_prototype import editorial_store as store
     from news_prototype.editorial_preview import preview, SECTIONS
     documents, dossiers, calls = {}, {}, Counter()
@@ -420,11 +423,14 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     publish(desk, 'routine1', '10 Смартфон minor')
     publish(desk, 'routine2', '11 Видеоигра minor')
 
+    prompts = []
+
     class BatchEditor:
         model = 'batch-example'
 
         def __call__(self, stage, prompt, data):
             calls[stage] += 1
+            prompts.append((stage, prompt))
             if stage == 'batch':
                 return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
                         for key, entry in reversed(list(data['entries'].items()))}
@@ -442,30 +448,48 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     assert len(result['messages']) > 1 and result['stats']['included'] == 10
     assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
     assert all(label in '\n'.join(result['messages']) for label in SECTIONS.values())
-    repeat = preview(desk, 123, **options)
+    assert all(('Живая насмешка' in prompt) == (stage == 'review') for stage, prompt in prompts)
+    repeat = preview(desk, 123, tone='3', **options)
+    assert 'Дерзкая сатира' in prompts[-1][1]
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
     assert all(c['included'] == 2 for c in result['coverage'].values())
-    # Simulate delivery of one story per section. The remaining five are new at night.
-    from news_prototype.editorial_preview import select_groups
-    groups, _ = select_groups(desk, now=NOW, model=options['model'], batch_size=5)
-    sent = {}
-    for group in groups:
-        if group['topic'] in sent:
-            continue
-        event = group['event_id']
-        refs = [r['revision'] for r in group['reports']]
-        title = documents[refs[0]]['text'].split(': ', 1)[1]
-        store.record_event(desk, event, expected_version=0, headline=title, topic=group['topic'],
-                           revisions=refs, recorded_at=NOW, claims={title: {r: 'supports' for r in refs}})
-        sent[group['topic']] = (event, title)
-    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(
-        body='\n'.join(t for _, t in sent.values()), events=[(e, 1) for e, _ in sent.values()])])
-    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
-    evening = preview(desk, 123, **(options | {'slot': 'evening'}))
-    assert all(c['included'] == 1 for c in evening['coverage'].values())
-    assert all(t not in ''.join(evening['messages']) for _, t in sent.values())
-    assert len(evening['skipped']) == 5 and calls['batch'] == 4
+    from news_prototype.editorial_preview import build_edition
+    options.update(review_cache={})
+    issue = build_edition(desk, 123, **options)
+    parts = store.read_edition(desk, 123, issue)
+    assert [part['body'] for part in parts] == [m.removeprefix('ПРЕДПРОСМОТР · ') for m in result['messages']]
+    assert sum(len(part['events']) for part in parts) == 10
+    before = calls.copy()
+    assert build_edition(desk, 123, **options) == issue and calls == before
+    pending = set(result['evidence'])
+    for index, part in enumerate(parts):
+        if index and delivery != 'full':
+            break
+        claim = store.claim_part(desk, 123, issue)
+        assert claim['body'] == part['body']
+        for key, version in part['events']:
+            pending.remove(key)
+            event = store.read_event(desk, key, version)
+            assert store.read_citations(desk, 123, issue, key) == result['evidence'][key]['claims']
+            assert store.read_citations(desk, 124, issue, key) is None
+            assert event['headline'] in claim['body'] and event['topic'] in SECTIONS
+            assert set(event['revisions']) == set(result['evidence'][key]['sources'])
+        if delivery == 'uncertain':
+            store.finish_part(desk, 123, claim['attempt'], 'uncertain')
+        else:
+            store.finish_part(desk, 123, claim['attempt'], 'sent', index + 1)
+    evening = build_edition(desk, 123, **(options | {'slot': 'evening'}))
+    assert calls == before
+    if delivery == 'full':
+        assert evening is None and not pending
+    else:
+        assert pending and evening != issue
+        assert store.claim_part(desk, 123, issue) is None
+        rest = store.read_edition(desk, 123, evening)
+        assert {k for part in rest for k, _ in part['events']} == pending
+        assert all(part['body'].startswith('Вечерняя газета') for part in rest)
+    assert not desk.execute('SELECT 1 FROM event_versions WHERE version > 1').fetchone()
 
 
 def test_bad_batch_never_caches_partial_or_misattributed_scores(desk):
@@ -570,6 +594,14 @@ async def test_worker_transport_scoped_read_only(tmp_path):
     worker.write_json(artifact, payload)
     url = '/preview/2026-01-02/morning'
     async with TestClient(TestServer(worker.preview_app(artifact, 123, secret))) as client:
+        assert (await client.get('/diagnostics')).status == 401
+        assert (await client.get('/diagnostics', headers=headers)).status == 404
+        diag = dict(started=NOW.isoformat(), result='collection_only')
+        worker.write_json(tmp_path / 'diagnostics.json', diag)
+        response = await client.get('/diagnostics', headers=headers)
+        assert await response.json() == diag and response.headers['Cache-Control'] == 'no-store'
+        assert (await client.post('/diagnostics', headers=headers)).status == 405
+        assert (await client.get('/snapshots', headers=headers)).status == 404
         assert (await client.get(url)).status == 401
         assert (await client.post(url, headers=headers)).status == 405
         assert (await client.get(url.replace('morning', 'evening'), headers=headers)).status == 404
@@ -577,6 +609,13 @@ async def test_worker_transport_scoped_read_only(tmp_path):
         assert await result.json() == payload and result.headers['Cache-Control'] == 'no-store'
         worker.write_json(artifact, payload | {'owner': 124})
         assert (await client.get(url, headers=headers)).status == 404
+    auth = {'Authorization': 'Bearer ' + 'b' * 64}
+    async with TestClient(TestServer(worker.preview_app(artifact, 123, secret, tone_secret='b' * 64))) as client:
+        assert await (await client.get('/tone', headers=auth)).text() == '1'
+        assert (await client.put('/tone/3', headers=headers)).status == 401
+        assert (await client.put('/tone/3', headers=auth)).status == 200
+        assert (await client.put('/tone/0', headers=auth)).status == 400
+        assert worker.read_tone(tmp_path) == '3'
     with pytest.raises(ValueError):
         await worker.read_preview('http://example.org', secret, 123, NOW.date(), 'morning')
 
@@ -596,7 +635,7 @@ async def test_worker_only_registers_dated_search_articles(desk, monkeypatch):
     assert desk.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
 
 
-@pytest.mark.parametrize('automatic', [True, False])
+@pytest.mark.parametrize('automatic', [True, False, 'search'])
 def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     from news_prototype import editorial_worker as worker, editorial_preview, editorial_store, article_fetch
     from unittest.mock import AsyncMock
@@ -611,7 +650,7 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
         return 'два игрока ' + ('описание игры от разработчика ' if 'studio' in url else 'впечатления журналиста ') * 12
     path = tmp_path / 'editorial.db'
     with editorial_store.open_store(path) as db:
-        for host in ('studio.example', 'press.example'):
+        for host in (['studio.example'] if automatic == 'search' else ['studio.example', 'press.example']):
             editorial_store.record_publication(db, dict(source_id=host, summary=article(host), title='Видеоигра «Маяк»',
                 url=f'https://{host}/release', published_at=now.isoformat()), observed_at=now)
     class OfflineModel(FixtureEditor):
@@ -627,14 +666,27 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     def run(action):
         return worker.run_job(action, tmp_path, cfg, network=True, model_key=key)
     assert run('shortlist')['attempts'] == 1
+    if automatic == 'search':
+        cfg.update(automatic_review=True, search_events=1, publishers={
+            'studio.example': dict(host='studio.example', author='Автор', primary=True),
+            'press.example': dict(host='press.example', authors=['Alice', 'Bob'], primary=False, allow_search=True)})
+        url = 'https://press.example/release'
+        meta = dict(author='Alice', canonical=url, published_at=now.isoformat(), article_markup=True,
+                    matched_article=dict(author='Alice', date=now.isoformat(), title='Обзор', url=url))
+        discover = AsyncMock(return_value=[dict(url=url, resolved_url=url, title='Обзор', text=article(url), metadata=meta)])
+        monkeypatch.setattr(editorial_preview, 'discover_evidence', discover)
     assert run('prepare')['total'] == 2
+    if automatic == 'search':
+        assert 'site:press.example' in discover.await_args.args[1]
+        worker.write_json(tmp_path / 'publishers.json', cfg['publishers'])
+        assert worker.audit_publishers(tmp_path)['events'] == {'ready_for_review': 1}
     pages = json.loads((tmp_path / 'sources.json').read_text())
     decisions = {k: dict(author='Автор', primary='studio' in v['url'], origin=v['url'], full_text=True,
                          digest=v['digest']) for k, v in pages.items()}
-    if automatic:
+    if automatic is True:
         cfg.update(automatic_review=True, publishers={host: dict(host=host, primary='studio' in host, author='Автор')
                    for host in ('studio.example', 'press.example')})
-    else:
+    elif not automatic:
         worker.write_json(tmp_path / 'decisions.json', decisions)
     assert run('preview')['parts'] == 1
     assert 'Маяк' in (tmp_path / 'preview.json').read_text()
@@ -767,7 +819,13 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
         assert report['catalog_error'] and report['groq']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
+    details = json.loads((tmp_path / 'diagnostics.json').read_text())
+    assert details['result'] == report['result'] and 'https://' not in str(details)
     if with_key:
+        assert details['snapshot'].isdigit() and details['documents'][0]['status'] == 'extraction_flags'
+        assert details['events'][0]['reasons'] == ['missing_documents']
+        assert list(details['usage'].values()) == [dict(known=1, calls=1, tokens=77)]
+        assert details['calls'][0]['key_number'] == 1
         assert report['model_calls'][0]['total_tokens'] == 77
         assert report['candidates']['Игры'] == 1 and report['skipped'] == {'missing_documents': 1}
     assert not (tmp_path / 'preview.json').exists()
@@ -1149,3 +1207,115 @@ def test_structured_navigation_not_another_article():
     assert parse([{'@type': 'WebSite'}, graph])
     assert not parse([graph, article])
     assert not parse([graph, {'articleBody': 'Hidden'}])
+
+
+@pytest.mark.asyncio
+async def test_publisher_replay_and_search_budget(tmp_path):
+    from news_prototype import editorial_store, editorial_worker as worker
+    url = 'https://studio.example/post'
+    text = 'Полное описание эксперимента. ' * 12
+
+    async def fetch(address, *, for_review):
+        return dict(metadata=dict(author='Alice', canonical=url, published_at=NOW.isoformat(),
+                                  article_markup=True), summary=text, resolved_url=url)
+
+    with editorial_store.open_store(tmp_path / 'editorial.db') as db:
+        ref = editorial_store.record_publication(db, dict(source_id='studio', title='Эксперимент',
+            summary=text, url=url, published_at=NOW.isoformat()), observed_at=NOW)
+        pages = await worker.prepare_sources(db, [ref], fetch=fetch)
+        groups = [dict(topic='science', reports=[dict(revision=ref)])]
+        press = dict(host='press.example', primary=False, allow_search=True, authors=['Desk'])
+        studio = dict(host='studio.example', primary=True, authors=['Alice', 'Bob'])
+        counts = Counter()
+        assert not worker.needs_search(db, groups, pages, {'press': press}, counts)
+        assert not worker.needs_search(db, groups, pages, {'studio': studio}, counts)
+        assert counts == {'missing_documents': 1, 'no_search_publisher': 1}
+        assert worker.needs_search(db, groups, pages, {'studio': studio, 'press': press}, counts) == groups
+    worker.write_json(tmp_path / 'sources.json', pages)
+    worker.write_json(tmp_path / 'selection.json', groups)
+    assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'missing_policy'
+    for names in (['*'], 'Alice', ['Bob'], ['Alice', None]):
+        worker.write_json(tmp_path / 'publishers.json', dict(studio=studio | dict(authors=names)))
+        assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'author_mismatch'
+    worker.write_json(tmp_path / 'publishers.json', dict(studio=studio))
+    result = worker.audit_publishers(tmp_path)
+    assert result['events'] == {'insufficient_corroboration': 1}
+    assert result['documents'][0]['status'] == 'primary'
+    assert text.strip() not in str(result) and not (tmp_path / 'preview.json').exists()
+
+
+def test_new_event_wins_limited_slot_only_for_owner_who_received_old_story(desk):
+    from news_prototype import editorial_selection as selection, editorial_store as store
+    first = publish(desk, 'old', 'Видеоигра v1')
+    options = dict(now=NOW, model='fixture', evaluate=rate, budget=2, per_topic=1)
+    groups, _ = selection.shortlist(desk, **options)
+    key = groups[0]['event_id']
+    store.record_event(desk, key, expected_version=0, headline='Игра', topic='games',
+                       revisions=[first], recorded_at=NOW)
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(body='Игра', events=[(key, 1)])])
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    second = publish(desk, 'new', 'Видеоигра v2')
+    options['evaluate'] = lambda *a: rate(*a) | {'score': 7}
+    for owner, ref in [(123, second), (124, first)]:
+        selected, _ = selection.shortlist(desk, owner=owner, **options)
+        assert selected[0]['reports'][0]['revision'] == ref
+
+
+def test_failed_freeze_rolls_back_events_and_allows_retry(desk):
+    import sqlite3
+    from news_prototype.editorial_preview import build_edition
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                   dossiers=demo_sources(desk), assessments=2, reviews=1, review_cache={})
+    desk.execute("CREATE TEMP TRIGGER refuse BEFORE INSERT ON edition_evidence BEGIN SELECT RAISE(ABORT,'fail'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        build_edition(desk, 123, **options)
+    for table in ('event_versions', 'event_claims', 'editions', 'edition_parts', 'archive_search'):
+        assert not desk.execute('SELECT 1 FROM ' + table).fetchone()
+    desk.execute('DROP TRIGGER refuse')
+    options.update(assessments=0, reviews=0)
+    assert build_edition(desk, 123, **options)
+
+
+def test_trial_trace_redacts_paths_and_distinguishes_network_failures():
+    import socket
+    import ssl
+    from news_prototype import editorial_diagnostics as diag
+    rows = []
+    with diag.capture(rows):
+        for exc in [socket.gaierror('private'), ssl.SSLError('private'), TimeoutError('private')]:
+            with pytest.raises(OSError), diag.request('article', url='https://example.org/private?token=private'):
+                raise exc
+        with diag.request('feed', source='one'):
+            diag.response(301)
+            diag.response(403)
+        for body in [b'<title>Just a moment...', b'{"isAccessibleForFree": false}']:
+            with diag.request('article'):
+                diag.inspect_body(body)
+    assert [r['error'] for r in rows[:3]] == ['dns', 'tls', 'timeout']
+    assert rows[3]['http'] == [301, 403] and rows[3]['redirects'] == 1
+    assert rows[4]['access_hint'] == 'possible_challenge' and rows[5]['access_hint'] == 'possible_paywall'
+    assert 'private' not in str(rows) and all(r['ms'] >= 0 for r in rows)
+    with diag.request('feed', source='unrelated'):
+        diag.response(200)
+    assert len(rows) == 6
+
+
+def test_local_snapshot_retention_replays_without_original_db(tmp_path, monkeypatch):
+    from news_prototype import editorial_diagnostics as diag, editorial_worker as worker, editorial_store
+    path = tmp_path / 'editorial.db'
+    with editorial_store.open_store(path) as db:
+        ref = publish(db, 'a', 'Видеоигра')
+    worker.write_json(tmp_path / 'sources.json', {ref: {'error': 'unavailable'}})
+    worker.write_json(tmp_path / 'selection.json', [dict(topic='games', reports=[dict(revision=ref)])])
+    worker.write_json(tmp_path / 'config.json', dict(token='private'))
+    expected = worker.audit_publishers(tmp_path)
+    snapshots = [diag.retain(tmp_path) for _ in range(5)]
+    assert sorted(p.name for p in (tmp_path / 'snapshots').iterdir()) == snapshots[-3:]
+    assert all('private' not in p.read_text() for p in (tmp_path / 'snapshots').glob('*/*'))
+    monkeypatch.setattr(diag, 'SNAPSHOT_LIMIT', 1)
+    assert diag.retain(tmp_path) == 'too_large'
+    path.unlink()
+    assert worker.audit_publishers(tmp_path, snapshot=snapshots[-1]) == expected
+    assert not path.exists()
+    with pytest.raises(ValueError):
+        worker.audit_publishers(tmp_path, snapshot='../')
