@@ -434,7 +434,7 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
             if stage == 'batch':
                 return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
                         for key, entry in reversed(list(data['entries'].items()))}
-            assert len(data["avoid_openings"]) == min((calls["review"] - 1) % 10, 8)
+            assert "avoid_openings" not in data and data["question"]
             docs = data['documents']
             title = docs['1']['text'].split(': ', 1)[1]
             return dict(headline=title, body='Длинная статья для проверки разбиения. ' * 10, material_update=False,
@@ -1941,10 +1941,10 @@ def test_trial_settings_migrate(tmp_path, monkeypatch, capsys):
     old.chmod(0o600)
     responses = iter(['', '', '', '', '123', 'a'*32, 'secret3'])
     monkeypatch.setattr(env.getpass, 'getpass', lambda _: next(responses))
-    monkeypatch.setattr('builtins.input', lambda _: 'FREE')
     env.setup(tmp_path)
     assert env.read(tmp_path)['GROQ_KEYS'] == 'secret1,secret2'
-    assert env.read(tmp_path)['NEWS_ART'] == 'FREE'
+    assert 'NEWS_ART' not in env.read(tmp_path)
+    assert env.accounts(env.read(tmp_path)) == [('a'*32, 'secret3')]
     assert 'secret' not in capsys.readouterr().out
     (tmp_path / '.env').chmod(0o644)
     with pytest.raises(ValueError):
@@ -1959,6 +1959,8 @@ async def test_artist_budget_and_cache(tmp_path, monkeypatch):
     monkeypatch.setenv('NEWS_ART_ROOT', str(tmp_path))
     fetch = AsyncMock(return_value=art.AVATAR.read_bytes())
     monkeypatch.setattr(art.image_providers, 'fetch_cloudflare', fetch)
+    monkeypatch.setattr(art, 'read', lambda _: dict(CLOUDFLARE_ACCOUNT_ID='a'*32 + ',' + 'b'*32,
+                                                  CLOUDFLARE_AI_TOKEN='first,second'))
     artist = art.Artist(tmp_path)
     post = dict(event='test', scene='A penguin emerges from a smartphone.')
     jpeg = await artist.draw(post)
@@ -1967,6 +1969,7 @@ async def test_artist_budget_and_cache(tmp_path, monkeypatch):
         assert await artist.draw(dict(post, event=str(i)))
     assert not await artist.draw(dict(post, event='last'))
     assert fetch.await_count == 9
+    assert [c.kwargs['credentials'][1] for c in fetch.await_args_list[:3]] == ['first', 'second', 'first']
 
 
 def test_owner_preview_isolated(tmp_path, monkeypatch):
@@ -1991,3 +1994,26 @@ def test_owner_preview_isolated(tmp_path, monkeypatch):
     pub.main()
     assert calls == ['getChat', 'sendRichMessage']
     assert not (root / 'channel-delivery.db').exists()
+
+
+def test_channel_memory_before_writing(desk, tmp_path):
+    import sqlite3
+    from news_prototype import editorial_preview as p, editorial_worker as w
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                   dossiers=demo_sources(desk), assessments=2, reviews=1)
+    post, = p.preview(desk, 123, **options)['posts']
+    with sqlite3.connect(tmp_path / 'channel-delivery.db') as journal:
+        journal.execute('CREATE TABLE posts(event TEXT PRIMARY KEY,status TEXT,message INTEGER)')
+        journal.executemany('INSERT INTO posts VALUES (?,?,?)', [(post['event'], 'sent', 3),
+                            ('uncertain', 'unknown', None), ('retry', 'rejected', None)])
+    blocked, history = w.channel_memory(tmp_path)
+    assert blocked == {post['event'], 'uncertain'} and not history
+    paper = p.preview(desk, 123, blocked=blocked, **options)
+    assert not paper['posts'] and paper['stats']['channel_skipped'] == 1
+
+
+def test_alkokula_brief():
+    from news_prototype.alkokula_style import question
+    assert 'участники' in question('games', 'ModDB: лучшие модификации')
+    assert 'называется' in question('github', 'Image resizer')
+    assert 'подтверждено' in question('technology', 'Утечка в тестовой среде')

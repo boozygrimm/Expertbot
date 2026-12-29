@@ -160,9 +160,9 @@ async def _cloudflare_http_error(response):
     return _cloudflare_failure(response.status, payload)
 
 
-async def fetch_cloudflare(prompt, *, reference=None):
-    account = os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip()
-    token = os.getenv('CLOUDFLARE_AI_TOKEN', '').strip()
+async def fetch_cloudflare(prompt, *, reference=None, credentials=None):
+    account, token = credentials if credentials is not None else (
+        os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip(), os.getenv('CLOUDFLARE_AI_TOKEN', '').strip())
     if not re.fullmatch(r'[0-9a-fA-F]{32}', account) or not token:
         raise ImageProviderError('not configured')
     form = aiohttp.FormData()

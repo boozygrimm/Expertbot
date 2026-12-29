@@ -16,6 +16,7 @@ mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
 case "${1:-}" in
+    trace) exec "$py" -m news_prototype.editorial_worker trace --root "$root/state" --snapshot "${2:-}" ;;
     setup|keys|status) exec "$py" -m news_prototype.editorial_env "$root" "$1" ;;
 esac
 if [[ ${1:-} == art-test ]]; then

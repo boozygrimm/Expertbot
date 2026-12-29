@@ -12,6 +12,7 @@ import json
 import re
 
 from key_rotation import Rotation
+from news_prototype import alkokula_style as voice
 from news_prototype import article_fetch, editorial_selection as selection, editorial_store as store
 from news_prototype.owner_discovery import canonical_url
 
@@ -23,12 +24,12 @@ ASSESS = selection.INTEREST + ('Оцени значимость, а не поп�
           'tags (до 10 строк), summary, reason, identity (три короткие строки на английском: '
           'субъект, действие, уникальный эпизод с датой или версией; при сомнении null). '
           'summary и reason только по-русски, без тавтологии и домыслов. Для рекламы, неверной темы и неподтверждённых слухов ставь ниже 7. ')
-REVIEW = (
-    'Ты Алкокула пера и ни пуха, главный редактор персональной газеты. Старый газетчик, любопытный скептик. Уважаешь инженеров, не веришь рекламным эпитетам. Не представляйся, не шути про спиртное по расписанию. Если history уместна, припомни прежний заголовок, не придумывай прошлых событий. Для шуток используй слова, а не вымышленные цифры. Расскажи новость приятелю за кофе так, чтобы он дочитал, даже если '
-    'вчера ему было плевать на эту тему. Найди в событии деталь, за которую цепляется воображение. '
-    'Начни с неё, с узнаваемой сцены или с самого события. Объясняй сложное на пальцах. '
-    'Пиши цельный текст в своём ритме: короткой истории хватит пары фраз, интересную разверни. '
-    'Не пиши подводку к собственной статье, не повторяй заголовок и не подводи обязательный итог. '
+REVIEW = voice.PERSONA + (
+    'Напиши от своего лица самостоятельную газетную статью. Ответь по существу на question, не печатай вопрос как задание. '
+    'Заголовок исходника title — ориентир, факты бери из documents. Сохрани имена, названия, результаты и важные детали. '
+    'Если есть только анонс, честно и коротко сообщи, что известно. Не заменяй недостающие подробности остротами. '
+    'Увлекательную историю раскрой подробно. Отделяй мнение от фактов, обещания от проверенных результатов. '
+    'Не ручайся за безопасность программ. Пиши короткими абзацами без разметки. '
     'Верни headline (короткий заголовок) и body (строка готовой статьи, абзацы разделены переносами, '
     'без заголовка, подписей, ссылок и дисклеймера). Это всё, что увидит читатель от тебя. '
     'Если версии расходятся, расскажи о разногласии без выбора победителя. '
@@ -552,34 +553,16 @@ def _prose(value, limit):
 
 
 TONES = {
-    '1': ('Ирония', 'Живая насмешка: найди парадокс в фактах и обыграй его сухой бытовой аналогией.'),
-    '2': ('Ехидство', 'Будь язвительнее: столкни обещание с результатом, дай колкий заголовок и разверни контраст.'),
-    '3': ('Сатира', 'Дерзкая сатира: доведи логику ситуации до абсурда в явной метафоре. Не щади и саму редакцию.'),
+    '1': ('Ирония', 'Живая насмешка: лёгкая, ненавязчивая ирония.'),
+    '2': ('Ехидство', 'Будь язвительнее, если есть за что.'),
+    '3': ('Сатира', 'Дерзкая сатира, когда тема позволяет.'),
 }
 
 
 def writing_style(tone):
     if not isinstance(tone, str) or tone not in TONES:
         raise ValueError('Неизвестный тон газеты')
-    return ('Хулиганство — характер рассказчика во всей статье, включая body. ' + TONES[tone][1] +
-            ' Будь уверенным, находчивым и своим в доску. Можно подколоть читателя за знакомую привычку, '
-            'а ещё лучше — признаться, что редакция ничем не лучше. После удачной шутки не возвращайся '
-            'к языку пресс-релиза. Ориентир: выращивают ёлки из клеток — глядишь, на ёлочном базаре '
-            'появится премиальная табличка «Из семечка. Без ГМО». Не копируй пример и не повторяй приём '
-            'в каждой статье. Не выдавай фантазию за факт, шутку источника за статистику или чужую реплику. '
-            'Не шути через силу и над пострадавшими. О трагедиях говори по-человечески. ')
-
-
-WRITING = {
-    'science': 'Отличай обзор работ от открытия. Для шутки представь бытовое следствие открытия, явно условное, не научный вывод.',
-    'technology': 'При инциденте объясни назначение сервиса, границы доступа, кого затронуло, что известно о данных и мерах. Раскрой подробности из материалов, не додумывай ущерб.',
-    'github': 'Начни с конкретной задачи пользователя: что он делает вручную и что берёт на себя программа. Без метафор в заголовке, анкеты из версии и лицензии и перечня аббревиатур.',
-    'games': 'Пиши живо, как игрок игроку. Обыграй знакомую игровую привычку. Отличай бесплатные выходные от релиза, гиперболу от статистики.',
-}
-
-
-LEADS = ('сразу с события', 'с неожиданной детали', 'с короткого вопроса',
-         'с бытовой сценки', 'с парадокса', 'с сухой новости, а затем смени интонацию')
+    return voice.TONE + TONES[tone][1] + ' '
 
 
 def _passages(text):
@@ -611,13 +594,15 @@ def _citation(value, passages):
     return value  # Old literal citations must still match, including cached responses.
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, openings):
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
             'previous': list(previous['claims']) if previous else []}
+    title = db.execute('SELECT title FROM publications WHERE revision=?', (group['reports'][0]['revision'],)).fetchone()[0]
+    data.update(title=title, question=voice.question(group['topic'], title))
     passages = {n: _passages(doc['text']) for n, doc in data['documents'].items()}
     for n, parts in passages.items():
         data['documents'][n]['text'] = '\n'.join(f'[{i}] {part}' for i, part in enumerate(parts, 1))
@@ -627,19 +612,20 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
             title = db.execute('SELECT title FROM publications WHERE revision=?', (row['revision'],)).fetchone()[0]
             if subject.casefold() in title.casefold():
                 data['history'] = store.history_context(db, owner, group['topic'], subject, now, group['event_id'])
+                for item in channel_history:
+                    if (item['topic'] == group['topic'] and item['event'] != group['event_id']
+                            and len(subject) >= 4 and subject.casefold() in item['headline'].casefold()
+                            and len(data['history']) < 2):
+                        data['history'].append(dict(day=item['day'], headline=item['headline']))
                 stats['history_hits'] += len(data['history'])
                 break
-    prompt = RULES + REVIEW + style + WRITING[group['topic']] + ARCHIVE
+    prompt = RULES + REVIEW + style + ARCHIVE
     prompt += (' В том же JSON добавь scene: до 45 английских слов для художника. Одна смешная '
                'зримая сцена по конкретной детали статьи, не пересказ. Без акулы, текста, ссылок и сложных '
                'манипуляций руками. Для трагедий и чувствительных тем оставь пустую строку.')
     # Moving a finished article to another slot must not cause a second paid-in-quota review.
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-    data['avoid_openings'] = openings[-8:]
-    prompt += (' В этом материале начни ' + LEADS[len(openings) % len(LEADS)] +
-               '. Не начинай с «Представь». В avoid_openings только уже использованные начала, не повторяй их. '
-               'Пиши короткими абзацами по одной мысли, без разметки. Эмодзи только по смыслу, не для украшения. Чередуй длины абзацев, не вставляй дежурные реплики про инженеров и редакцию.')
     cached = cache.get(fingerprint)
     if cached is None:
         if getattr(model, 'stopped', False) is True:
@@ -729,7 +715,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     attribution = 'Источник' if len(links) == 1 else 'Источники'
     lines.append(attribution + ': ' + ' · '.join(links))
     story = '\n'.join(lines)
-    evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
+    evidence[group['event_id']] = dict(headline=headline, question=data['question'], claims=claims, prior=prior, topic=group['topic'],
         caveats=report['caveats'], disputed=report['disputed'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
     writer = cached.get('_writer', 'cache') if cached else getattr(model, 'writer', model.model)
@@ -744,7 +730,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     return story, []
 
 
-def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False):
+def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False, blocked=()):
     def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
@@ -772,7 +758,7 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, re
         return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, owner=owner, model=model.model, budget=assessments,
-        resilient=resilient, stopped=lambda: getattr(model, 'stopped', False) is True,
+        resilient=resilient, blocked=blocked, stopped=lambda: getattr(model, 'stopped', False) is True,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
 
@@ -805,14 +791,14 @@ def preview(db, owner, **options):
 
 
 def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1, review_cache=None, tone='1'):
+            assessments=0, reviews=0, batch_size=1, review_cache=None, tone='1', blocked=(), channel_history=()):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
     style = writing_style(tone)
     dossiers = dossiers or {}
     documents = documents or {}
     if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
         raise ValueError('Неверные параметры предпросмотра')
-    groups, stats = select_groups(db, now=now, owner=owner, model=model, assessments=assessments, batch_size=batch_size)
+    groups, stats = select_groups(db, now=now, owner=owner, model=model, assessments=assessments, batch_size=batch_size, blocked=blocked)
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     if draft:
         header = 'ПРЕДПРОСМОТР · ' + header
@@ -821,7 +807,6 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
     cache = {} if review_cache is None else review_cache
     coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
     posts = []
-    openings = []
     sections = {topic: [] for topic in SECTIONS}
     for group in groups:
         key = group['event_id']
@@ -843,7 +828,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, openings)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history)
         except KeyError:
             skipped[key] = ['review_reference']
             continue
@@ -857,7 +842,6 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             skipped[key] = problems
             continue
         evidence[key]['base_version'] = current['version'] if current else 0
-        openings.append(' '.join(story.splitlines()[1].split()[:7])[:90])
         sections[group['topic']].append((key, story))
     for topic, label in SECTIONS.items():
         first = True

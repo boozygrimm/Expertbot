@@ -22,9 +22,17 @@ def validate(name, value):
                 CF[0]: r'[a-fA-F0-9]{32}'}
     if name in FIXED and value == FIXED[name]:
         return value
-    if name not in EXTRA or not re.fullmatch(patterns.get(name, r'[A-Za-z0-9._~-]+'), value, re.ASCII):
+    parts = [v.strip() for v in value.split(',')] if name in CF else [value]
+    if name not in EXTRA or not all(re.fullmatch(patterns.get(name, r'[A-Za-z0-9._~-]+'), v, re.ASCII) for v in parts):
         raise ValueError('Неверное поле или формат .env')
-    return value
+    return ','.join(parts)
+
+
+def accounts(values):
+    ids, tokens = (values[k].split(',') if values.get(k) else [] for k in CF)
+    if len(ids) != len(tokens) or len(set(v.lower() for v in ids)) != len(ids):
+        raise ValueError('Проверьте пары Cloudflare')
+    return list(zip(ids, tokens))
 
 
 def read(root):
@@ -54,6 +62,7 @@ def setup(root, edit=False):
         values.update({k: ','.join(v) for k, v in key_settings(root / 'config').items()})
     values['NEWS_CHANNEL'] = FIXED['NEWS_CHANNEL']
     print('Скрытый ввод. Enter — оставить, минус — удалить. Несколько ключей через запятую.')
+    print('Cloudflare: только бесплатные аккаунты без перерасхода. ID и токены в одинаковом порядке.')
     with warnings.catch_warnings():
         warnings.simplefilter('error', getpass.GetPassWarning)
         for name in (*KEY_FIELDS, *EXTRA):
@@ -70,12 +79,10 @@ def setup(root, edit=False):
                         print('Проверьте формат:', name)
                         continue
                 break
-    if not all(values.get(k) for k in CF) or (not first and any(values.get(k) != read(root).get(k) for k in CF)):
-        values.pop('NEWS_ART', None)
-    if all(values.get(k) for k in CF) and (edit or not values.get('NEWS_ART')):
-        values.pop('NEWS_ART', None)
-        if input('Только Workers Free без платного перерасхода. Включить рисунки? FREE: ').strip() == 'FREE':
-            values['NEWS_ART'] = 'FREE'
+    values.pop('NEWS_ART', None)  # legacy FREE, images policy now lives in channel.json
+    if sum(bool(values.get(k)) for k in CF) == 1:
+        sys.exit('Для Cloudflare укажите и ID, и токен либо удалите оба через ./news keys.')
+    accounts(values)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         path = Path(tmp) / 'settings'
         with path.open('w') as out:
@@ -94,7 +101,7 @@ if __name__ == '__main__':
         settings = read(folder)
         if not settings:
             print('Сначала ./news setup')
-        for field in (*KEY_FIELDS, *EXTRA, 'NEWS_ART'):
+        for field in (*KEY_FIELDS, *EXTRA):
             print(field, len(settings[field].split(',')) if field in settings else '—')
     except (Exception, KeyboardInterrupt) as exc:
         sys.exit('Настройка остановлена. Проверьте права и формат: ' + type(exc).__name__)

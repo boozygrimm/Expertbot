@@ -100,7 +100,7 @@ def _assessment(data):
 
 
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
-              batch_size=1, stopped=None, owner=None, resilient=False):
+              batch_size=1, stopped=None, owner=None, resilient=False, blocked=()):
     """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
     if type(batch_size) is not int or not 1 <= batch_size <= 5:
         raise ValueError('Размер пакета от 1 до 5')
@@ -203,6 +203,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         groups[event_id].append(result | {'revision': ref, 'topic': topic, 'url': row['url']})
     candidates = []
     for event_id, reports in groups.items():
+        if event_id in blocked:
+            stats['channel_skipped'] += 1
+            continue
         reports.sort(key=lambda x: (-x['score'], -x['confidence'], x['revision']))
         best = reports[0]
         if best['score'] < threshold:

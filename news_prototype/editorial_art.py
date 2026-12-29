@@ -9,6 +9,7 @@ import tempfile
 
 from PIL import Image, ImageDraw
 from handlers import image_providers
+from news_prototype.editorial_env import accounts, read
 from news_prototype.news_image_codec import make_thumbnail
 
 AVATAR = Path(__file__).with_name('alkokula.jpg')
@@ -32,6 +33,21 @@ class Artist:
         self.enabled = os.getenv('NEWS_ART_ROOT') == str(root.resolve())
         self.folder = root.parent / 'illustrations' / 'events'
         self.calls = 0
+        self.root = root.parent
+
+    def select_account(self, day):
+        pool = accounts(read(self.root))
+        cursor = self.folder / 'cursor'
+        start = int(cursor.read_text()) if cursor.exists() else 0
+        for i in range(len(pool)):
+            index = (start + i) % len(pool)
+            pair = pool[index]
+            key = sha256(pair[0].lower().encode()).hexdigest()
+            pause = self.folder / (day.name + '-' + key + '.pause')
+            if not pause.exists():
+                cursor.write_text(str(index + 1))
+                return pair, pause
+        return None, None
 
     async def draw(self, post):
         if not self.enabled:
@@ -55,9 +71,19 @@ class Artist:
         if reference:
             prompt += (' Include the same smirking blue shark reporter from input image 0 reacting to this scene. '
                        'Adapt his outfit to the setting. Keep the main action visible.')
+        credentials, pause = self.select_account(day)
+        if not credentials:
+            return ''
         attempt.touch(exist_ok=False)
         self.calls += 1
-        raw = await image_providers.fetch_cloudflare(prompt, reference=reference)
+        try:
+            raw = await image_providers.fetch_cloudflare(prompt, reference=reference, credentials=credentials)
+        except image_providers.ImageProviderError as exc:
+            if str(exc).startswith(('HTTP 429 category=http_availability ', 'HTTP 401 category=http_availability ')):
+                pause.touch()
+                print('Cloudflare: пауза аккаунта до следующих суток UTC, без повтора рисунка.')
+                return ''
+            raise
         jpeg = make_thumbnail(raw)
         if role == 3:
             jpeg = cameo(jpeg)

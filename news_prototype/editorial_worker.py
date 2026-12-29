@@ -167,6 +167,25 @@ def _matches_project(url, text):
                for part in repo.split('/'))
 
 
+def channel_memory(root):
+    import sqlite3
+    from contextlib import closing
+    path = root / 'channel-delivery.db'
+    if not path.is_file():
+        return set(), []
+    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'posts' not in tables:
+            return set(), []
+        blocked = {r[0] for r in db.execute("SELECT event FROM posts WHERE status != 'rejected'")}
+        history = []
+        if 'headlines' in tables:
+            history = [dict(r) for r in db.execute("""SELECT h.* FROM headlines h JOIN posts USING(event)
+                WHERE status='sent' ORDER BY message DESC LIMIT 500""")]
+        return blocked, history
+
+
 def trial_publishers(root):
     """Optional stricter rules for individual sources, not an admission list."""
     path = root / 'publishers.json'
@@ -858,7 +877,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 clients['openrouter'] = model
             model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
-                groups, stats = editorial_preview.select_groups(db, now=now, model=model, owner=config.get('owner'),
+                blocked = channel_memory(root)[0] if 'channel' in config else ()
+                groups, stats = editorial_preview.select_groups(db, now=now, model=model, blocked=blocked, owner=config.get('owner'),
                     assessments=config['assessments'], batch_size=5, resilient='channel' in config)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
@@ -879,7 +899,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             extras.update({ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()})
             cache_path = root / 'review-cache.json'
             cache = _load(cache_path) if cache_path.is_file() else {}
-            result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
+            blocked, history = channel_memory(root) if 'channel' in config else ((), ())
+            result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
                 tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             write_json(root / 'evidence.json', result['evidence'])
             write_json(cache_path, dict(list(cache.items())[-40:]))
@@ -1158,7 +1179,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('trace', 'read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--snapshot')
@@ -1181,6 +1202,16 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'trace':
+        needle = (args.snapshot or '').casefold()
+        pages = _load(root / 'sources.json')
+        for item in _load(root / 'evidence.json').values():
+            texts = [pages[r]['text'] for r in item['sources'] if r in pages]
+            if needle and not any(needle in t.casefold() for t in [item['headline'], *texts]):
+                continue
+            print(json.dumps(dict(headline=item['headline'], question=item.get('question'),
+                                  documents=texts if needle else list(map(len, texts))), ensure_ascii=False))
+        return
     if args.action == 'read':
         print(read_paper(root))
         return
@@ -1208,8 +1239,7 @@ def main():
             values = read(args.key_dir.parent)
             settings = ({k: _parse_keys(k, values[k]) for k in KEY_FIELDS if k in values}
                         if values else key_settings(args.key_dir))
-            if args.multi and values.get('NEWS_ART') == 'FREE' and all(values.get(k) for k in CF):
-                os.environ.update({k: values[k] for k in CF})
+            if args.multi and all(values.get(k) for k in CF):
                 os.environ['NEWS_ART_ROOT'] = str(root.resolve())
             key = ','.join(settings.get('OPENROUTER_KEYS', []))
             print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))

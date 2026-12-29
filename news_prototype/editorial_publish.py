@@ -94,6 +94,8 @@ def publish(root, db, call, cid, confirm):
     plan = json.loads((root / 'channel-plan.json').read_text())
     if plan.get('dry_run') is not True or not 1 <= len(plan['items']) <= 22:
         raise ValueError('Нет пробного выпуска')
+    db.execute('CREATE TABLE IF NOT EXISTS headlines(event TEXT PRIMARY KEY, day TEXT, topic TEXT, headline TEXT)')
+    topics = {}
     pending = {}
     print('Выпуск', plan['day'], '· сейчас, без звука, включая резерв. Без оглавлений.')
     for item in plan['items']:
@@ -106,6 +108,7 @@ def publish(root, db, call, cid, confirm):
         if row and row[0] != 'rejected':
             print('Уже опубликовано:' if row[0] == 'sent' else 'Проверить вручную, повтор запрещён:', item['id'], row[1])
             continue
+        topics[event] = item['topic']
         pending[event] = prepare(item)
         print(item['id'], json.dumps(pending[event][0], ensure_ascii=False), '·', item['image'])
     if not pending or not confirm(len(pending)):
@@ -123,6 +126,8 @@ def publish(root, db, call, cid, confirm):
                 ON CONFLICT(event) DO UPDATE SET status='unknown' WHERE posts.status='rejected'""", (event,))
             if not changed.rowcount:
                 continue
+            db.execute('INSERT OR REPLACE INTO headlines VALUES (?,?,?,?)',
+                       (event, plan['day'], topics[event], pending[event][0]))
         try:
             result = call('sendRichMessage', dict(chat_id=cid, rich_message=rich, disable_notification='true'), files)
         except Rejected:
