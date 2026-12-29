@@ -120,6 +120,7 @@ async def section_content(section):
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),
+            ('🌶 Хулиганство газеты', 'news_panel:tone'),
             ('🎬 Статус видео', 'owner_tools:trial_status'),
             ('🗃 Ручные новости и старые дайджесты', 'legacynews:home'),
         ]
@@ -131,6 +132,32 @@ async def section_content(section):
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', back_label='‹ Новости', refresh='news_panel:' + section)
     return text, builder.as_markup()
+
+
+async def render_tone(message, level):
+    from news_prototype.editorial_preview import TONES
+    from news_prototype.editorial_worker import panel_tone
+    try:
+        current = await panel_tone(level)
+    except Exception as exc:
+        logger.warning('Настройка газеты недоступна: %s', type(exc).__name__)
+        current = None
+    status = ('Выбрано: ' + TONES[current][0] if current else
+              'Нет связи с редакцией. Обнови экран, чтобы проверить настройку.')
+    text = ('Пульт › Новости › Настройки › 🌶 Хулиганство газеты\n' + status +
+            '\n\nВ Mindustry исправили поджог зданий лечебным лазером. Как об этом написать?'
+            '\n\n1 · Ирония — В Mindustry починили здравоохранение. Нет здания — нет и повреждений.'
+            '\n\n2 · Ехидство — Лечебный лазер больше не поджигает здания. А ведь как удобно было: один луч — и пациенту уже ничего не нужно.'
+            '\n\n3 · Сатира — У медицины отобрали огнемёт. Теперь, чтобы выписать здание, придётся его вылечить.'
+            '\n\nДля следующих заметок. Проверка фактов и видеосценарии не меняются.')
+    builder = InlineKeyboardBuilder()
+    if current:
+        for key, (label, _) in TONES.items():
+            builder.button(text=('✓ ' if key == current else '') + key + ' · ' + label,
+                           callback_data='news_panel:tone:' + key)
+    builder.adjust(1)
+    add_nav(builder, back='news_panel:settings', refresh='news_panel:tone')
+    await edit_panel(message, text, builder.as_markup())
 
 
 async def render_section(message, section):
@@ -250,6 +277,13 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
     if state and action in ('home', 'new', 'close', 'list', 'drafts', 'programs', 'discover', 'collection', 'scripts', 'editions', 'settings'):
         await state.clear()
     try:
+        if action == 'tone':
+            await callback.answer()
+            if state:
+                await state.clear()
+            if len(parts) in (2, 3):
+                await render_tone(callback.message, parts[2] if len(parts) == 3 else None)
+            return
         if action == 'new':
             await callback.answer()
             await open_owner_panel(callback.message)

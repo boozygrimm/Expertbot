@@ -351,7 +351,25 @@ def _prose(value, limit):
     return text
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews):
+TONES = {
+    '1': ('Ирония', 'Живая насмешка: найди парадокс в фактах и обыграй его сухой бытовой аналогией.'),
+    '2': ('Ехидство', 'Будь язвительнее: столкни обещание с результатом, дай колкий заголовок и разверни контраст.'),
+    '3': ('Сатира', 'Дерзкая сатира: доведи логику ситуации до абсурда в явной метафоре. Не щади и саму редакцию.'),
+}
+
+
+def writing_style(tone):
+    if not isinstance(tone, str) or tone not in TONES:
+        raise ValueError('Неизвестный тон газеты')
+    return (' Только для headline, background и impact: ' + TONES[tone][1] +
+            ' Минимум — ирония, а не пресс-релиз. Ориентир: лечебный лазер поджигал здания — '
+            '«Нет здания — нет и повреждений». Не копируй пример. Меняй приёмы, не заканчивай '
+            'каждую заметку шуткой. Без персонажа, фирменных фраз и рекламы. Высмеивай нелепость, '
+            'не пострадавших; о трагедиях пиши сдержанно. Не выдумывай мотивы, реплики и детали. '
+            'Отделяй комментарий от фактов. В claims, цитатах и оценке изменений никакой иронии. ')
+
+
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style):
     prior = store.last_delivered(db, owner, group['event_id'])
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
@@ -359,7 +377,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews):
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
             'previous': list(previous['claims']) if previous else []}
-    prompt = RULES + REVIEW + selection.PROFILES[group['topic']]
+    prompt = RULES + REVIEW + style + selection.PROFILES[group['topic']]
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     cached = cache.get(fingerprint)
@@ -455,8 +473,9 @@ def source_problem(db, group, docs):
 
 
 def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1, review_cache=None):
+            assessments=0, reviews=0, batch_size=1, review_cache=None, tone='1'):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
+    style = writing_style(tone)
     dossiers = dossiers or {}
     documents = documents or {}
     if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
@@ -484,7 +503,7 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, article_fetch.ArticleError):
             skipped[key] = ['review_failed']
             continue

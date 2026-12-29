@@ -402,8 +402,17 @@ def _auth(secret):
     return 'Bearer ' + secret
 
 
-def preview_app(path, owner, secret):
-    """Serve one fixed artifact only. No job submission, file paths or network actions."""
+def read_tone(root):
+    try:
+        tone = json.loads((root / 'tone.json').read_text())
+    except FileNotFoundError:
+        return '1'
+    editorial_preview.writing_style(tone)
+    return tone
+
+
+def preview_app(path, owner, secret, *, tone_secret=None):
+    """Serve a fixed artifact and optionally one preference. No job submission, file paths or network actions."""
     expected = _auth(secret).encode()
     async def read(request):
         if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
@@ -420,15 +429,53 @@ def preview_app(path, owner, secret):
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
     app = web.Application()
     app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
+    if tone_secret is not None:
+        token = _auth(tone_secret).encode()
+        if token == expected:
+            raise ValueError('Для настройки нужен отдельный ключ')
+
+        async def preference(request):
+            if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), token):
+                raise web.HTTPUnauthorized()
+            if request.method == 'PUT':
+                level = request.match_info['level']
+                if level not in editorial_preview.TONES:
+                    raise web.HTTPBadRequest()
+                write_json(path.parent / 'tone.json', level)
+            return web.Response(text=read_tone(path.parent), headers={'Cache-Control': 'no-store'})
+
+        app.router.add_get('/tone', preference, allow_head=False)
+        app.router.add_put('/tone/{level}', preference)
     return app
 
 
-async def read_preview(base_url, secret, owner, day, slot):
-    """Render side. One authenticated GET, no redirects, retries or dispatch."""
+def _validate_host(base_url):
     parsed = urlsplit(base_url)
     if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
             or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
         raise ValueError('Нужен HTTPS-адрес редакции')
+
+
+async def panel_tone(level=None):
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    if level is not None and level not in editorial_preview.TONES:
+        raise ValueError('Неверный уровень')
+    url = base.rstrip('/') + '/tone' + (('/' + level) if level else '')
+    headers = {'Authorization': _auth(os.getenv('NEWS_TONE_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=False) as session:
+        async with session.request('PUT' if level else 'GET', url, headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Редакция не ответила')
+            value = (await response.content.readexactly(1)).decode()
+            if await response.content.read(1) or value not in editorial_preview.TONES or (level and level != value):
+                raise ValueError('Нет подтверждения настройки')
+            return value
+
+
+async def read_preview(base_url, secret, owner, day, slot):
+    """Render side. One authenticated GET, no redirects, retries or dispatch."""
+    _validate_host(base_url)
     if type(day) is not date or slot not in ('morning', 'evening'):
         raise ValueError('Неверный выпуск')
     url = f'{base_url.rstrip("/")}/preview/{day.isoformat()}/{slot}'
@@ -647,7 +694,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             cache_path = root / 'review-cache.json'
             cache = _load(cache_path) if cache_path.is_file() else {}
             result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
-                batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+                tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             write_json(root / 'evidence.json', result['evidence'])
             write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
@@ -910,7 +957,9 @@ def main():
         print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))
         return
     if args.action == 'serve':
-        app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'))
+        key = root / 'tone.key'
+        app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'),
+                          tone_secret=_secret(key) if key.exists() else None)
         web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
         return
     if args.action != 'status':

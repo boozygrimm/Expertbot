@@ -420,11 +420,14 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     publish(desk, 'routine1', '10 Смартфон minor')
     publish(desk, 'routine2', '11 Видеоигра minor')
 
+    prompts = []
+
     class BatchEditor:
         model = 'batch-example'
 
         def __call__(self, stage, prompt, data):
             calls[stage] += 1
+            prompts.append((stage, prompt))
             if stage == 'batch':
                 return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
                         for key, entry in reversed(list(data['entries'].items()))}
@@ -442,7 +445,9 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     assert len(result['messages']) > 1 and result['stats']['included'] == 10
     assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
     assert all(label in '\n'.join(result['messages']) for label in SECTIONS.values())
-    repeat = preview(desk, 123, **options)
+    assert all(('Живая насмешка' in prompt) == (stage == 'review') for stage, prompt in prompts)
+    repeat = preview(desk, 123, tone='3', **options)
+    assert 'Дерзкая сатира' in prompts[-1][1]
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
     assert all(c['included'] == 2 for c in result['coverage'].values())
@@ -577,6 +582,13 @@ async def test_worker_transport_scoped_read_only(tmp_path):
         assert await result.json() == payload and result.headers['Cache-Control'] == 'no-store'
         worker.write_json(artifact, payload | {'owner': 124})
         assert (await client.get(url, headers=headers)).status == 404
+    auth = {'Authorization': 'Bearer ' + 'b' * 64}
+    async with TestClient(TestServer(worker.preview_app(artifact, 123, secret, tone_secret='b' * 64))) as client:
+        assert await (await client.get('/tone', headers=auth)).text() == '1'
+        assert (await client.put('/tone/3', headers=headers)).status == 401
+        assert (await client.put('/tone/3', headers=auth)).status == 200
+        assert (await client.put('/tone/0', headers=auth)).status == 400
+        assert worker.read_tone(tmp_path) == '3'
     with pytest.raises(ValueError):
         await worker.read_preview('http://example.org', secret, 123, NOW.date(), 'morning')
 
