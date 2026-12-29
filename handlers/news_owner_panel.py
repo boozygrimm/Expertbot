@@ -116,7 +116,7 @@ async def section_content(section):
         active = await owner_trial.drafts_enabled(db.db)
         text = (section_title('⚙️', 'Настройки новостей', 'Пульт', 'Новости') + '\n\nПодготовка сценариев: '
                 + ('включена.' if active else 'выключена.')
-                + '\nНастройки общей подборки и её автоотбора находятся внутри неё.')
+                + '\nНастройки общей подборки и её автосбора находятся внутри неё.')
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),

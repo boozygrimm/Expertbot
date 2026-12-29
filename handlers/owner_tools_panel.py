@@ -892,11 +892,11 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                 try:
                     changed = await general_auto.set_enabled(db.db, True, expected_version=data['version'])
                 except ValueError:
-                    await message.answer('Автоотбор не включён: нужны работающий режим сценариев и настроенные ключи Gemini и Groq.', parse_mode=None)
+                    await message.answer('Не удалось включить автосбор. Открой настройки заново.', parse_mode=None)
                 else:
                     await message.answer(
-                        'Автоотбор включён. Рендер и публикация по-прежнему требуют отдельного решения.'
-                        if changed else 'Подтверждение устарело. Открой настройки автоотбора заново.',
+                        'Автосбор включён. Сценарии и видео не запускаются.'
+                        if changed else 'Подтверждение устарело. Открой настройки автосбора заново.',
                         parse_mode=None, reply_markup=general_news_panel.home_markup())
             elif name == 'general_run_once':
                 from handlers import general_news_panel

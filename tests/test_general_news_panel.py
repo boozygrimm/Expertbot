@@ -54,7 +54,7 @@ async def click(ctx, data):
 async def test_navigation_and_source_disable_restore(context):
     c = context
     await click(c, 'gnews:home')
-    assert 'Автоотбор выключен' in c.message.edit_text.await_args.args[0]
+    assert 'Автосбор выключен' in c.message.edit_text.await_args.args[0]
     await click(c, 'gnews:sources:0')
     source = button(c.message, 'N + 1')
     assert len(source.encode()) <= 64
@@ -172,7 +172,7 @@ async def test_poll_only_after_explicit_button(context):
 async def test_automatic_mode_requires_one_use_confirmation_and_can_be_disabled(context):
     from news_prototype import general_auto
     c = context
-    with patch.object(general_auto, 'keys_ready', return_value=True):
+    with patch.object(general_auto, 'keys_ready', return_value=False), patch.object(owner_trial, "drafts_enabled", AsyncMock(return_value=False)):
         await click(c, 'gnews:auto')
         assert '10' in c.message.edit_text.await_args.args[0]
         await click(c, 'gnews:autoon')

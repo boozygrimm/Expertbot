@@ -73,7 +73,9 @@ class AsyncDiscoveryTests(unittest.IsolatedAsyncioTestCase):
             return RSS
         with patch.object(discovery, '_fetch', side_effect=fetch):
             items, failed = await discovery.collect(now=NOW)
-        self.assertEqual(len(started), 5)
+        self.assertCountEqual(started, [url for _, url in discovery.SOURCES.values()])
+        for item in items:
+            self.assertEqual(set(item), {'source', 'title', 'url', 'published_at'})
         self.assertEqual(failed, ['Decrypt'])
         self.assertEqual({item['url'] for item in items}, {'https://t.me/SenseiDurova/42', 'https://example.com/news'})
 

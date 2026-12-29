@@ -61,7 +61,7 @@ def home_markup(has_failures=False):
     b.button(text='📚 Все новости', callback_data='gnews:news:0')
     b.button(text='📄 Готовые сценарии', callback_data='gnews:ready:0')
     b.button(text='🗂 Источники', callback_data='gnews:sources:0')
-    b.button(text='⚙️ Автоотбор', callback_data='gnews:auto')
+    b.button(text='⚙️ Автосбор', callback_data='gnews:auto')
     b.button(text='🔗 Добавить новость', callback_data='gnews:addnews')
     b.button(text='🔄 Собрать новости сейчас', callback_data='gnews:poll')
     if has_failures:
@@ -104,7 +104,7 @@ async def home(message):
     state = await db.db.news_general_state.find_one({'_id': 'last_poll'}) or {}
     automatic = await general_auto.enabled(db.db)
     last_run = await db.db.news_general_state.find_one({'_id': 'one_shot_last'}) or {}
-    text = ('📰 Общая подборка\n' + ('🟢 Автоотбор включён.\n' if automatic else '🔴 Автоотбор выключен.\n')
+    text = ('📰 Общая подборка\n' + ('🟢 Автосбор включён.\n' if automatic else '🔴 Автосбор выключен.\n')
             + f'Источников: {len(sources)} · новостей: {total}.\n'
             'Иноязычные заголовки при просмотре переводятся через Groq или OpenRouter (используется квота).\n'
             'Crypto Sensei остаётся отдельно. Рендер и публикация не запускаются.')
@@ -153,17 +153,17 @@ async def auto_screen(message):
     count = await general_auto.usage(db.db)
     last = await db.db.news_general_state.find_one({'_id': 'auto_last'}) or {}
     b = InlineKeyboardBuilder()
-    b.button(text='⏸ Выключить автоотбор' if automatic else '▶️ Включить автоотбор',
+    b.button(text='⏸ Выключить автосбор' if automatic else '▶️ Включить автосбор',
              callback_data='gnews:autooff' if automatic else 'gnews:autoon')
     b.button(text='🗂 Категории отбора', callback_data='gnews:catsettings')
     b.button(text='⬅️ Общая подборка', callback_data='gnews:home')
     b.adjust(1)
     disabled = await general_auto.disabled_categories(db.db)
-    text = ('⚙️ Автоотбор ' + ('включён' if automatic else 'выключен') + '\n'
-            'Сбор раз в 30 минут; подготовка не чаще одного сюжета за 15 минут.\n'
-            f'Попыток автоотбора и запуска кнопкой сегодня по МСК: {count} из {general_auto.DAILY_ATTEMPTS}. '
+    text = ('⚙️ Автосбор ' + ('включён' if automatic else 'выключен') + '\n'
+            'Сбор раз в 30 минут без моделей, сценариев и видео.\n'
+            f'Подготовка сценариев по кнопке: попыток сегодня по МСК: {count} из {general_auto.DAILY_ATTEMPTS}. '
             'Даже неудачная попытка учитывается. Это лимит количества, не денежных расходов.\n'
-            'Используется квота Gemini и Groq; рендер и публикация не запускаются. '
+            'Только ручная подготовка сценариев расходует этот лимит Gemini и Groq. '
             'Уже начатая обработка после выключения может завершиться.\n'
             f'Категорий включено: {len(general_editorial.LABELS) - len(disabled)} из {len(general_editorial.LABELS)}.\n'
             'Темы определяются приблизительно; посты с рекламной отметкой и похожими заголовками откладываются. Повторы возможны.')
@@ -371,14 +371,14 @@ async def category_settings(message):
     actions = InlineKeyboardBuilder()
     actions.button(text='✅ Включить все', callback_data='gnews:call:1')
     actions.button(text='⛔️ Выключить все', callback_data='gnews:call:0')
-    actions.button(text='⬅️ Автоотбор', callback_data='gnews:auto')
+    actions.button(text='⬅️ Автосбор', callback_data='gnews:auto')
     actions.button(text='📂 К категориям', callback_data='gnews:categories')
     actions.adjust(1)
     b.attach(actions)
     await _edit(message, '⚙️ Категории отбора\n✅ — включена, ⛔️ — выключена. Нажми для изменения.\n'
         'Сбор и ручной просмотр сохраняют все категории. Выключение не отменяет уже начатую подготовку. '
         'Многотемная новость может попасть по другой включённой категории; исключения — политика и спорт: '
-        'при их выключении распознанный политический или спортивный сигнал не попадёт в автоотбор даже при другой теме. '
+        'при их выключении распознанный политический или спортивный сигнал не попадёт в пакетную подготовку даже при другой теме. '
         'Определение приблизительное: возможны ошибки и пропуски. Вручную новости доступны.', reply_markup=b.as_markup(), parse_mode=None)
 
 
@@ -462,7 +462,7 @@ async def category_picker(message, token, index, source=False):
     b.adjust(2)
     b.row(types.InlineKeyboardButton(text='⬅️ Назад', callback_data=f'gnews:{"source" if source else "item"}:{token}:{index}'))
     text = ('Выбери категорию по умолчанию для новостей источника. Она используется, если тема заголовка не распознана.'
-            if source else 'Выбери категорию этой новости или верни автоматическое определение. Это влияет и на автоотбор.')
+            if source else 'Выбери категорию этой новости или верни автоматическое определение. Это влияет и на пакетный отбор.')
     await _edit(message, '🏷 ' + text, reply_markup=b.as_markup(), parse_mode=None)
 
 
@@ -496,9 +496,9 @@ async def news_card(message, item, token, index):
     if item.get('stage') == 'collected':
         reason = await general_auto.defer_reason(db.db, item)
         if reason == 'advertising_marker':
-            text += '\nЕсть рекламная отметка: автоотбор пропустит новость, вручную можно выбрать.'
+            text += '\nЕсть рекламная отметка: пакетный отбор пропустит новость, вручную можно выбрать.'
         elif reason == 'similar_headline':
-            text += '\nПохоже на уже рассмотренную новость: автоотбор пропустит, вручную можно выбрать.'
+            text += '\nПохоже на уже рассмотренную новость: пакетный отбор пропустит, вручную можно выбрать.'
     b = InlineKeyboardBuilder()
     if item.get('url'):
         b.button(text='🔗 Открыть источник', url=item['url'])
@@ -674,22 +674,16 @@ async def callback_action(callback: types.CallbackQuery, state: FSMContext):
                 'Собрать свежие новости и подготовить до ' + str(general_auto.ONE_SHOT_ATTEMPTS) +
                 ' сценариев по включённым категориям с отдельной проверкой? '
                 'Расходуется квота Gemini и Groq; все попытки (включая ошибки) входят в общий лимит '
-                f'{general_auto.DAILY_ATTEMPTS} за сутки по МСК вместе с автоотбором. Это не денежный лимит. '
-                'Автоотбор не включится, рендер и публикация не запустятся.')
+                f'{general_auto.DAILY_ATTEMPTS} за сутки по МСК. Это не денежный лимит. '
+                'Автосбор не включится, рендер и публикация не запустятся.')
             return
         if action == 'autoon':
             if await general_auto.enabled(db.db):
-                return await callback.answer('Автоотбор уже включён.', show_alert=True)
-            if not await owner_trial.drafts_enabled(db.db):
-                return await callback.answer('Сначала включи сценарии в панели новостей.', show_alert=True)
-            if not general_auto.keys_ready():
-                return await callback.answer('Нужны настроенные ключи Gemini и Groq.', show_alert=True)
+                return await callback.answer('Автосбор уже включён.', show_alert=True)
             await callback.answer()
             await tools.new_confirmation(callback.message, callback.from_user.id, 'general_auto_on',
-                'Включить автоматический сбор каждые 30 минут и подготовку не чаще раза в 15 минут? '
-                f'Общий лимит — {general_auto.DAILY_ATTEMPTS} попыток в сутки по МСК для автомата и запуска кнопкой, включая неудачные. '
-                'Используется квота Gemini и Groq; это не денежный лимит. Проверка Groq может быть недоступна. '
-                'Рендер и публикация не запускаются. Уже начатая обработка может завершиться после выключения.',
+                'Собирать новости каждые 30 минут? Сбор не расходует квоту ИИ. '
+                'Сценарии и видео создаются только по отдельному запросу.',
                 version=await general_auto.setting_version(db.db))
             return
         if action == 'autooff':

@@ -56,12 +56,8 @@ async def home_content():
             'Картинки и поиск настраиваются во всех чатах; модули группы — через /panel в её чате.')
     builder = InlineKeyboardBuilder()
     # В каждой строке — связанные разделы; прежние callback-адреса сохранены.
-    builder.row(types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'))
     builder.row(
-        types.InlineKeyboardButton(text='🌍 Общая подборка', callback_data='gnews:home'),
-        types.InlineKeyboardButton(text='📝 Сценарии', callback_data='news_panel:scripts'))
-    builder.row(
-        types.InlineKeyboardButton(text='🎞 Выпуски', callback_data='news_panel:editions'),
+        types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'),
         types.InlineKeyboardButton(text='✉️ Сообщение в чат', callback_data='ovideo:open'))
     builder.row(
         types.InlineKeyboardButton(text='🎮 RAID · статистика', callback_data='owner_panel:raid_stats'),
@@ -331,7 +327,7 @@ async def status_content():
     text = ('📊 Статус пульта\nПульт › Статус\n\n'
             + monitor.owner_text() + '\n\n'
             'Общая подборка\n'
-            f'Автоотбор · {"включён" if automatic else "выключен"}\n'
+            f'Автосбор · {"включён" if automatic else "выключен"}\n'
             f'Категории · {categories} из {len(general_editorial.LABELS)}\n'
             f'Источники · {len(sources)} активных\n'
             f'Сохранено видимых новостей · {collected}\n'
@@ -340,7 +336,7 @@ async def status_content():
         text += f'Ошибок источников при сборе · {len(poll.get("failed") or [])}\n'
     else:
         text += 'Источники сбором ещё не проверялись.\n'
-    text += f'Попытки сегодня · {usage} из {general_auto.DAILY_ATTEMPTS} (авто и запуск кнопкой)\n'
+    text += f'Попытки сегодня · {usage} из {general_auto.DAILY_ATTEMPTS} (пакетная подготовка)\n'
     if once.get('at'):
         text += f'Последний запуск кнопкой · {_msk_time(once["at"])}\n{run_summary(once)}\n'
     if last_auto.get('at'):

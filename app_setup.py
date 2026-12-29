@@ -185,19 +185,10 @@ async def deliver_owner_daily_news():
 async def collect_general_news():
     try:
         from database import db
-        from news_prototype import general_auto
-        await general_auto.collect(db.db)
+        from news_prototype import general_collection
+        await general_collection.collect(db.db)
     except Exception as exc:
         logging.warning('Не удалось собрать общие новости: %s', type(exc).__name__)
-
-
-async def prepare_general_news():
-    try:
-        from database import db
-        from news_prototype import general_auto
-        await general_auto.tick(db.db, ADMIN_ID)
-    except Exception as exc:
-        logging.warning('Не удалось обработать общие новости: %s', type(exc).__name__)
 
 
 async def deliver_owner_news_trial():
@@ -316,7 +307,6 @@ def create_scheduler() -> AsyncIOScheduler:
                       coalesce=True, next_run_time=get_msk_now())
     # Registered but inert unless explicitly enabled in the owner panel.
     scheduler.add_job(collect_general_news, 'interval', minutes=30, max_instances=1, coalesce=True)
-    scheduler.add_job(prepare_general_news, 'interval', minutes=15, max_instances=1, coalesce=True)
     if os.getenv('NEWS_COLLECTION_ENABLED', '').strip() == '1':
         scheduler.add_job(poll_news_sources, 'interval', minutes=30, max_instances=1, coalesce=True)
     if os.getenv('NEWS_EDITOR_ENABLED', '').strip() == '1':
