@@ -7,6 +7,7 @@ import time
 
 import aiohttp
 
+from key_rotation import Rotation, split_keys
 from config import GEMINI_KEYS, GROQ_KEYS
 from models import (
     GEMINI_CHAT_MODEL,
@@ -17,13 +18,13 @@ from models import (
     is_reasoning_model,
 )
 
-OPENROUTER_KEYS = [k.strip() for k in os.getenv("OPENROUTER_KEYS", "").split(",") if k.strip()]
+OPENROUTER_KEYS = split_keys(os.getenv("OPENROUTER_KEYS", ""))
 
 logger = logging.getLogger(__name__)
 
-_groq_pointer = 0
-_gemini_pointer = 0
-_openrouter_pointer = 0
+_groq_rotation = Rotation()
+_gemini_rotation = Rotation()
+_openrouter_rotation = Rotation()
 
 GEMINI_FAILS = 0
 GEMINI_COOLDOWN_UNTIL = 0
@@ -46,30 +47,15 @@ def trip_gemini_breaker():
 
 
 def fire_groq_key():
-    global _groq_pointer
-    if not GROQ_KEYS:
-        return None
-    key = GROQ_KEYS[_groq_pointer].strip()
-    _groq_pointer = (_groq_pointer + 1) % len(GROQ_KEYS)
-    return key
+    return _groq_rotation.take(GROQ_KEYS)
 
 
 def fire_gemini_key():
-    global _gemini_pointer
-    if not GEMINI_KEYS:
-        return None
-    key = GEMINI_KEYS[_gemini_pointer].strip()
-    _gemini_pointer = (_gemini_pointer + 1) % len(GEMINI_KEYS)
-    return key
+    return _gemini_rotation.take(GEMINI_KEYS)
 
 
 def fire_openrouter_key():
-    global _openrouter_pointer
-    if not OPENROUTER_KEYS:
-        return None
-    key = OPENROUTER_KEYS[_openrouter_pointer].strip()
-    _openrouter_pointer = (_openrouter_pointer + 1) % len(OPENROUTER_KEYS)
-    return key
+    return _openrouter_rotation.take(OPENROUTER_KEYS)
 
 
 def log_gemini_status(status: int, err_text: str, quiet: bool = False):

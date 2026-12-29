@@ -777,3 +777,67 @@ def test_trial_refuses_existing_production_store(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         worker.trial(tmp_path)
     assert original.read_bytes() == b'unrelated'
+
+
+def test_private_key_setup_update_remove_and_abort(tmp_path, monkeypatch, capsys):
+    import getpass
+    from unittest.mock import Mock
+    from news_prototype import editorial_worker as worker
+    directory = tmp_path / 'config'
+    path = directory / 'editorial.json'
+
+    def edit(*entries):
+        monkeypatch.setattr(getpass, 'getpass', Mock(side_effect=entries))
+        return worker.key_settings(directory, edit=True)
+
+    edit('secret1, secret2,secret1', 'groq1', '', '')
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert worker.key_settings(directory)['OPENROUTER_KEYS'] == ['secret1', 'secret2']
+    with pytest.raises(EOFError):
+        edit('replacement', EOFError())
+    assert edit('', '-', '', '') == {'OPENROUTER_KEYS': ['secret1', 'secret2']}
+    with pytest.raises(ValueError):
+        edit('OPENROUTER_KEYS=secret3')
+    assert 'secret' not in capsys.readouterr().out
+    path.chmod(0o644)
+    with pytest.raises(ValueError):
+        worker.key_settings(directory)
+
+
+def test_rotation_shared_between_stages_without_quota_retry(desk, monkeypatch):
+    from key_rotation import Rotation
+    from news_prototype.editorial_preview import FreeModel
+    from unittest.mock import Mock
+    import requests
+    pool = Rotation(['first', 'second'])
+    ok = Mock(status_code=200)
+    ok.json.return_value = dict(choices=[dict(finish_reason='stop', message=dict(content='{}'))])
+    post = Mock(side_effect=[ok, ok, Mock(status_code=429)])
+    monkeypatch.setattr(requests.Session, 'post', post)
+
+    def adapter():
+        return FreeModel(desk, key=pool, model='test/route:free', limits={86400: (10, 50000)})
+
+    adapter()('batch', '', {})
+    review = adapter()
+    review('review', '', {})
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            review('review', '', {})
+    assert pool.switches == 2
+    assert [call.kwargs['headers']['Authorization'] for call in post.call_args_list] == [
+        'Bearer first', 'Bearer second', 'Bearer first']
+
+
+def test_bot_provider_rotations_are_independent(monkeypatch):
+    import ai_providers as ai
+    from key_rotation import Rotation
+    for provider in ('groq', 'gemini', 'openrouter'):
+        monkeypatch.setattr(ai, f'_{provider}_rotation', Rotation())
+        monkeypatch.setattr(ai, provider.upper() + '_KEYS', [' a ', 'b'])
+    assert ai.fire_groq_key() == ai.fire_gemini_key() == ai.fire_openrouter_key() == 'a'
+    assert ai.fire_openrouter_key() == 'b'
+    assert ai.fire_openrouter_key() == 'a'
+    assert ai.fire_groq_key() == ai.fire_gemini_key() == 'b'
+    monkeypatch.setattr(ai, 'GROQ_KEYS', [])
+    assert ai.fire_groq_key() is None
