@@ -261,7 +261,7 @@ def medical_claim(text):
                           r'терапи|лекарств|исцеля|излеч|прививк|антибиотик|профилактик|диагноз)\w*', text))
 
 
-def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
+def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False, article=""):
     """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
 
     documents maps publication revisions to full text, verified upstream origin URL,
@@ -305,7 +305,7 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
         if not any(primary for _, _, primary in supporting):
             caveats.add('reported')
         # Health claims require more than attribution, even in a non-science section.
-        if medical_claim(statement) or medical_claim(background or '') or medical_claim(impact or ''):
+        if medical_claim(article) or medical_claim(statement) or medical_claim(background or '') or medical_claim(impact or ''):
             if contested or not any(primary and _different_reports(x, a, y, b)
                                     for x, a, primary in supporting for y, b, _ in supporting):
                 problems.add('medical_evidence')

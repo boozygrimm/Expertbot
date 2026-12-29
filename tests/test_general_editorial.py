@@ -261,8 +261,7 @@ class FixtureEditor:
         return {'headline': 'В «Маяке» появился совместный режим',
                 'claims': {'В одной партии теперь могут участвовать два игрока.':
                     {n: ['supports', 'два игрока'] for n in data['documents']}},
-                'background': 'Раньше в демонстрационной версии был только одиночный режим.',
-                'impact': 'Теперь головоломки можно проходить вдвоём.', 'material_update': False}
+                'body': 'Теперь головоломки можно проходить вдвоём.\nНаконец-то есть кого винить.', 'material_update': False}
 
 
 def demo_sources(db):
@@ -284,6 +283,7 @@ def test_newspaper_preview_no_delivery_or_unverified_fallback(desk):
     assert not preview(desk, 123, **options)['messages']
     result = preview(desk, 123, assessments=2, reviews=1, **options)
     message, = result['messages']
+    assert 'вдвоём.\n\nНаконец-то есть кого винить.' in message and 'В одной партии' not in message
     assert 'Утренняя газета' in message and 'Игры' in message and 'проходить вдвоём' in message and 'Что дальше:' not in message
     assert 'https://studio.example/release' in message and 'https://press.example/release' in message
     assert result['stats']['included'] == 1
@@ -353,7 +353,7 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
         def __call__(self, stage, instructions, data):
             assert data['previous']
             return dict(headline='В «Маяке» исправили сбой при сохранении', material_update=True,
-                        background='Утром вышел совместный режим.', impact='Можно продолжить игру после перерыва.',
+                        body='Теперь прогресс второго игрока сохраняется.',
                         claims={'После обновления прогресс второго игрока сохраняется.':
                                 {n: ['supports', 'прогресс второго игрока сохраняется'] for n in data['documents']}})
     additions = {}
@@ -436,8 +436,7 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
                         for key, entry in reversed(list(data['entries'].items()))}
             docs = data['documents']
             title = docs['1']['text'].split(': ', 1)[1]
-            return dict(headline=title, background='Предыстория для проверки разбиения. ' * 6,
-                        impact='Возможные последствия. ' * 4, material_update=False,
+            return dict(headline=title, body='Длинная статья для проверки разбиения. ' * 10, material_update=False,
                         claims={title: {n: ['supports', title] for n in docs}})
 
     options = dict(now=NOW, day=NOW.date(), slot='morning', model=BatchEditor(), documents=documents,
@@ -1186,7 +1185,7 @@ def test_newspaper_rejects_unsupported_number_outside_claims(desk):
         def __call__(self, stage, instructions, data):
             answer = super().__call__(stage, instructions, data)
             if stage == 'review':
-                answer['impact'] = 'Количество игроков увеличится на 78 процентов.'
+                answer['body'] = 'Количество игроков увеличится на 78 процентов.'
             return answer
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Invented(),
                      dossiers=demo_sources(desk), assessments=2, reviews=1)
@@ -1450,7 +1449,7 @@ def test_editorial_conflict_and_sensitive_claims(desk):
         def __call__(self, stage, prompt, data):
             if stage == 'assess':
                 return rate(data, 'games', prompt)
-            return dict(headline='Когда можно будет сыграть вдвоём?', claims={self.statement: {
+            return dict(headline='Когда можно будет сыграть вдвоём?', body='У двух источников разные даты.', claims={self.statement: {
                 i: ['contradicts' if 'отложен' in d['text'] else 'supports', d['text']]
                 for i, d in data['documents'].items()}})
     model = Reporter()
@@ -1507,7 +1506,7 @@ def test_five_single_source_stories_end_to_end(desk):
             if stage == 'batch':
                 return {k: rate(row, row['topic'], prompt) for k, row in data['entries'].items()}
             headline, claim = stories[data['documents']['1']['url']]
-            return dict(headline=headline, claims={claim: {'1': ['supports', claim]}})
+            return dict(headline=headline, body=claim, claims={claim: {'1': ['supports', claim]}})
     result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Sample(),
                            documents=documents, assessments=1, batch_size=5, reviews=5)
     assert result['stats']['included'] == 5 and result['stats']['reviews'] == 5
@@ -1688,3 +1687,19 @@ def test_flash_review_then_lite_on_outage(desk, monkeypatch):
         assert routes('review', 'JSON', {}) == {'ok': True}
     assert [m['model'] for m in meter] == [p.FLASH, p.DIRECT['gemini'], p.DIRECT['gemini']]
     assert meter[-1]['model_version'] == p.DIRECT['gemini']
+
+
+@pytest.mark.parametrize('tone,marker', [('1', 'Живая насмешка'), ('2', 'Будь язвительнее'), ('3', 'Дерзкая сатира')])
+def test_author_voice_and_long_article(desk, tone, marker):
+    from news_prototype.editorial_preview import preview
+    class Columnist(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            result = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                assert marker in instructions and 'во всей статье' in instructions
+                result['body'] = 'Вдвоём веселее. ' * 150 + '\nИграть будем или инструкцию дочитаем?'
+            return result
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', tone=tone,
+                     model=Columnist(), dossiers=demo_sources(desk), assessments=2, reviews=1)
+    message, = result['messages']
+    assert 'Играть будем' in message and 'В одной партии' not in message

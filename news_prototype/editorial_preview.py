@@ -23,27 +23,24 @@ ASSESS = selection.INTEREST + ('Оцени значимость, а не поп�
           'tags (до 10 строк), summary, reason, identity (три короткие строки на английском: '
           'субъект, действие, уникальный эпизод с датой или версией; при сомнении null). '
           'summary и reason только по-русски, без тавтологии и домыслов. Для рекламы, неверной темы и неподтверждённых слухов ставь ниже 7. ')
-REVIEW = ('Напиши короткую газетную заметку для любознательного читателя, не пересказ карточки. '
-          'Ключи claims читатель увидит подряд как текст: пиши связными законченными предложениями, не списком свойств. '
-          'Не пересказывай их в background и impact, это необязательные абзацы без служебных подписей. '
-          'Начни с того, что изменилось. Заголовок не дублирует первый абзац. '
-          'Объясни незнакомые термины и приведи конкретный пример из материалов. '
-          'Отличай заявления автора от независимых наблюдений. Не добавляй новых фактов в прогноз. '
-          'Для курьёза не выдумывай последствий. Не используй рекламные оценки. '
-          'Сверь все существенные утверждения, даты, авторство и цифры по полным текстам. '
-          'Не скрывай возражения. Для каждого утверждения укажи точные цитаты на языке источника. '
-          'Верни headline, background (предыстория), impact (последствия с оговорками), '
-          'material_update (boolean, только существенное изменение против ранее доставленного), '
-          'claims вида {"утверждение": {"номер документа": ["supports" или "contradicts", "цитата"]}}. '
-          'Каждый документ должен быть учтён. Если дополнительная статья не о событии, перечисли её номер в unrelated (массив строк). '
-          'При несовместимых версиях не утверждай спорное в заголовке, '
-          'покажи обе позиции с атрибуцией. Не выдавай пересказ за независимую проверку. '
-          'Достаточно одного содержательного сообщения: укажи, кто сообщает. Не повторяй дисклеймер в тексте. '
-          'Для науки опиши ограничения; для лечения не делай выводов по одному сообщению. '
-          'history — прежние заголовки для ориентира, не доказательство. previous — уже доставленные факты. '
-          'Не повторяй их. Каждый новый факт, в том числе из контекста, обоснуй в claims. '
-          'Если нечего добавить, оставь background или impact пустыми строками. '
-          'Если фактов нет, это реклама или вброс, верни пустой объект. ')
+REVIEW = (
+    'Ты автор персональной газеты. Расскажи новость приятелю за кофе так, чтобы он дочитал, даже если '
+    'вчера ему было плевать на эту тему. Найди в событии деталь, за которую цепляется воображение. '
+    'Начни с неё, с узнаваемой сцены или с самого события. Объясняй сложное на пальцах. '
+    'Пиши цельный текст в своём ритме: короткой истории хватит пары фраз, интересную разверни. '
+    'Не пиши подводку к собственной статье, не повторяй заголовок и не подводи обязательный итог. '
+    'Верни headline (короткий заголовок) и body (строка готовой статьи, абзацы разделены переносами, '
+    'без заголовка, подписей, ссылок и дисклеймера). Это всё, что увидит читатель от тебя. '
+    'Если версии расходятся, расскажи о разногласии без выбора победителя. '
+    'history — ориентир, не новый источник. Если есть previous, расскажи только что изменилось, '
+    'поставь material_update=true только при существенной новости. Если рассказывать нечего, верни {}. ')
+
+ARCHIVE = (
+    ' Отдельно в том же JSON оставь для архива claims: {"главный факт по-русски": '
+    '{"1": ["supports", "дословный фрагмент документа 1"]}}. Номера — ключи documents. '
+    'Достаточно сути, не разбирай статью по предложениям. В статье не давай медицинских советов и не выдумывай прямых цитат. Для возражения укажи contradicts вместо supports. '
+    'Учти каждый документ; номера посторонних дополнений верни строками в массиве unrelated. '
+    'В архиве только факты, никаких шуток.')
 
 
 def _batch_format(entries):
@@ -533,12 +530,13 @@ TONES = {
 def writing_style(tone):
     if not isinstance(tone, str) or tone not in TONES:
         raise ValueError('Неизвестный тон газеты')
-    return (' Только для headline, background и impact: ' + TONES[tone][1] +
-            ' Минимум — ирония, а не пресс-релиз. Ориентир: лечебный лазер поджигал здания — '
-            '«Нет здания — нет и повреждений». Не копируй пример. Меняй приёмы, не заканчивай '
-            'каждую заметку шуткой. Без персонажа, фирменных фраз и рекламы. Высмеивай нелепость, '
-            'не пострадавших; о трагедиях пиши сдержанно. Не выдумывай мотивы, реплики и детали. '
-            'Отделяй комментарий от фактов. В claims, цитатах и оценке изменений никакой иронии. ')
+    return ('Хулиганство — характер рассказчика во всей статье, включая body. ' + TONES[tone][1] +
+            ' Будь уверенным, находчивым и своим в доску. Можно подколоть читателя за знакомую привычку, '
+            'а ещё лучше — признаться, что редакция ничем не лучше. После удачной шутки не возвращайся '
+            'к языку пресс-релиза. Ориентир: выращивают ёлки из клеток — глядишь, на ёлочном базаре '
+            'появится премиальная табличка «Из семечка. Без ГМО». Не копируй пример и не повторяй приём '
+            'в каждой статье. Не выдавай фантазию за факт, шутку источника за статистику или чужую реплику. '
+            'Не шути через силу и над пострадавшими. О трагедиях говори по-человечески. ')
 
 
 WRITING = {
@@ -564,7 +562,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
                 data['history'] = store.history_context(db, owner, group['topic'], subject, now, group['event_id'])
                 stats['history_hits'] += len(data['history'])
                 break
-    prompt = RULES + REVIEW + style + selection.PROFILES[group['topic']] + ' ' + WRITING[group['topic']]
+    prompt = RULES + REVIEW + style + WRITING[group['topic']] + ARCHIVE
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     cached = cache.get(fingerprint)
@@ -583,6 +581,11 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         result = cached
     if not result:
         return None, ['insufficient_facts']
+    body = result['body']
+    if not isinstance(body, str) or not body.strip() or len(body) > 3800:
+        raise ValueError('Нет готовой статьи или превышен размер сообщения')
+    paragraphs = [_prose(line, 3800) for line in body.splitlines() if line.strip()]
+    article = '\n\n'.join(paragraphs)
     claims = {}
     for statement, citations in result['claims'].items():
         key = _prose(statement, 600)
@@ -598,8 +601,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     docs = {ref: docs[ref] for ref in refs if ref not in excluded}
     refs = sorted(docs)
     report = selection.review_candidate(db, owner, group, documents=docs, claims=claims,
-        background=_prose(result['background'], 800) if result.get('background') else '',
-        impact=_prose(result['impact'], 800) if result.get('impact') else '',
+        article=article, background='', impact='',
         material_update=result.get('material_update', False))
     if report['problems']:
         return None, report['problems']
@@ -609,21 +611,21 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     headline = _prose(result['headline'], 180)
     if selection.medical_claim(headline) and not any(selection.medical_claim(c) for c in fresh):
         return None, ['medical_evidence']
-    if not all(selection.readable_summary(t) for t in (headline, *fresh, report['background'], report['impact']) if t):
+    if not all(selection.readable_summary(t) for t in (headline, article, *fresh) if t):
         return None, ['language_or_repetition']
     # Reject fabricated amounts and version numbers even in the headline and context.
     def numbers(text):
         return set(re.findall(r'\d+(?:[.,]\d+)*', text.replace(',', '.')))
 
     available = set().union(*(numbers(docs[ref]['text']) for ref in refs))
-    if any(numbers(line) - available for line in (headline, *fresh, report['background'], report['impact'])):
+    if any(numbers(line) - available for line in (headline, article, *fresh)):
         return None, ['unsupported_number']
     for claim in fresh:
         quoted = set().union(*(numbers(q) for stance, q in claims[claim].values() if stance == 'supports'))
         if numbers(claim) - quoted:
             return None, ['unsupported_number']
     links = list(dict.fromkeys(docs[ref]['url'] for ref in refs))
-    lines = [headline]
+    lines = [headline, article]
     if report['disputed']:
         stats['disagreements'] += 1
     if 'single_account' in report['caveats']:
@@ -634,12 +636,6 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
             for ref, (stance, quote) in claims[claim].items():
                 label = 'За' if stance == 'supports' else 'Возражает'
                 lines.append(f"{label} · {links.index(docs[ref]['url']) + 1}: «{_prose(quote, 600)}»")
-        elif claim.rstrip('.!').casefold() != headline.rstrip('.!').casefold():
-            sentence = claim[0].upper() + claim[1:] if claim[0] in 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя' else claim
-            lines.append(sentence if sentence.endswith(('.', '!', '?', '…')) else sentence + '.')
-    for extra in (report['background'], report['impact']):
-        if extra and extra.rstrip('.!?').casefold() not in {line.rstrip('.!?').casefold() for line in lines}:
-            lines.append(extra)
     attribution = 'Источник' if len(links) == 1 else 'Источники'
     if 'single_account' in report['caveats'] and not report['disputed']:
         attribution = 'Автор пишет'
@@ -648,7 +644,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
         caveats=report['caveats'], disputed=report['disputed'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
-    cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'background', 'impact', 'material_update', 'unrelated') if k in result}
+    cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'body', 'material_update', 'unrelated') if k in result}
     return story, []
 
 
