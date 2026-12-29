@@ -32,7 +32,15 @@ REVIEW = ('Напиши короткую газетную заметку для 
           'Верни headline, background (предыстория), impact (последствия с оговорками), '
           'material_update (boolean, только существенное изменение против ранее доставленного), '
           'claims вида {"утверждение": {"номер документа": ["supports" или "contradicts", "цитата"]}}. '
-          'Каждый документ должен быть учтён. Если проверка невозможна, верни пустой объект. ')
+          'Каждый документ должен быть учтён. Если дополнительная статья не о событии, перечисли её номер в unrelated (массив строк). '
+          'При несовместимых версиях не утверждай спорное в заголовке, '
+          'покажи обе позиции с атрибуцией. Не выдавай пересказ за независимую проверку. '
+          'Достаточно одного содержательного сообщения: укажи, кто сообщает. Не повторяй дисклеймер в тексте. '
+          'Для науки опиши ограничения; для лечения не делай выводов по одному сообщению. '
+          'history — прежние заголовки для ориентира, не доказательство. previous — уже доставленные факты. '
+          'Не повторяй их. Каждый новый факт, в том числе из контекста, обоснуй в claims. '
+          'Если нечего добавить, оставь background или impact пустыми строками. '
+          'Если фактов нет, это реклама или вброс, верни пустой объект. ')
 
 
 def _batch_format(entries):
@@ -339,7 +347,7 @@ async def discover_evidence(db, query, *, limits, exclude=(), search=None):
             seen.add(resolved)
             candidates.append(dict(url=url, resolved_url=resolved, title=article['title'], text=article['summary'],
                                    metadata=article.get('metadata', {})))
-        except (ValueError, article_fetch.ArticleError):
+        except (ValueError, KeyError, TypeError, OSError, article_fetch.ArticleError):
             continue
     return candidates
 
@@ -369,13 +377,21 @@ def writing_style(tone):
             'Отделяй комментарий от фактов. В claims, цитатах и оценке изменений никакой иронии. ')
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior):
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     refs = sorted(docs)
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
             'previous': list(previous['claims']) if previous else []}
+    for row in group['reports']:
+        subject = next((t[8:].strip() for t in row.get('tags', []) if t.startswith('history:')), '')
+        if subject and row['revision'] in docs:
+            title = db.execute('SELECT title FROM publications WHERE revision=?', (row['revision'],)).fetchone()[0]
+            if subject.casefold() in title.casefold():
+                data['history'] = store.history_context(db, owner, group['topic'], subject, now, group['event_id'])
+                stats['history_hits'] += len(data['history'])
+                break
     prompt = RULES + REVIEW + style + selection.PROFILES[group['topic']]
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -388,14 +404,25 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     else:
         stats['review_cache_hits'] += 1
         result = cached
+    if not result:
+        return None, ['insufficient_facts']
     claims = {}
     for statement, citations in result['claims'].items():
         key = _prose(statement, 600)
         if key in claims:
             raise ValueError('Повтор факта')
         claims[key] = {numbered[n]: citation for n, citation in citations.items()}
+    unrelated = result.get('unrelated', [])
+    if not isinstance(unrelated, list):
+        raise ValueError('Неверный список посторонних материалов')
+    excluded = {numbered[n] for n in unrelated}
+    if excluded.intersection(r['revision'] for r in group['reports']):
+        raise ValueError('Нельзя исключить исходную публикацию')
+    docs = {ref: docs[ref] for ref in refs if ref not in excluded}
+    refs = sorted(docs)
     report = selection.review_candidate(db, owner, group, documents=docs, claims=claims,
-        background=_prose(result['background'], 800), impact=_prose(result['impact'], 800),
+        background=_prose(result['background'], 800) if result.get('background') else '',
+        impact=_prose(result['impact'], 800) if result.get('impact') else '',
         material_update=result.get('material_update', False))
     if report['problems']:
         return None, report['problems']
@@ -403,7 +430,9 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     if not fresh:
         return None, ['no_new_claims']
     headline = _prose(result['headline'], 180)
-    if not all(selection.readable_summary(t) for t in (headline, *fresh, report['background'], report['impact'])):
+    if selection.medical_claim(headline) and not any(selection.medical_claim(c) for c in fresh):
+        return None, ['medical_evidence']
+    if not all(selection.readable_summary(t) for t in (headline, *fresh, report['background'], report['impact']) if t):
         return None, ['language_or_repetition']
     # Reject fabricated amounts and version numbers even in the headline and context.
     def numbers(text):
@@ -412,13 +441,48 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     available = set().union(*(numbers(docs[ref]['text']) for ref in refs))
     if any(numbers(line) - available for line in (headline, *fresh, report['background'], report['impact'])):
         return None, ['unsupported_number']
+    for claim in fresh:
+        quoted = set().union(*(numbers(q) for stance, q in claims[claim].values() if stance == 'supports'))
+        if numbers(claim) - quoted:
+            return None, ['unsupported_number']
     links = list(dict.fromkeys(docs[ref]['url'] for ref in refs))
-    paragraphs = [claim for claim in fresh if claim.rstrip('.!').casefold() != headline.rstrip('.!').casefold()]
-    story = '\n'.join([headline, *paragraphs, 'Контекст: ' + report['background'],
-                       'Что дальше: ' + report['impact'], 'Источники: ' + ' · '.join(links)])
+    lines = [headline]
+    if report['disputed']:
+        stats['disagreements'] += 1
+    if 'single_account' in report['caveats']:
+        stats['single_account'] += 1
+    for claim in fresh:
+        if claim in report['disputed']:
+            lines.append('Источники расходятся: ' + claim)
+            for ref, (stance, quote) in claims[claim].items():
+                label = 'За' if stance == 'supports' else 'Возражает'
+                lines.append(f"{label} · {links.index(docs[ref]['url']) + 1}: «{_prose(quote, 600)}»")
+        elif claim.rstrip('.!').casefold() != headline.rstrip('.!').casefold():
+            lines.append(claim)
+    if report['background']:
+        lines.append('Контекст: ' + report['background'])
+    if report['impact']:
+        lines.append('Что дальше: ' + report['impact'])
+    if 'single_account' in report['caveats'] and not report['disputed']:
+        if group['topic'] == 'github':
+            lines.append('По описанию автора. Редакция проект не тестировала.')
+        elif group['topic'] == 'science':
+            lines.append('По сообщению источника. Независимого подтверждения пока нет.')
+        elif len(refs) == 1:
+            author = docs[refs[0]]['author']
+            label = author
+            if docs[refs[0]]['url'].startswith('https://t.me/'):
+                label = {'igromania': 'Игромания', 'rasofficial': 'РАН'}.get(author, author)
+            if re.fullmatch(r'[\w .–-]{2,70}', label) and label.casefold() not in ' '.join(lines).casefold():
+                lines.append('Сообщает: ' + label + '.')
+        else:
+            lines.append('Независимого подтверждения пока нет.')
+    lines.append(('Источник: ' if len(links) == 1 else 'Источники: ') + ' · '.join(links))
+    story = '\n'.join(lines)
     evidence[group['event_id']] = dict(headline=headline, claims=claims, prior=prior, topic=group['topic'],
+        caveats=report['caveats'], disputed=report['disputed'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)
-    cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'background', 'impact', 'material_update') if k in result}
+    cache[fingerprint] = {k: result[k] for k in ('headline', 'claims', 'background', 'impact', 'material_update', 'unrelated') if k in result}
     return story, []
 
 
@@ -455,19 +519,12 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None):
 
 
 def source_problem(db, group, docs):
-    if not docs or not all(r['revision'] in docs for r in group['reports']):
+    if not any(r['revision'] in docs for r in group['reports']):
         return 'missing_documents'
     try:
-        sources = selection.validate_documents(db, group, docs)
+        selection.validate_documents(db, group, docs)
     except (ValueError, KeyError, TypeError, AttributeError, article_fetch.ArticleError):
         return 'invalid_documents'
-    if not any(primary for _, _, primary in sources.values()):
-        return 'missing_primary'
-    if group['topic'] != 'humor' and not any(
-        selection._different_reports(x, a, y, b) for x, a, primary in sources.values() if primary
-        for y, b, _ in sources.values()
-    ):
-        return 'insufficient_corroboration'
     return None
 
 
@@ -526,7 +583,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now)
         except (ValueError, KeyError, TypeError, AttributeError, OSError, article_fetch.ArticleError):
             skipped[key] = ['review_failed']
             continue

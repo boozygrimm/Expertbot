@@ -12,14 +12,16 @@ from urllib.parse import urlsplit
 
 from news_prototype import editorial_store, general_editorial
 
-INTEREST = ('Достаточно одной сильной причины читать: польза, научное открытие, курьёз, приватность, '
+INTEREST = ('В tags при необходимости добавь один тег web:release, web:study, web:test, web:origin или web:date '
+            'или history:название (точное название из заголовка для предыстории). Если всё ясно, не добавляй. '
+            'Достаточно одной сильной причины читать: польза, научное открытие, курьёз, приватность, '
             'необычное решение, влияние или юмор. В reason объясни конкретный интерес, а не достоверность. '
             'Перед тобой лишь анонсы: не утверждай, что документы изучены, факты проверены или проект зрелый. ')
 
 PROFILES = {
-    'github': 'Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
+    'github': 'README отражает слова автора, а не испытания. Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
               'Различай новый проект и релиз. Укажи задачу и кому полезен. Узкая аудитория не недостаток. Различай обнаружение, мониторинг и блокировку. Не запускай код.',
-    'science': 'Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
+    'science': 'Не давай медицинских советов и не выдавай опыт за лечение. Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
     'technology': 'Необычный технологический курьёз интересен и без последствий для рынка. Отличай анонс и демонстрацию от релиза.',
     'games': 'Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
     'humor': 'Оцени оригинальность, авторство и контекст. Не выдавай сатиру за реальное происшествие.',
@@ -197,6 +199,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         candidates.append(dict(event_id=event_id, topic=best['topic'], score=best['score'], reports=reports))
     counts = Counter()
     selected = []
+
     def priority(group):
         key = group['event_id']
         old = False
@@ -209,18 +212,21 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         # Keep old groups eligible for new supporting documents, but not at the expense of new stories.
         return old, -group['score'], key
 
-    for group in sorted(candidates, key=priority):
-        if counts[group['topic']] < per_topic and len(selected) < limit:
-            selected.append(group)
-            counts[group['topic']] += 1
-    return selected, stats
+    # Interleave sections again before the smaller per-story review budget is spent.
+    ranked = ((priority(group), group) for group in candidates)
+    for rank, group in sorted(ranked, key=lambda pair: pair[0]):
+        topic = group['topic']
+        if counts[topic] < per_topic:
+            selected.append((rank[0], counts[topic], rank[1:], group))
+            counts[topic] += 1
+    return [item[-1] for item in sorted(selected)[:limit]], stats
 
 
 def validate_documents(db, candidate, documents):
     """Reject incomplete or unrelated metadata before sending a dossier for review."""
     from news_prototype.owner_discovery import canonical_url
     refs = {r['revision'] for r in candidate['reports']}
-    if not refs or not refs.issubset(documents):
+    if not refs.intersection(documents):
         raise ValueError('Неполное досье')
     sources = {}
     for ref, doc in documents.items():
@@ -251,6 +257,11 @@ def _different_reports(host_a, text_a, host_b, text_b):
     return len(left & right) < 0.8 * min(len(left), len(right))
 
 
+def medical_claim(text):
+    return bool(re.search(r'(?i)\b(?:лечени|лечит|вылеч|дозиров|вакцин|препарат|смертност|пациент|'
+                          r'терапи|лекарств|исцеля|излеч|прививк|антибиотик|профилактик|диагноз)\w*', text))
+
+
 def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
     """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
 
@@ -262,6 +273,8 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
         raise ValueError('Нет утверждений')
     sources = validate_documents(db, candidate, documents)
     problems = set()
+    caveats = set()
+    disputed = []
     positions = {}
     for statement, evidence in claims.items():
         statement = _text(statement, 2000)
@@ -279,16 +292,24 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
             if _text(quote, 2000) not in text:
                 raise ValueError('Цитата отсутствует в материале')
             positions[statement][ref] = stance
-            if stance == 'contradicts':
-                problems.add('contradiction')
-            else:
+            if stance == 'supports':
                 supporting.append((origin, text, primary))
+        if not supporting:
+            problems.add('unsupported_claim')
+            continue
+        different = any(_different_reports(x, a, y, b) for x, a, _ in supporting for y, b, _ in supporting)
+        contested = 'contradicts' in positions[statement].values()
+        if contested:
+            disputed.append(statement)
+        if not different:
+            caveats.add('single_account')
         if not any(primary for _, _, primary in supporting):
-            problems.add('missing_primary')
-        if candidate['topic'] != 'humor' and not any(
-            _different_reports(x, a, y, b) for x, a, primary in supporting if primary for y, b, _ in supporting
-        ):
-            problems.add('insufficient_corroboration')
+            caveats.add('reported')
+        # Health claims require more than attribution, even in a non-science section.
+        if medical_claim(statement) or medical_claim(background or '') or medical_claim(impact or ''):
+            if contested or not any(primary and _different_reports(x, a, y, b)
+                                    for x, a, primary in supporting for y, b, _ in supporting):
+                problems.add('medical_evidence')
     cited = {ref for evidence in positions.values() for ref in evidence}
     if cited != set(sources):
         problems.add('unassessed_sources')
@@ -298,5 +319,6 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
         if not set(positions).difference(old['claims']) or material_update is not True:
             problems.add('no_material_change')
     return dict(event_id=candidate['event_id'], topic=candidate['topic'], revisions=sorted(sources),
-                claims=positions, background=_text(background, 2000), impact=_text(impact, 2000),
+                claims=positions, caveats=sorted(caveats), disputed=disputed,
+                background=_text(background, 2000) if background else '', impact=_text(impact, 2000) if impact else '',
                 problems=sorted(problems))

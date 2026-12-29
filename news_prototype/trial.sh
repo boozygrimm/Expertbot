@@ -16,7 +16,8 @@ mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
 if [[ ${1:-} == publishers && $# == 2 ]]; then
-    exec "$py" -m news_prototype.editorial_worker publishers --root "$root/state" --snapshot "$2"
+    [[ $# == 2 && $2 =~ ^[0-9]{16,21}$ ]] || { echo 'Укажите номер снимка.'; exit 2; }
+    exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state" --snapshot "$2"
 fi
 if [[ ${1:-} == diagnostics || ${1:-} == publishers || ${1:-} == audit || ${1:-} == read ]]; then
     exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state"
