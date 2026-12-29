@@ -603,7 +603,11 @@ def save_collection(path, sources, items, errors, now, *, max_bytes=None):
     return {'sources': stats, 'unique_revisions': len(revisions)}
 
 
-def reserve_usage(db, scope: str, *, units: int, limits: dict[int, tuple[int, int]], now=None) -> bool:
+# Explicit opt-in from the bounded trial, never inferred from missing configuration.
+PROVIDER_LIMITS = object()
+
+
+def reserve_usage(db, scope: str, *, units: int, limits, now=None) -> bool:
     """Charge one physical attempt before I/O; windows map seconds to (calls, units).
 
     A scope identifies a shared provider quota, not an individual key. No refunds
@@ -617,9 +621,13 @@ def reserve_usage(db, scope: str, *, units: int, limits: dict[int, tuple[int, in
     if now.utcoffset() is None:
         raise ValueError('Нужно время с часовым поясом')
     second = int(now.timestamp())
-    # Provider pauses are independent, but switching cannot multiply the trial ceiling.
+    # Explicit local limits still apply across the entire provider family.
     models = ('editorial:openrouter', 'editorial:groq', 'editorial:gemini')
     searches = ('editorial:tavily', 'editorial:keyless-search')
+    if limits is PROVIDER_LIMITS:
+        if scope not in models + searches:
+            return False
+        limits = {}  # Still record every physical attempt below.
     family = models if scope in models else searches if scope in searches else (scope,)
     marks = ','.join('?' for _ in family)
     retention = 31 * 86400

@@ -1538,3 +1538,29 @@ async def test_optional_lookup_failure_keeps_original_and_rejects_unknown_tool(d
     assert list(pages) == [ref]
     group['reports'][0]['tags'] = ['web:private']
     assert 'private' not in str(worker.search_plan(desk, [group], pages, 1))
+
+
+@pytest.mark.asyncio
+async def test_provider_limits_preserve_meter_and_pause_search_across_runs(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from handlers import search_api
+    from news_prototype import editorial_preview as preview, editorial_store as store
+    limits = store.PROVIDER_LIMITS
+    for _ in range(15):
+        assert store.reserve_usage(desk, 'editorial:groq', limits=limits, units=100000)
+    assert not store.reserve_usage(desk, 'editorial:gemini', limits={}, units=1)
+    assert not store.reserve_usage(desk, 'editorial:gemini', limits={86400: (14, 500000)}, units=1)
+    assert store.reserve_usage(desk, 'editorial:gemini', limits=limits, units=1)
+    for _ in range(3):
+        assert store.reserve_usage(desk, 'editorial:tavily', limits=limits, units=1)
+    error = search_api.SearchProviderError('HTTP 429', status=429, headers={'Retry-After': '7200'})
+    tavily, fire = AsyncMock(side_effect=error), AsyncMock(side_effect=[[], error])
+    monkeypatch.setattr(search_api, 'fetch_tavily', tavily)
+    monkeypatch.setattr(search_api, 'fetch_firecrawl', fire)
+    for _ in range(3):
+        search = dict(key='private', paused=False, tavily=0, firecrawl=0)
+        assert await preview.discover_evidence(desk, 'тема', limits=limits, search=search) == []
+    assert tavily.await_count == 1 and fire.await_count == 2
+    assert set(search['resume_at']) == {'tavily', 'firecrawl'}
+    assert min(search['resume_at'].values()) > preview.time.time() + 7100
+    assert desk.execute('SELECT count(*) FROM quota_reservations').fetchone()[0] == 22

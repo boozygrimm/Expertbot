@@ -93,7 +93,6 @@ def free_catalog():
 
 def _rate_limit(response, now):
     """Allowlisted diagnostics only: upstream bodies can contain private context."""
-    from email.utils import parsedate_to_datetime
     try:
         error = response.json()['error']
     except (ValueError, KeyError, TypeError):
@@ -109,9 +108,14 @@ def _rate_limit(response, now):
         reason = 'minute_limit'
     elif 'rate-limited upstream' in message or 'rate limited upstream' in message:
         reason = 'upstream_limit'
-    until = now + 60
     nested = meta.get('headers') if isinstance(meta, dict) else None
-    for headers in (getattr(response, 'headers', None), nested):
+    return reason, _resume_at(now, getattr(response, 'headers', None), nested)
+
+
+def _resume_at(now, *sources):
+    from email.utils import parsedate_to_datetime
+    until = now + 60
+    for headers in sources:
         if not isinstance(headers, Mapping):
             continue
         for field, value in headers.items():
@@ -128,7 +132,7 @@ def _rate_limit(response, now):
                         pass
             if field == 'x-ratelimit-reset' and re.fullmatch(r'[0-9]{10}(?:[0-9]{3})?', value):
                 until = max(until, int(value) if len(value) == 10 else (int(value) + 999) // 1000)
-    return reason, until
+    return until
 
 
 def _route_error(response):
@@ -313,25 +317,43 @@ class FreeModel:
 
 async def discover_evidence(db, query, *, limits, exclude=(), search=None):
     """Optional Basic search with keyless fallback, bounded article extraction. Never treat a snippet as evidence."""
-    from handlers.search_api import fetch_firecrawl
+    from handlers.search_api import fetch_firecrawl, fetch_tavily, SearchProviderError
+    import aiohttp
     query = selection._text(query, 300)
-    results = None
-    if search and search.get('key') and not search.get('paused'):
-        from handlers.search_api import fetch_tavily, SearchProviderError
-        import aiohttp
-        if not store.reserve_usage(db, 'editorial:tavily', units=1, limits=limits):
-            return []
-        search['tavily'] += 1
-        try:
-            results = await fetch_tavily(query, news=False, days=None, key=search['key'])
-        except (SearchProviderError, aiohttp.ClientError, TimeoutError, ValueError):
-            search['paused'] = True
-    if results is None:
-        if not store.reserve_usage(db, 'editorial:keyless-search', units=1, limits=limits):
+    for name in ('tavily', 'firecrawl'):
+        if name == 'tavily' and (not search or not search.get('key') or search.get('paused')):
+            continue
+        pause = db.execute('SELECT resume_at FROM provider_pauses WHERE scope=?', (name,)).fetchone()
+        if pause and pause[0] > time.time():
+            if search is not None:
+                search.setdefault('resume_at', {})[name] = pause[0]
+                if name == 'tavily':
+                    search['paused'] = True
+            continue
+        scope = 'editorial:tavily' if name == 'tavily' else 'editorial:keyless-search'
+        if not store.reserve_usage(db, scope, units=1, limits=limits):
             return []
         if search is not None:
-            search['firecrawl'] += 1
-        results = await fetch_firecrawl(query, news=False, days=None)
+            search[name] += 1
+        try:
+            if name == 'tavily':
+                results = await fetch_tavily(query, news=False, days=None, key=search['key'])
+            else:
+                results = await fetch_firecrawl(query, news=False, days=None)
+            break
+        except (SearchProviderError, aiohttp.ClientError, TimeoutError, ValueError) as exc:
+            if name == 'tavily':
+                search['paused'] = True
+            if isinstance(exc, SearchProviderError) and exc.status == 429:
+                until = _resume_at(int(time.time()) + 1, exc.retry_headers)
+                with db:
+                    db.execute("""INSERT INTO provider_pauses VALUES (?, ?, 'rate_limit_unknown', '')
+                        ON CONFLICT(scope) DO UPDATE SET resume_at=max(resume_at, excluded.resume_at)""",
+                        (name, until))
+                if search is not None:
+                    search.setdefault('resume_at', {})[name] = until
+    else:
+        return []
     seen = set(exclude)
     candidates = []
     for hit in results[:5]:

@@ -721,6 +721,12 @@ def _secret(path):
     return path.read_text().strip()
 
 
+def _limits(value):
+    if value is editorial_store.PROVIDER_LIMITS:
+        return value
+    return {int(k): v for k, v in value.items()}
+
+
 def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None, direct=None, search=None):
     """Paths and limits are local operator settings, never provided by HTTP."""
     path = root / 'editorial.db'
@@ -791,13 +797,13 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     plan = search_plan(db, groups, pages, config['search_events'], hosts=hosts)
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
-                    limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
+                    limits = _limits(config.get('search_limits', {}))
                     asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan, search=search))
                 write_json(root / 'sources.json', pages)
                 return {'total': len(pages), 'local': dict(local), 'errors': sum('error' in page for page in pages.values())}
             if action not in ('shortlist', 'preview') or (model_key is None and not trial_key and not direct) or not network:
                 raise ValueError('Модель не подключена')
-            limits = {int(k): v for k, v in config['limits'].items()}
+            limits = _limits(config['limits'])
             clients = {}
             for name, rotation in (direct or {}).items():
                 client = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.DIRECT[name],
@@ -859,8 +865,8 @@ def trial(root, *, key='', model=None, confirmed=None):
     settings = dict(registry={'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]},
                     owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
                     max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
-                    model=model, limits={60: (6, 120000), 86400: (14, 500000)},
-                    assessments=4, reviews=10, search_events=3, search_limits={86400: (3, 3)},
+                    model=model, limits=editorial_store.PROVIDER_LIMITS,
+                    assessments=4, reviews=10, search_events=3, search_limits=editorial_store.PROVIDER_LIMITS,
                     publishers={}, automatic_review=True)
     report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
     pool = Rotation(_parse_keys('OPENROUTER_KEYS', key)) if key else None
@@ -987,7 +993,7 @@ def trial(root, *, key='', model=None, confirmed=None):
                         report.update(reason=call['reason'], resume_at=call['resume_at'])
             if 'resume_at' in report:
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()
-            report['search'] = {k: search[k] for k in ('tavily', 'firecrawl', 'paused')}
+            report['search'] = {k: v for k, v in search.items() if k in ('tavily', 'firecrawl', 'paused', 'resume_at')}
             for name, rotation in {**direct, 'openrouter': pool}.items():
                 attempts = [c for c in calls if c.get('provider') == name]
                 report[name] = dict(attempts=len(attempts), switches=rotation.switches if rotation else 0,
