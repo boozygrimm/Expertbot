@@ -1043,3 +1043,23 @@ def test_audit_existing_draft_without_keys_or_database(tmp_path):
     result = worker.audit_candidates(tmp_path)
     assert [item['readable'] for item in result['unverified']] == [False, False, True]
     assert 'private' not in str(result) and len(list(tmp_path.iterdir())) == 1
+
+
+def test_small_search_budget_balances_topics_and_disambiguates_projects(desk):
+    from news_prototype import editorial_worker as worker, editorial_store
+    groups, pages = [], {}
+    for number, (topic, title) in enumerate([('github', 'Team/Switchblade'), ('technology', 'Курьёз с чипами'),
+                                               ('technology', 'Робот-пылесос'), ('science', 'Ферменты PARP')]):
+        url = 'https://github.com/team/switchblade' if not number else f'https://example.org/{number}'
+        ref = editorial_store.record_publication(desk, dict(title=title, source_id='wire', url=url,
+            published_at=NOW.isoformat()), observed_at=NOW)
+        pages[ref] = dict(url=url)
+        groups.append(dict(topic=topic, reports=[dict(revision=ref)]))
+    plan = worker.search_plan(desk, groups, pages, 3)
+    assert list(plan) == ['"team" "switchblade" GitHub', 'Курьёз с чипами', 'Ферменты PARP']
+    ref = next(iter(pages))
+    pages.update(unrelated=dict(related=[ref], text='Switchblade game'),
+                 other=dict(related=[ref], text='OtherTeam/Switchblade'),
+                 relevant=dict(related=[ref], text='Team/Switchblade launcher'))
+    docs = {key: {} for key in pages}
+    assert set(worker.linked_dossiers(groups, pages, docs)[ref]) == {ref, 'relevant'}
