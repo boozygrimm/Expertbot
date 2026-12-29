@@ -1759,16 +1759,16 @@ async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
     pages = {post['refs'][0]: {'media': {'kind': 'photo', 'url': 'https://example.org/img'}}}
     monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(side_effect=ArticleError('нет')))
     summary = await ch.render(tmp_path, posts, pages, NOW.replace(hour=6), cfg, lambda: False)
-    assert summary['art'] == 4 and not summary['drafts']
+    assert summary['none'] == 4 and not summary['drafts']
     html = (tmp_path / 'channel.html').read_text()
     assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 4
     plan = json.loads((tmp_path / 'channel-plan.json').read_text())
     assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 465, 480, 510, 555, 1230]
     blocks = plan['items'][0]['rich_message']['blocks']
-    assert blocks[1]['type'] == 'photo' and len(blocks[2]['text']) > 1024
+    assert blocks[1]['type'] == 'paragraph' and len(blocks[1]['text']) > 1024
     assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))
     assert await ch.picture(post, pages, 'original') == ('', 'none')
-    jpeg = ch.drawing('games')
+    jpeg = sample_jpeg()
     monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(return_value=jpeg))
     assert await ch.picture(post, pages, 'auto') == (jpeg, 'original')
     (tmp_path / 'channel.json').write_text('{"spacing":0}')
@@ -1873,7 +1873,7 @@ def test_manual_channel_delivery(tmp_path, failure):
     from news_prototype import editorial_publish as pub, editorial_channel as ch
     db = sqlite3.connect(':memory:')
     post = dict(headline='Кот', story='Кот\n' + 'я' * 1500 + '\nАвтор пишет: https://t.me/example/12')
-    item = dict(event='cat', id=1, topic='science', draft=True, image='art', attachments={'photo1': ch.drawing('science')},
+    item = dict(event='cat', id=1, topic='science', draft=True, image='art', attachments={'photo1': sample_jpeg()},
                 rich_message=dict(blocks=ch.rich_blocks(post, 'photo1')))
     (tmp_path / 'channel-plan.json').write_text(json.dumps(dict(day='test', dry_run=True, items=[item, {'index': []}])))
     sends = []
@@ -1925,3 +1925,69 @@ def test_channel_mobile_layout():
     fitted = fit_photo(base64.b64encode(raw.getvalue()))
     with Image.open(BytesIO(base64.b64decode(fitted))) as img:
         assert img.size == (240, 240) and img.getpixel((120, 239))[0] > 240
+
+
+def sample_jpeg():
+    from news_prototype.editorial_art import AVATAR, make_thumbnail
+    return make_thumbnail(AVATAR.read_bytes())
+
+
+def test_trial_settings_migrate(tmp_path, monkeypatch, capsys):
+    from news_prototype import editorial_env as env
+    config = tmp_path / 'config'
+    config.mkdir(mode=0o700)
+    old = config / 'editorial.json'
+    old.write_text('{"GROQ_KEYS":"secret1,secret2"}')
+    old.chmod(0o600)
+    responses = iter(['', '', '', '', '123', 'a'*32, 'secret3'])
+    monkeypatch.setattr(env.getpass, 'getpass', lambda _: next(responses))
+    monkeypatch.setattr('builtins.input', lambda _: 'FREE')
+    env.setup(tmp_path)
+    assert env.read(tmp_path)['GROQ_KEYS'] == 'secret1,secret2'
+    assert env.read(tmp_path)['NEWS_ART'] == 'FREE'
+    assert 'secret' not in capsys.readouterr().out
+    (tmp_path / '.env').chmod(0o644)
+    with pytest.raises(ValueError):
+        env.read(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_artist_budget_and_cache(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_art as art
+    tmp_path = tmp_path / "state"
+    monkeypatch.setenv('NEWS_ART_ROOT', str(tmp_path))
+    fetch = AsyncMock(return_value=art.AVATAR.read_bytes())
+    monkeypatch.setattr(art.image_providers, 'fetch_cloudflare', fetch)
+    artist = art.Artist(tmp_path)
+    post = dict(event='test', scene='A penguin emerges from a smartphone.')
+    jpeg = await artist.draw(post)
+    assert jpeg and await art.Artist(tmp_path).draw(post) == jpeg
+    for i in range(8):
+        assert await artist.draw(dict(post, event=str(i)))
+    assert not await artist.draw(dict(post, event='last'))
+    assert fetch.await_count == 9
+
+
+def test_owner_preview_isolated(tmp_path, monkeypatch):
+    import json
+    from news_prototype import editorial_publish as pub, editorial_channel as ch
+    root = tmp_path / 'state'
+    root.mkdir()
+    path = tmp_path / '.env'
+    path.write_text('NEWS_OWNER_ID=123\nTELEGRAM_TOKEN=123:' + 'x'*24 + '\n')
+    path.chmod(0o600)
+    post = dict(headline='Кот', story='Кот\nТекст\nИсточник: https://t.me/example/12')
+    item = dict(event='cat', id=1, topic='science', image='none', rich_message=dict(blocks=ch.rich_blocks(post, None)))
+    (root / 'channel-plan.json').write_text(json.dumps(dict(day='test', dry_run=True, items=[item])))
+    calls = []
+    def call(method, data, files=None):
+        assert data['chat_id'] == 123
+        calls.append(method)
+        chat = dict(id=123, type='private')
+        return chat if method == 'getChat' else dict(message_id=1, chat=chat)
+    monkeypatch.setattr(pub, 'telegram', lambda *_: call)
+    monkeypatch.setattr(pub.sys, 'argv', ['news', str(root), 'preview'])
+    pub.main()
+    assert calls == ['getChat', 'sendRichMessage']
+    assert not (root / 'channel-delivery.db').exists()

@@ -1204,7 +1204,13 @@ def main():
         os.nice(10)
         key = ''
         if args.key_dir:
-            settings = key_settings(args.key_dir)
+            from news_prototype.editorial_env import read, CF
+            values = read(args.key_dir.parent)
+            settings = ({k: _parse_keys(k, values[k]) for k in KEY_FIELDS if k in values}
+                        if values else key_settings(args.key_dir))
+            if args.multi and values.get('NEWS_ART') == 'FREE' and all(values.get(k) for k in CF):
+                os.environ.update({k: values[k] for k in CF})
+                os.environ['NEWS_ART_ROOT'] = str(root.resolve())
             key = ','.join(settings.get('OPENROUTER_KEYS', []))
             print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
         elif sys.stdin.isatty():

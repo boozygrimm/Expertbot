@@ -48,49 +48,6 @@ def schedule(posts, now, cfg):
             yield dict(draft, minute=None)
 
 
-def drawing(topic):
-    """Local ink plates. No remote fonts, image API, tracking pixels or external files."""
-    from PIL import Image, ImageDraw
-    from io import BytesIO
-    from news_prototype.news_image_codec import make_thumbnail
-    ink, paper, blue = '#132337', '#fff4db', '#589caa'
-    sky = dict(science='#7cd3b9', technology='#ffa454', github='#c4a6ed', games='#fc8779')
-    image = Image.new('RGB', (1200, 440), sky[topic])
-    d = ImageDraw.Draw(image)
-    d.ellipse((710, 22, 1106, 418), paper)
-    d.polygon([(0, 440), (120, 245), (240, 184), (200, 28), (352, 150), (509, 143),
-               (659, 209), (589, 251), (380, 264), (584, 321), (452, 431), (396, 450)], blue, ink, 11)
-    for x in (435, 490, 545):
-        d.polygon([(x, 261), (x+57, 257), (x+31, 298)], paper, ink, 6)
-    d.chord((323, 141, 477, 245), 0, 180, paper, ink, 10)
-    d.ellipse((419, 190, 446, 218), ink)
-    for x in (162, 196, 230):
-        d.line((x, 271, x+24, 324), ink, 10)
-    if topic == 'games':
-        d.rounded_rectangle((763, 149, 1053, 291), 64, ink)
-        d.line((799, 221, 875, 221), paper, 22)
-        d.line((837, 183, 837, 259), paper, 22)
-        for x, y in ((939, 222), (989, 181)):
-            d.ellipse((x, y, x+32, y+32), sky[topic])
-    elif topic == 'science':
-        d.polygon([(875, 95), (941, 95), (941, 193), (1024, 338), (792, 338), (875, 193)], blue, ink, 12)
-        d.line((845, 95, 971, 95), ink, 16)
-        for x, y in ((863, 290), (904, 243), (931, 303)):
-            d.ellipse((x, y, x+17, y+17), paper)
-    else:
-        d.rounded_rectangle((767, 118, 1049, 309), 16, ink)
-        d.line((800, 333, 1016, 333), ink, 16)
-        if topic == 'github':
-            d.line([(812, 170), (865, 211), (812, 252)], paper, 15)
-            d.line((889, 251, 988, 251), paper, 14)
-        else:
-            d.ellipse((846, 150, 970, 274), sky[topic])
-            d.ellipse((878, 182, 938, 242), ink)
-    with BytesIO() as out:
-        image.save(out, format='PNG')
-        return make_thumbnail(out.getvalue())
-
-
 def rich_blocks(post, attachment):
     blocks = [dict(type='heading', size=1, text=post['headline'])]
     if attachment:
@@ -111,16 +68,14 @@ async def picture(post, pages, mode):
                 return fit_photo(jpeg), 'original'
             except Exception:
                 # Optional art must never discard a finished article.
-                break
-    if mode in ('auto', 'art'):
-        try:
-            return drawing(post['topic']), 'art'
-        except (ImportError, ValueError, OSError):
-            pass
+                continue
     return '', 'none'
 
 
 async def render(root, posts, pages, now, cfg, paused):
+    from news_prototype.editorial_art import Artist
+    artist = Artist(root)
+    seen = set()
     manifest = []
     items = list(schedule(posts, now, cfg))
     counts = dict(posts=len(posts), original=0, art=0, none=0, drafts=0)
@@ -153,6 +108,19 @@ async def render(root, posts, pages, now, cfg, paused):
             continue
         counts['drafts'] += int(at is None)
         image, kind = await picture(item, pages, 'off' if paused() else cfg['images'])
+        if image in seen:
+            image, kind = '', 'none'
+        if not image and cfg['images'] in ('auto', 'art') and not paused():
+            try:
+                art = await artist.draw(item)
+                if art and art not in seen:
+                    image, kind = art, 'art'
+            except Exception as exc:
+                artist.enabled = False
+                counts['art_error'] = type(exc).__name__
+        if image:
+            seen.add(image)
+        counts['flux_attempts'] = artist.calls
         attachment = f"photo{item['id']}" if image else None
         entry.update(id=item['id'], writer=item['writer'], event=item['event'], topic=item['topic'], image=kind,
                      rich_message=dict(blocks=rich_blocks(item, attachment)),

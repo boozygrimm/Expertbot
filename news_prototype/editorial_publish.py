@@ -134,21 +134,34 @@ def publish(root, db, call, cid, confirm):
             raise RuntimeError('Нужна сверка')
         with db:
             db.execute("UPDATE posts SET status='sent', message=? WHERE event=?", (mid, event))
-        print(f'https://t.me/alcocoola/{mid}', flush=True)
+        print(f'https://t.me/alcocoola/{mid}' if cid < 0 else 'В личке: ' + str(mid), flush=True)
 
 
 def main():
     root = Path(sys.argv[1])
-    token = os.getenv('TELEGRAM_TOKEN', '').strip()
+    from news_prototype.editorial_env import read
+    settings = read(root.parent)
+    token = settings.get('TELEGRAM_TOKEN') or os.getenv('TELEGRAM_TOKEN', '').strip()
     if not token:
         with warnings.catch_warnings():
             warnings.simplefilter('error', getpass.GetPassWarning)
             token = getpass.getpass('Токен бота локально (ввод скрыт, не сохраняется): ').strip()
     if not re.fullmatch(r'\d+:[A-Za-z0-9_-]{20,}', token):
         sys.exit('Неверный формат токена')
-    with requests.Session() as session, sqlite3.connect(root / 'channel-delivery.db') as db:
+    with requests.Session() as session, sqlite3.connect(':memory:' if sys.argv[2] == 'preview' else root / 'channel-delivery.db') as db:
         session.trust_env = False
         call = telegram(session, token)
+        if sys.argv[2] == 'preview':
+            uid = int(settings.get('NEWS_OWNER_ID', '0'))
+            if uid <= 0:
+                sys.exit('Укажите NEWS_OWNER_ID через ./news setup')
+            chat = call('getChat', dict(chat_id=uid))
+            if chat['type'] != 'private' or chat['id'] != uid:
+                sys.exit('Нужен личный чат владельца')
+            with sqlite3.connect(':memory:') as preview_db:
+                preview_db.execute('CREATE TABLE posts(event TEXT PRIMARY KEY,status TEXT,message INTEGER)')
+                publish(root, preview_db, call, uid, lambda n: True)
+            return
         cid = bind(db, call)
         if sys.argv[2] == 'publish':
             publish(root, db, call, cid, lambda n: input(f'Опубликовать {n} постов? Введите {CHANNEL}: ').strip() == CHANNEL)

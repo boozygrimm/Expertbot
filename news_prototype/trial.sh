@@ -15,11 +15,14 @@ flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; 
 mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
+case "${1:-}" in
+    setup|keys|status) exec "$py" -m news_prototype.editorial_env "$root" "$1" ;;
+esac
 if [[ ${1:-} == art-test ]]; then
     [[ $# == 1 ]] || exit 2
     exec "$py" -m news_prototype.editorial_art_test "$root/illustrations/flux-test"
 fi
-if [[ ${1:-} == publish || ${1:-} == channel-check ]]; then
+if [[ ${1:-} == preview || ${1:-} == publish || ${1:-} == channel-check ]]; then
     [[ $# == 1 ]] || exit 2
     exec "$py" -m news_prototype.editorial_publish "$root/state" "$1"
 fi
@@ -49,10 +52,10 @@ if [[ ${1:-} == update ]]; then
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
     curl -fsSL --max-time 180 "https://codeload.github.com/boozygrimm/Expertbot/tar.gz/$2" |
-        tar -xz -C "$work" --strip-components=1 --wildcards '*/key_rotation.py' '*/news_prototype/*.py' \
-        '*/news_prototype/trial.sh' '*/news_prototype/alkokula.jpg' '*/handlers/__init__.py' '*/handlers/search_api.py' '*/handlers/image_providers.py'
-    cd "$work"
-    set -- install
+        tar -xz -C "$work" --strip-components=1 --no-same-owner
+    # Delegate packaging and dependency checks to the pinned new installer.
+    (flock -u 9; bash "$work/news_prototype/trial.sh" install)
+    exit 0
 fi
 if [[ ${1:-} == install ]]; then
     release=$(mktemp -d "$root/release.XXXXXXXX")
@@ -61,7 +64,8 @@ if [[ ${1:-} == install ]]; then
     cp handlers/{__init__,search_api,image_providers}.py "$release/handlers/"
     cp news_prototype/{*.py,trial.sh,alkokula.jpg} "$release/news_prototype/"
     chmod 700 "$release/news_prototype/trial.sh"
-    (cd "$release" && "$py" -m news_prototype.editorial_worker check)
+    (cd "$release" && "$py" -m news_prototype.editorial_worker check &&
+        "$py" -c 'from news_prototype import editorial_env, editorial_publish, editorial_art_test, editorial_art')
     if [[ -L $root/news ]]; then
         ln -s "$(readlink "$root/news")" "$release/previous"
         mv -Tf "$release/previous" "$root/previous"
@@ -74,9 +78,6 @@ if [[ ${1:-} == install ]]; then
     exit 0
 fi
 case "${1:-}" in
-    keys|setup)
-        "$py" -m news_prototype.editorial_worker keys --key-dir "$root/config"
-        [[ $1 == setup ]] || exit 0 ;;
     multi|saved|'') ;;
     *) echo 'Допустимы setup, keys, saved, multi или запуск без параметров.' >&2; exit 2 ;;
 esac
