@@ -395,3 +395,32 @@ def test_event_rejects_empty_unknown_or_invalid_references():
             store.record_event(db, **event, topic='sport', revisions=[ref])
         assert store.read_event(db, 'release') is None
         assert not db.execute('SELECT 1 FROM event_publications').fetchone()
+
+
+def test_event_claims_are_pinned_to_their_own_snapshot(tmp_path):
+    import sqlite3
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'claims.db'
+    with store.open_store(path) as db:
+        a, b, c = [store.record_publication(db, item(f'https://example.com/{i}'), observed_at=NOW)
+                   for i in range(3)]
+        event = dict(event_id='launch', headline='Запуск', topic='technology', recorded_at=NOW, revisions=[a, b])
+        old = {'Старт состоялся': {a: 'supports', b: 'supports'}, 'Аппарат на орбите': {}}
+        assert store.record_event(db, **event, claims=old, expected_version=0) == 1
+        assert store.record_event(db, **event, claims=dict(reversed(old.items())), expected_version=0) == 1
+        with pytest.raises(ValueError, match="явно"):
+            store.record_event(db, **event, expected_version=1)
+        new = {**old, 'Старт состоялся': {a: 'supports', b: 'contradicts'}}
+        assert store.record_event(db, **event, claims=new, expected_version=1) == 2
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, claims={'Чужая ссылка': {c: 'supports'}}, expected_version=2)
+    with store.open_store(path) as db:
+        assert store.read_event(db, 'launch', 1)['claims'] == old
+        assert store.read_event(db, 'launch')['claims'] == new
+        assert store.read_event(db, 'launch', 3) is None
+        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+    assert store.evidence_status(old['Старт состоялся']) == 'multiple_reports'
+    assert store.evidence_status(new['Старт состоялся']) == 'disputed'
+    assert store.evidence_status(new['Аппарат на орбите']) == 'unsupported'
+    assert store.evidence_status({a: 'contradicts'}) == 'opposed'
+    assert store.evidence_status({a: 'supports'}) == 'single_report'

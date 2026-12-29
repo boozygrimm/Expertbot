@@ -54,6 +54,24 @@ def open_store(path):
                 FOREIGN KEY (event_id, version) REFERENCES event_versions(event_id, version)
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS events_by_publication ON event_publications(revision);
+            CREATE TABLE IF NOT EXISTS event_claims (
+                event_id TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                claim_no INTEGER NOT NULL,
+                statement TEXT NOT NULL,
+                PRIMARY KEY (event_id, version, claim_no),
+                FOREIGN KEY (event_id, version) REFERENCES event_versions(event_id, version)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS claim_evidence (
+                event_id TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                claim_no INTEGER NOT NULL,
+                revision TEXT NOT NULL,
+                stance TEXT NOT NULL CHECK(stance IN ('supports', 'contradicts')),
+                PRIMARY KEY (event_id, version, claim_no, revision),
+                FOREIGN KEY (event_id, version, claim_no) REFERENCES event_claims(event_id, version, claim_no),
+                FOREIGN KEY (event_id, version, revision) REFERENCES event_publications(event_id, version, revision)
+            ) WITHOUT ROWID;
             COMMIT;
         """)
         yield db
@@ -109,11 +127,52 @@ def read_event(db: sqlite3.Connection, event_id: str, version: int | None = None
     refs = db.execute('''
         SELECT revision FROM event_publications WHERE event_id=? AND version=? ORDER BY revision
     ''', (event_id, row['version']))
-    return dict(row, revisions=[ref[0] for ref in refs])
+    claims = {}
+    for statement, revision, stance in db.execute('''
+        SELECT statement, revision, stance FROM event_claims
+        LEFT JOIN claim_evidence USING (event_id, version, claim_no)
+        WHERE event_id=? AND version=? ORDER BY claim_no, revision
+    ''', (event_id, row['version'])):
+        evidence = claims.setdefault(statement, {})
+        if revision is not None:
+            evidence[revision] = stance
+    return dict(row, revisions=[ref[0] for ref in refs], claims=claims)
+
+
+def evidence_status(evidence: dict[str, str]) -> str:
+    """Describe reported positions, never infer truth or independence from counts."""
+    if not evidence:
+        return 'unsupported'
+    positions = set(evidence.values())
+    if positions == {'contradicts'}:
+        return 'opposed'
+    if positions == {'supports', 'contradicts'}:
+        return 'disputed'
+    if positions != {'supports'}:
+        raise ValueError('Неизвестная позиция публикации')
+    return 'single_report' if len(evidence) == 1 else 'multiple_reports'
+
+
+def _normalize_claims(claims):
+    if not isinstance(claims, dict):
+        raise ValueError('Нужен словарь утверждений')
+    result = {}
+    for statement, evidence in claims.items():
+        if not isinstance(statement, str) or not statement.strip() or len(statement) > 2000:
+            raise ValueError('Неверный текст утверждения')
+        key = ' '.join(statement.split())
+        if key in result or not isinstance(evidence, dict):
+            raise ValueError('Повтор утверждения или неверные ссылки')
+        if not all(isinstance(ref, str) and stance in ('supports', 'contradicts')
+                   for ref, stance in evidence.items()):
+            raise ValueError('Неверная ссылка или позиция публикации')
+        result[key] = evidence
+    return result
 
 
 def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int,
-                 headline: str, topic: str, revisions: list[str], recorded_at: datetime) -> int:
+                 headline: str, topic: str, revisions: list[str], recorded_at: datetime,
+                 claims: dict[str, dict[str, str]] | None = None) -> int:
     """Append a full snapshot for an explicitly grouped event. Zero means create."""
     if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 128:
         raise ValueError('Неверный идентификатор события')
@@ -123,13 +182,18 @@ def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int
         raise ValueError('Неверный заголовок события')
     if not isinstance(revisions, list) or not revisions or not all(isinstance(r, str) and r for r in revisions):
         raise ValueError('Нужны версии публикаций')
+    claims_omitted = claims is None
+    claims = _normalize_claims({} if claims is None else claims)
     refs = sorted(set(revisions))
     headline = ' '.join(headline.split())
     with db:
         # Serialize read/compare/append even when two workers open the same file.
         db.execute('BEGIN IMMEDIATE')
         current = read_event(db, event_id)
-        if current and (current['headline'], current['topic'], current['revisions']) == (headline, topic, refs):
+        if current and current["claims"] and claims_omitted:
+            raise ValueError("Передайте утверждения новой версии явно")
+        if (current and current['headline'] == headline and current['topic'] == topic
+                and current['revisions'] == refs and current['claims'] == claims):
             return current['version']
         if expected_version != (current['version'] if current else 0):
             raise ValueError('Версия события устарела')
@@ -141,4 +205,10 @@ def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int
         db.executemany('''
             INSERT INTO event_publications (event_id, version, revision) VALUES (?, ?, ?)
         ''', [(event_id, version, ref) for ref in refs])
+        for number, (statement, evidence) in enumerate(claims.items(), 1):
+            db.execute('INSERT INTO event_claims (event_id, version, claim_no, statement) VALUES (?, ?, ?, ?)',
+                       (event_id, version, number, statement))
+            db.executemany('''
+                INSERT INTO claim_evidence (event_id, version, claim_no, revision, stance) VALUES (?, ?, ?, ?, ?)
+            ''', [(event_id, version, number, ref, stance) for ref, stance in evidence.items()])
     return version
