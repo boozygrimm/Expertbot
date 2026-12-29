@@ -148,7 +148,7 @@ def test_shortlist_profiles_grouping_freshness_and_cache(desk):
     options = dict(now=NOW, model='fixture', evaluate=rate)
     selected, stats = shortlist(desk, **options, budget=10)
     assert stats['attempts'] == 7 and stats['filtered'] == 2 and stats['below_threshold'] == 1
-    assert {r['topic'] for r in selected} == set(PROFILES)
+    assert {r['topic'] for r in selected} == set(PROFILES) - {'github'}
     assert sorted(len(g['reports']) for g in selected if g['topic'] == 'games') == [1, 2]
     again, stats = shortlist(desk, **options, per_topic=1)
     assert stats['cached'] == 7 and not stats['attempts'] and len(again) == 4

@@ -49,7 +49,7 @@ async def collect(db, *, cycle=None):
     return 'collected' if 'poll' in result else 'busy_or_off'
 
 
-async def collect_editorial(path, *, sources=None, google_queries=(), github_repos=(),
+async def collect_editorial(path, *, sources=None, google_queries=(), github_repos=(), github_new=True,
                             hacker_news=True, sensei=True, now=None, fetch=None, max_bytes=None):
     """One standalone InstaBox cycle. No Mongo, scheduling, AI or Telegram delivery."""
     from datetime import datetime, timezone
@@ -57,7 +57,7 @@ async def collect_editorial(path, *, sources=None, google_queries=(), github_rep
 
     now = now or datetime.now(timezone.utc)
     registry = general_sources.editorial_sources(sources=sources, google_queries=google_queries,
-        github_repos=github_repos, hacker_news=hacker_news, sensei=sensei)
+        github_repos=github_repos, github_new=github_new, hacker_news=hacker_news, sensei=sensei)
     errors = {}
     items, _ = await general_discovery._collect_records(registry, now=now, fetch=fetch,
                                                        concurrency=3, errors=errors)

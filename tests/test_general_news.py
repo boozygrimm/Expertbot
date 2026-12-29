@@ -568,7 +568,7 @@ async def test_editorial_cycle_five_inputs_share_sqlite_without_mongo(tmp_path):
                dict(id='broken', kind='rss', name='Offline', location='https://bad.example.com/rss')]
     for i in (1, 2):
         report = await general_collection.collect_editorial(path, sources=sources, fetch=fetch, now=NOW,
-            google_queries=['space & science'] * 2, github_repos=['Example/Project', 'example/project'])
+            github_new=False, google_queries=['space & science'] * 2, github_repos=['Example/Project', 'example/project'])
         assert report['unique_revisions'] == 4
         assert len(calls) == i * 6
         assert [key for key, stats in report['sources'].items() if stats['error_type']] == ['broken']
@@ -584,9 +584,9 @@ def test_editorial_registry_preserves_overrides_and_validates_subscriptions():
     from news_prototype import general_sources as registry
     sources = [dict(id='mine', kind='rss', name='Моя лента', location='https://news.ycombinator.com/rss'),
                dict(id='disabled', kind='telegram', name='Off', location='@SenseiDurova', enabled=False)]
-    compiled = registry.editorial_sources(sources=sources)
+    compiled = registry.editorial_sources(sources=sources, github_new=False)
     assert [(s['id'], s['name']) for s in compiled] == [('mine', 'Моя лента')]
-    assert not registry.editorial_sources(sources=[], hacker_news=False, sensei=False)
+    assert not registry.editorial_sources(sources=[], hacker_news=False, sensei=False, github_new=False)
     with pytest.raises(ValueError):
         registry.editorial_sources(github_repos=['owner/../bad'])
     with pytest.raises(ValueError):
@@ -610,7 +610,7 @@ async def test_editorial_load_bound_and_out_of_order_diagnostics(tmp_path):
         active -= 1
         return RSS
     options = dict(sources=[dict(id=f'f{i}', name='Test', location=f'https://f{i}.example.com/rss',
-                                kind='rss') for i in range(8)], sensei=False, hacker_news=False)
+                                kind='rss') for i in range(8)], sensei=False, hacker_news=False, github_new=False)
     await general_collection.collect_editorial(path, now=NOW, fetch=fetch, **options)
     assert 1 <= peak <= 3
     result = await general_collection.collect_editorial(path, now=NOW-timedelta(minutes=5),
@@ -619,3 +619,61 @@ async def test_editorial_load_bound_and_out_of_order_diagnostics(tmp_path):
     with editorial_store.open_store(path) as db:
         assert db.execute('SELECT count(*) FROM source_status WHERE error_type IS NULL').fetchone()[0] == 8
         assert db.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_github_new_and_releases_are_a_separate_section(tmp_path):
+    import json
+    from news_prototype import editorial_store as store, general_collection, editorial_selection
+    from news_prototype.editorial_preview import SECTIONS
+    path = tmp_path / 'github.db'
+    project = dict(full_name='Example/Map', created_at=NOW.isoformat(), description='AI mapping software',
+                   fork=False, private=False, archived=False, disabled=False, stargazers_count=3)
+    async def fetch(session, url):
+        if url.startswith('https://api.github.com/search/repositories?'):
+            assert 'sort=stars' in url and '2026-01-01' in url
+            return json.dumps({'items': [project, dict(project, fork=True, full_name='a/fork'),
+                dict(project, archived=True, full_name='a/archive'), dict(project, full_name='a/../bad'),
+                dict(project, created_at='2020-01-01T00:00:00Z', full_name='a/old')]}).encode()
+        assert url == 'https://github.com/example/map/releases.atom'
+        return b'''<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>v1</title>
+            <link href="https://github.com/example/map/releases/tag/v1"/>
+            <updated>2026-01-02T10:00:00Z</updated></entry></feed>'''
+    for stars in (3, 20):
+        project['stargazers_count'] = stars
+        report = await general_collection.collect_editorial(path, sources=[], github_repos=['Example/Map'],
+            sensei=False, hacker_news=False, now=NOW, fetch=fetch)
+        assert report['unique_revisions'] == 2
+    def evaluate(row, topic, instructions):
+        assert topic == 'github' and 'лицензию' in instructions
+        return dict(score=8, confidence=1, tags=[], reason='Инструмент', summary='Карты',
+                    identity=['project', 'new', 'v1'])
+    with store.open_store(path) as db:
+        assert db.execute('SELECT count(*) FROM publications').fetchone()[0] == 2
+        groups, _ = editorial_selection.shortlist(db, now=NOW, model='offline', evaluate=evaluate, budget=2)
+        assert len(groups) == 2
+        for group in groups:
+            assert SECTIONS[group['topic']] == 'Новинки GitHub'
+            store.record_event(db, group['event_id'], expected_version=0, headline='Карты', topic='github',
+                               revisions=[group['reports'][0]['revision']], recorded_at=NOW)
+
+
+def test_github_topic_upgrade_preserves_pinned_editions(tmp_path, monkeypatch):
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'before.db'
+    with monkeypatch.context() as patcher:
+        patcher.setattr(store, '_EVENT_SCHEMA', store._EVENT_SCHEMA.replace(", 'github'", ''))
+        patcher.setattr(store, '_upgrade_event_topics', lambda db: None)
+        with store.open_store(path) as db:
+            ref = store.record_publication(db, item('https://example.com/news'), observed_at=NOW)
+            store.record_event(db, 'old', expected_version=0, topic='science', headline='Наука',
+                               revisions=[ref], recorded_at=NOW)
+            parts = [{'body': 'Наука', 'events': [('old', 1)]}]
+            issue = store.save_edition(db, 123, NOW.date(), 'morning', parts)
+    with store.open_store(path) as db:
+        assert store.read_edition(db, 123, issue) == parts
+        assert store.read_event(db, 'old')['topic'] == 'science'
+        store.record_event(db, 'new', expected_version=0, topic='github', headline='Проект',
+                           revisions=[ref], recorded_at=NOW)
+        assert db.execute('PRAGMA foreign_keys').fetchone()[0] == 1
+        assert not db.execute('PRAGMA foreign_key_check').fetchall()
