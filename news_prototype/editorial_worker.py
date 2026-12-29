@@ -209,20 +209,36 @@ def local_evidence(db, groups, pages, now, policies, previous):
     return dict(list(pending.items())[:40 - len(pages)]), counts
 
 
-def needs_search(db, groups, pages, policies):
-    """Only skip external search for dossiers already meeting the source gate."""
+def search_hosts(policies):
+    candidates = {}
+    for key, rule in policies.items():
+        host = rule.get('host')
+        if (key != 'extra_search' and rule.get('allow_search') is True and rule.get('primary') is False
+                and isinstance(host, str) and re.fullmatch(r'[a-z0-9-]+(?:\.[a-z0-9-]+)+', host)):
+            candidates.setdefault(host, []).append(rule)
+    return sorted(host for host, rules in candidates.items() if len(rules) == 1 and _authors(rules[0]))
+
+
+def needs_search(db, groups, pages, policies, counts):
+    """Search can add secondary evidence, never repair a missing primary."""
     docs = reviewed_documents(pages, automatic_decisions(db, pages, policies))
     extras = linked_dossiers(groups, pages, docs)
     remaining = []
+    searchable = search_hosts(policies)
     for group in groups:
         refs = [r['revision'] for r in group['reports']]
         subset = extras.get(refs[0], {r: docs[r] for r in refs if r in docs})
-        if editorial_preview.source_problem(db, group, subset):
+        reason = editorial_preview.source_problem(db, group, subset)
+        if reason == 'insufficient_corroboration' and searchable:
             remaining.append(group)
+        elif reason == 'insufficient_corroboration':
+            counts['no_search_publisher'] += 1
+        else:
+            counts[reason or 'ready'] += 1
     return remaining
 
 
-def search_plan(db, groups, pages, count):
+def search_plan(db, groups, pages, count, *, hosts=None):
     """Use only public stored headlines, never keys, private prompts or full texts."""
     if type(count) is not int or not 0 <= count <= 10:
         raise ValueError('Нужен предел от 0 до 10')
@@ -241,6 +257,12 @@ def search_plan(db, groups, pages, count):
         if repo:
             owner, project = repo.split('/')
             query = f'"{owner}" "{project}" GitHub'
+        if hosts is not None:
+            sites = ' OR '.join('site:' + host for host in hosts)
+            if not sites:
+                continue
+            if len(query) + len(sites) + 3 <= 300:
+                query += ' (' + sites + ')'
         ranked.append((counts.get(topic, 0), query, refs))
         counts[topic] = counts.get(topic, 0) + 1
     for _, query, refs in sorted(ranked, key=lambda entry: entry[0]):
@@ -308,12 +330,26 @@ def _digest(page):
     return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def automatic_decisions(db, pages, policies):
+def _authors(rule):
+    names = rule.get('authors', [rule.get('author')])
+    if ('authors' in rule and 'author' in rule or not isinstance(names, list)
+            or not all(isinstance(name, str) and name.strip() and '*' not in name for name in names)):
+        return ()
+    return names
+
+
+def automatic_decisions(db, pages, policies, *, reasons=None):
     """Only opt-in publisher feeds. No trust derived from search or model output."""
     approved = {}
+    if reasons is None:
+        reasons = {}
     for ref, page in pages.items():
+        reasons[ref] = 'unavailable' if 'error' in page else 'extraction_flags'
         search = page.get('flags') == ['verify_search_hit']
-        if (not search and page.get('flags') != []) or page.get('digest') != _digest(page):
+        if not search and page.get('flags') != []:
+            continue
+        if page.get('digest') != _digest(page):
+            reasons[ref] = 'digest_mismatch'
             continue
         rows = db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE p.revision=?',
                           (ref,)).fetchall()
@@ -327,6 +363,7 @@ def automatic_decisions(db, pages, policies):
         rules = [policies[r['source_id']] for r in rows if r['source_id'] != 'extra_search'
                  and r['source_id'] in policies]
         if search:
+            reasons[ref] = 'unverified_search_article'
             # A verified newsroom may contribute secondary evidence only, never primary.
             if (not page.get('related') or page.get('requested') != page['url']
                     or not page['metadata'].get('matched_article')
@@ -336,24 +373,31 @@ def automatic_decisions(db, pages, policies):
                      and rule.get('allow_search') is True and rule.get('primary') is False
                      and rule.get('host') == urlsplit(page['url']).netloc]
         if len(rules) != 1:
+            reasons[ref] = 'ambiguous_policy' if rules else 'missing_policy'
             continue
         row, rule = rows[0], rules[0]
         url, meta = row['url'], page['metadata']
         author = meta.get('author', '')
         text = ' '.join(page['text'].split())
         if meta.get('kind') == 'telegram':
+            reasons[ref] = 'channel_mismatch'
             if (not search and rule.get('channel') == author and rule.get('author') == author
                     and type(rule.get('primary')) is bool and url.startswith('https://t.me/' + author + '/')
                     and text.startswith(row['title']) and len(text) >= 80 and '�' not in text):
                 approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                                      full_text=True, origin=url)
             continue
-        if (type(rule.get('primary')) is not bool or not author or rule.get('author') != author
-                or not rule.get('host') or urlsplit(url).netloc != rule['host']
+        if not author or author not in _authors(rule):
+            reasons[ref] = 'author_mismatch'
+            continue
+        reasons[ref] = 'origin_mismatch'
+        if (type(rule.get('primary')) is not bool or not rule.get('host') or urlsplit(url).netloc != rule['host']
                 or not url.startswith('https://') or not meta.get('canonical')
                 or any(page[k] != url for k in ('url', 'resolved', 'declared'))
-                or page['published_at'] != row['published_at'] or not meta.get('article_markup')
-                or len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
+                or page['published_at'] != row['published_at'] or not meta.get('article_markup')):
+            continue
+        reasons[ref] = 'incomplete_text'
+        if (len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
                 or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
             continue
         structured = meta.get('matched_article', {})
@@ -362,6 +406,8 @@ def automatic_decisions(db, pages, policies):
                 continue
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                              full_text=True, origin=url)
+    for ref, decision in approved.items():
+        reasons[ref] = 'primary' if decision['primary'] else 'secondary'
     return approved
 
 
@@ -629,6 +675,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 plan, local = {}, {}
                 if config.get('search_events'):
                     groups = _load(root / 'selection.json')
+                    hosts = None
                     if config.get('automatic_review') is True:
                         previous = root / 'previous-sources.json'
                         pending, local = local_evidence(db, groups, pages, now, config['publishers'],
@@ -641,8 +688,9 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                                     page['digest'] = _digest(page)
                                     pages[ref] = page
                                     local['from_registry'] += 1
-                        groups = needs_search(db, groups, pages, config['publishers'])
-                    plan = search_plan(db, groups, pages, config['search_events'])
+                        groups = needs_search(db, groups, pages, config['publishers'], local)
+                        hosts = search_hosts(config['publishers'])
+                    plan = search_plan(db, groups, pages, config['search_events'], hosts=hosts)
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
                     limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
@@ -682,8 +730,9 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             if type(owner) is not int or owner <= 0 or slot not in ('morning', 'evening'):
                 raise ValueError('Неверный выпуск')
             pages = _load(root / 'sources.json')
+            reasons = {}
             if config.get('automatic_review') is True:
-                decisions = automatic_decisions(db, pages, config['publishers'])
+                decisions = automatic_decisions(db, pages, config['publishers'], reasons=reasons)
             else:
                 decisions = _load(root / 'decisions.json')
             docs = reviewed_documents(pages, decisions)
@@ -699,7 +748,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
-            return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            from collections import Counter
+            return {'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
 def trial(root, *, key='', model=None, confirmed=None):
@@ -867,6 +917,36 @@ def read_paper(root):
     return ''.join(c for c in text if c == '\n' or c.isprintable())
 
 
+def audit_publishers(root):
+    """Replay the actual gates without AI, fetching, writing rules or approving stories."""
+    import sqlite3
+    from contextlib import closing
+    from collections import Counter
+    pages = _load(root / 'sources.json')
+    groups = _load(root / 'selection.json')
+    path = root / 'publishers.json'
+    policies = _load(path) if path.exists() else {}
+    reasons, entries = {}, []
+    uri = (root / 'editorial.db').resolve().as_uri() + '?mode=ro'
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute('BEGIN')
+        decisions = automatic_decisions(db, pages, policies, reasons=reasons)
+        documents = reviewed_documents(pages, decisions)
+        extras = linked_dossiers(groups, pages, documents)
+        gates = Counter()
+        for group in groups:
+            refs = [r['revision'] for r in group['reports']]
+            subset = extras.get(refs[0], {r: documents[r] for r in refs if r in documents})
+            gates[editorial_preview.source_problem(db, group, subset) or 'ready_for_review'] += 1
+        for ref, page in pages.items():
+            sources = [r[0] for r in db.execute(
+                'SELECT source_id FROM publication_sources WHERE revision=? ORDER BY source_id', (ref,))]
+            entries.append(dict(sources=sources, host=urlsplit(page.get('url', '')).hostname,
+                                claimed_author=page.get('metadata', {}).get('author'), status=reasons[ref]))
+    return dict(events=dict(gates), documents=entries)
+
+
 def audit_candidates(root):
     """Explain existing files without re-assessing, mutating state, or opening secrets."""
     groups = _load(root / 'selection.json')
@@ -893,7 +973,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('read', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--multi', action='store_true')
@@ -917,6 +997,9 @@ def main():
         parser.error('Закройте каталог редакции от других пользователей (0700)')
     if args.action == 'read':
         print(read_paper(root))
+        return
+    if args.action == 'publishers':
+        print(json.dumps(audit_publishers(root), indent=2))
         return
     if args.action == 'audit':
         print(json.dumps(audit_candidates(root), ensure_ascii=False, indent=2))

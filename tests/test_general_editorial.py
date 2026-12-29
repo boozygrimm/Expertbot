@@ -608,7 +608,7 @@ async def test_worker_only_registers_dated_search_articles(desk, monkeypatch):
     assert desk.execute('SELECT count(*) FROM publications').fetchone()[0] == 1
 
 
-@pytest.mark.parametrize('automatic', [True, False])
+@pytest.mark.parametrize('automatic', [True, False, 'search'])
 def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     from news_prototype import editorial_worker as worker, editorial_preview, editorial_store, article_fetch
     from unittest.mock import AsyncMock
@@ -623,7 +623,7 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
         return 'два игрока ' + ('описание игры от разработчика ' if 'studio' in url else 'впечатления журналиста ') * 12
     path = tmp_path / 'editorial.db'
     with editorial_store.open_store(path) as db:
-        for host in ('studio.example', 'press.example'):
+        for host in (['studio.example'] if automatic == 'search' else ['studio.example', 'press.example']):
             editorial_store.record_publication(db, dict(source_id=host, summary=article(host), title='Видеоигра «Маяк»',
                 url=f'https://{host}/release', published_at=now.isoformat()), observed_at=now)
     class OfflineModel(FixtureEditor):
@@ -639,14 +639,27 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     def run(action):
         return worker.run_job(action, tmp_path, cfg, network=True, model_key=key)
     assert run('shortlist')['attempts'] == 1
+    if automatic == 'search':
+        cfg.update(automatic_review=True, search_events=1, publishers={
+            'studio.example': dict(host='studio.example', author='Автор', primary=True),
+            'press.example': dict(host='press.example', authors=['Alice', 'Bob'], primary=False, allow_search=True)})
+        url = 'https://press.example/release'
+        meta = dict(author='Alice', canonical=url, published_at=now.isoformat(), article_markup=True,
+                    matched_article=dict(author='Alice', date=now.isoformat(), title='Обзор', url=url))
+        discover = AsyncMock(return_value=[dict(url=url, resolved_url=url, title='Обзор', text=article(url), metadata=meta)])
+        monkeypatch.setattr(editorial_preview, 'discover_evidence', discover)
     assert run('prepare')['total'] == 2
+    if automatic == 'search':
+        assert 'site:press.example' in discover.await_args.args[1]
+        worker.write_json(tmp_path / 'publishers.json', cfg['publishers'])
+        assert worker.audit_publishers(tmp_path)['events'] == {'ready_for_review': 1}
     pages = json.loads((tmp_path / 'sources.json').read_text())
     decisions = {k: dict(author='Автор', primary='studio' in v['url'], origin=v['url'], full_text=True,
                          digest=v['digest']) for k, v in pages.items()}
-    if automatic:
+    if automatic is True:
         cfg.update(automatic_review=True, publishers={host: dict(host=host, primary='studio' in host, author='Автор')
                    for host in ('studio.example', 'press.example')})
-    else:
+    elif not automatic:
         worker.write_json(tmp_path / 'decisions.json', decisions)
     assert run('preview')['parts'] == 1
     assert 'Маяк' in (tmp_path / 'preview.json').read_text()
@@ -1161,3 +1174,38 @@ def test_structured_navigation_not_another_article():
     assert parse([{'@type': 'WebSite'}, graph])
     assert not parse([graph, article])
     assert not parse([graph, {'articleBody': 'Hidden'}])
+
+
+@pytest.mark.asyncio
+async def test_publisher_replay_and_search_budget(tmp_path):
+    from news_prototype import editorial_store, editorial_worker as worker
+    url = 'https://studio.example/post'
+    text = 'Полное описание эксперимента. ' * 12
+
+    async def fetch(address, *, for_review):
+        return dict(metadata=dict(author='Alice', canonical=url, published_at=NOW.isoformat(),
+                                  article_markup=True), summary=text, resolved_url=url)
+
+    with editorial_store.open_store(tmp_path / 'editorial.db') as db:
+        ref = editorial_store.record_publication(db, dict(source_id='studio', title='Эксперимент',
+            summary=text, url=url, published_at=NOW.isoformat()), observed_at=NOW)
+        pages = await worker.prepare_sources(db, [ref], fetch=fetch)
+        groups = [dict(topic='science', reports=[dict(revision=ref)])]
+        press = dict(host='press.example', primary=False, allow_search=True, authors=['Desk'])
+        studio = dict(host='studio.example', primary=True, authors=['Alice', 'Bob'])
+        counts = Counter()
+        assert not worker.needs_search(db, groups, pages, {'press': press}, counts)
+        assert not worker.needs_search(db, groups, pages, {'studio': studio}, counts)
+        assert counts == {'missing_documents': 1, 'no_search_publisher': 1}
+        assert worker.needs_search(db, groups, pages, {'studio': studio, 'press': press}, counts) == groups
+    worker.write_json(tmp_path / 'sources.json', pages)
+    worker.write_json(tmp_path / 'selection.json', groups)
+    assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'missing_policy'
+    for names in (['*'], 'Alice', ['Bob'], ['Alice', None]):
+        worker.write_json(tmp_path / 'publishers.json', dict(studio=studio | dict(authors=names)))
+        assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'author_mismatch'
+    worker.write_json(tmp_path / 'publishers.json', dict(studio=studio))
+    result = worker.audit_publishers(tmp_path)
+    assert result['events'] == {'insufficient_corroboration': 1}
+    assert result['documents'][0]['status'] == 'primary'
+    assert text.strip() not in str(result) and not (tmp_path / 'preview.json').exists()
