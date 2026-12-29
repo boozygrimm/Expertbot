@@ -1,5 +1,9 @@
 # SESSION_NOTES.md — актуальный контекст проекта
 
+## Новости — инвентаризация выполнена
+
+[План единой редакции](docs/NEWS_EDITORIAL_PLAN.md). [Карта очистки](docs/NEWS_INVENTORY.md). Согласовать К и условный вывод Л. Пока без удаления. 06:00 и 18:00 НСК.
+
 ## После #645 — шаблон и документация
 
 [Текущий Пикник](docs/HANGAR_PICNIC.md). Для следующего события использовать обновлённый `miniapp_preview/event_template`, проверка отдельно: `node --test miniapp_preview/event_template/template.test.mjs`. Шаблон не входит в OTA.
