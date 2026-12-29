@@ -122,8 +122,11 @@ async def test_remove_stale_hidden_owner_and_persistence(ctx):
 async def test_limit_concurrent_and_bad_links(ctx):
     results = await asyncio.gather(*(basket.change(ctx.db, ctx.user.id, str(i), add=True) for i in range(25)))
     assert results.count('saved') == 20
-    assert len(await basket.ids(ctx.db, ctx.user.id)) == 20
-    assert await basket.change(ctx.db, ctx.user.id, '0', add=True) == 'duplicate'
+    # Mongo need not process the 25 concurrent inserts in submission order.
+    saved = {str(i) for i, result in enumerate(results) if result == 'saved'}
+    assert set(await basket.ids(ctx.db, ctx.user.id)) == saved
+    assert await basket.change(ctx.db, ctx.user.id, min(saved), add=True) == 'duplicate'
+    assert await basket.change(ctx.db, ctx.user.id, 'extra', add=True) == 'full'
     with pytest.raises(ValueError):
         basket.choice({'url': 'http://example.com/x'})
     with pytest.raises(ValueError):
