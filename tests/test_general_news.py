@@ -395,3 +395,146 @@ def test_event_rejects_empty_unknown_or_invalid_references():
             store.record_event(db, **event, topic='sport', revisions=[ref])
         assert store.read_event(db, 'release') is None
         assert not db.execute('SELECT 1 FROM event_publications').fetchone()
+
+
+def test_event_claims_are_pinned_to_their_own_snapshot(tmp_path):
+    import sqlite3
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'claims.db'
+    with store.open_store(path) as db:
+        a, b, c = [store.record_publication(db, item(f'https://example.com/{i}'), observed_at=NOW)
+                   for i in range(3)]
+        event = dict(event_id='launch', headline='Запуск', topic='technology', recorded_at=NOW, revisions=[a, b])
+        old = {'Старт состоялся': {a: 'supports', b: 'supports'}, 'Аппарат на орбите': {}}
+        assert store.record_event(db, **event, claims=old, expected_version=0) == 1
+        assert store.record_event(db, **event, claims=dict(reversed(old.items())), expected_version=0) == 1
+        with pytest.raises(ValueError, match="явно"):
+            store.record_event(db, **event, expected_version=1)
+        new = {**old, 'Старт состоялся': {a: 'supports', b: 'contradicts'}}
+        assert store.record_event(db, **event, claims=new, expected_version=1) == 2
+        with pytest.raises(sqlite3.IntegrityError):
+            store.record_event(db, **event, claims={'Чужая ссылка': {c: 'supports'}}, expected_version=2)
+    with store.open_store(path) as db:
+        assert store.read_event(db, 'launch', 1)['claims'] == old
+        assert store.read_event(db, 'launch')['claims'] == new
+        assert store.read_event(db, 'launch', 3) is None
+        assert not db.execute('PRAGMA foreign_key_check').fetchall()
+    assert store.evidence_status(old['Старт состоялся']) == 'multiple_reports'
+    assert store.evidence_status(new['Старт состоялся']) == 'disputed'
+    assert store.evidence_status(new['Аппарат на орбите']) == 'unsupported'
+    assert store.evidence_status({a: 'contradicts'}) == 'opposed'
+    assert store.evidence_status({a: 'supports'}) == 'single_report'
+
+
+@pytest.fixture
+def newspaper(tmp_path):
+    from news_prototype import editorial_store as store
+    path = tmp_path / 'archive.db'
+    with store.open_store(path) as db:
+        parts = []
+        for name, title, topic in [('mars', 'Наука: Марс', 'science'), ('games', 'Игры: релиз', 'games')]:
+            ref = store.record_publication(db, item('https://example.com/' + name), observed_at=NOW)
+            store.record_event(db, name, expected_version=0, headline=title, topic=topic,
+                               revisions=[ref], recorded_at=NOW)
+            parts.append({'body': title, 'events': [(name, 1)]})
+        edition = store.save_edition(db, 123, NOW.date(), 'morning', parts)
+        yield store, db, path, parts, edition
+
+
+def test_edition_archive_is_pinned_searchable_and_scoped(newspaper):
+    import sqlite3
+    store, db, _, parts, edition = newspaper
+    assert store.save_edition(db, 123, NOW.date(), 'morning', parts) == edition
+    with pytest.raises(ValueError):
+        store.save_edition(db, 123, NOW.date(), 'morning', parts[::-1])
+    with pytest.raises(sqlite3.IntegrityError):
+        store.save_edition(db, 123, NOW.date(), 'evening', parts * 2)
+    with pytest.raises(ValueError):
+        store.save_edition(db, 123, NOW.date(), 'evening', [dict(parts[0], body='😀' * 2049)])
+    assert len(store.archive(db, 123)) == 1
+    assert store.read_edition(db, 124, edition) is None
+    assert not store.archive(db, 124, 'марс')
+    ref = store.record_publication(db, item('https://example.com/update'), observed_at=NOW)
+    store.record_event(db, 'mars', expected_version=1, headline='Новое', topic='science', revisions=[ref], recorded_at=NOW)
+    assert store.read_edition(db, 123, edition) == parts
+    store.save_edition(db, 123, NOW.date(), 'evening', [{'body': 'Новое', 'events': [('mars', 2)]}])
+    latest = store.archive(db, 123, limit=1)[0]
+    assert latest['scheduled_at'] == '2026-01-02T11:00:00+00:00'
+    morning = store.archive(db, 123, before=latest['scheduled_at'])
+    assert morning[0]['scheduled_at'] == '2026-01-01T23:00:00+00:00'
+    assert store.archive(db, 123, 'марс') == morning
+    assert not store.archive(db, 123, 'марс" OR "новое')
+
+
+def test_edition_partial_delivery_blocks_ambiguous_replay(newspaper):
+    store, db, path, parts, edition = newspaper
+    first = store.claim_part(db, 123, edition)['attempt']
+    with store.open_store(path) as other:
+        assert store.claim_part(other, 123, edition) is None
+        with pytest.raises(ValueError):
+            store.finish_part(other, 124, first, 'sent', 91)
+        store.finish_part(other, 123, first, 'sent', 91)
+    assert store.last_delivered(db, 123, 'mars')['version'] == 1
+    assert store.last_delivered(db, 123, 'games') is None
+    assert store.last_delivered(db, 124, 'mars') is None
+    second = store.claim_part(db, 123, edition)
+    assert second['body'] == parts[1]['body']
+    store.finish_part(db, 123, second['attempt'], 'rejected')
+    retry = store.claim_part(db, 123, edition)
+    assert retry['body'] == second['body']
+    with pytest.raises(ValueError):
+        store.finish_part(db, 123, second['attempt'], 'sent', 92)
+    store.finish_part(db, 123, retry['attempt'], 'uncertain')
+    with store.open_store(path) as other:
+        assert store.claim_part(other, 123, edition) is None
+        store.finish_part(other, 123, retry['attempt'], 'sent', 93)
+    assert store.claim_part(db, 123, edition) is None
+    assert [r['message_id'] for r in store.delivery_history(db, 123, edition)] == [91, None, 93]
+    assert not store.delivery_history(db, 124, edition)
+
+
+def test_edition_backup_restore_and_safe_pruning(newspaper, tmp_path):
+    import sqlite3
+    store, db, path, parts, edition = newspaper
+    store.record_publication(db, item('https://example.com/orphan'), observed_at=NOW)
+    cutoff = NOW + timedelta(seconds=1)
+    assert store.storage_bytes(db)['allocated'] > 0
+    assert store.prune_unlinked(db, before=cutoff) == 1
+    snapshot = tmp_path / 'copy.db'
+    store.backup(db, snapshot)
+    assert store.prune_unlinked(db, before=cutoff, dry_run=False) == 1
+    assert store.prune_unlinked(db, before=cutoff) == 0
+    assert db.execute('SELECT count(*) FROM publications').fetchone()[0] == 2
+    with pytest.raises(FileExistsError):
+        store.restore(snapshot, path)
+    restored = tmp_path / 'restored.db'
+    store.restore(snapshot, restored)
+    with store.open_store(restored) as other:
+        assert store.prune_unlinked(other, before=cutoff) == 1
+        assert store.read_edition(other, 123, edition) == parts
+        assert store.archive(other, 123, 'релиз')[0]['id'] == edition
+    broken = tmp_path / 'broken.db'
+    broken.write_bytes(b'corrupt file')
+    with pytest.raises(sqlite3.DatabaseError):
+        store.restore(broken, tmp_path / 'bad.db')
+    assert not (tmp_path / 'bad.db').exists()
+
+
+def test_edition_concurrent_claim_and_capacity_limit(newspaper):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    store, db, path, _, edition = newspaper
+    with pytest.raises(ValueError, match='превышает'):
+        with store.open_store(path, max_bytes=4096):
+            pytest.fail('Limit ignored')
+    start = Barrier(2, timeout=10)
+
+    def claim():
+        with store.open_store(path, max_bytes=1024 * 1024) as connection:
+            start.wait()
+            return store.claim_part(connection, 123, edition)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(claim) for _ in range(2)]
+        assert sum(task.result() is not None for task in attempts) == 1
+    assert len(store.delivery_history(db, 123, edition)) == 1
