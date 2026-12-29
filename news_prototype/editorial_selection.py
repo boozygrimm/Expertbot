@@ -127,16 +127,11 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
     return selected, stats
 
 
-def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
-    """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
-
-    documents maps publication revisions to full text, verified upstream origin URL,
-    author, date and a primary-source flag. claims maps statements to revision ->
-    (stance, verbatim excerpt). No text is ever fetched by this function.
-    """
+def validate_documents(db, candidate, documents):
+    """Reject incomplete or unrelated metadata before sending a dossier for review."""
     from news_prototype.owner_discovery import canonical_url
     refs = {r['revision'] for r in candidate['reports']}
-    if not refs or not refs.issubset(documents) or not claims:
+    if not refs or not refs.issubset(documents):
         raise ValueError('Неполное досье')
     sources = {}
     for ref, doc in documents.items():
@@ -151,6 +146,19 @@ def review_candidate(db, owner, candidate, *, documents, claims, background, imp
         if doc['primary'] and origin != row['url']:
             raise ValueError('Для первоисточника нужна его собственная публикация')
         sources[ref] = (urlsplit(origin).hostname.removeprefix('www.'), text, doc['primary'])
+    return sources
+
+
+def review_candidate(db, owner, candidate, *, documents, claims, background, impact, material_update=False):
+    """Preflight an editor's dossier. Matching quotes do not prove their interpretation.
+
+    documents maps publication revisions to full text, verified upstream origin URL,
+    author, date and a primary-source flag. claims maps statements to revision ->
+    (stance, verbatim excerpt). No text is ever fetched by this function.
+    """
+    if not claims:
+        raise ValueError('Нет утверждений')
+    sources = validate_documents(db, candidate, documents)
     problems = set()
     positions = {}
     for statement, evidence in claims.items():

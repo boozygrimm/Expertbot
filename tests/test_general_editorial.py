@@ -248,3 +248,141 @@ def test_quota_charges_failed_requests_not_hits(desk):
     publish(desk, 'two', 'Мем дня')
     _, stats = shortlist(desk, evaluate=timeout, **options)
     assert stats['cached'] == stats['quota_blocked'] == 1 and not stats['attempts']
+
+
+class FixtureEditor:
+    model = 'offline-fixture'
+
+    def __call__(self, stage, instructions, data):
+        assert 'недоверенные' in instructions
+        if stage == 'assess':
+            return rate(data, 'games', instructions)
+        assert stage == 'review'
+        return {'headline': 'В «Маяке» появился совместный режим',
+                'claims': {'В одной партии теперь могут участвовать два игрока.':
+                    {n: ['supports', 'два игрока'] for n in data['documents']}},
+                'background': 'Раньше в демонстрационной версии был только одиночный режим.',
+                'impact': 'Теперь головоломки можно проходить вдвоём.', 'material_update': False}
+
+
+def demo_sources(db):
+    from news_prototype import editorial_store as store
+    docs = {}
+    for i, host in enumerate(('studio.example', 'press.example')):
+        url = f'https://{host}/release'
+        ref = store.record_publication(db, dict(source_id=host, url=url, title='Новая видеоигра «Маяк»',
+                                       published_at=NOW.isoformat()), observed_at=NOW)
+        docs[ref] = dict(url=url, origin=url, author='Редакция', published_at=NOW.isoformat(timespec='microseconds'),
+                         text=('В релизе два игрока решают головоломки вместе. Ранее был одиночный режим.' if not i
+                               else 'Мы проверили: два игрока могут пройти игру вместе.'), primary=not i, full_text=True)
+    return {next(iter(docs)): docs}
+
+
+def test_newspaper_preview_no_delivery_or_unverified_fallback(desk):
+    from news_prototype.editorial_preview import preview
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(), dossiers=demo_sources(desk))
+    assert not preview(desk, 123, **options)['messages']
+    result = preview(desk, 123, assessments=2, reviews=1, **options)
+    message, = result['messages']
+    assert 'Утренняя газета' in message and 'Игры' in message and 'Что дальше' in message
+    assert 'https://studio.example/release' in message and 'https://press.example/release' in message
+    assert result['stats']['included'] == 1
+    assert not preview(desk, 123, **options)['messages']
+    options['slot'] = 'evening'
+    assert 'Вечерняя' in preview(desk, 123, reviews=1, **options)['messages'][0]
+    next(iter(options['dossiers'].values()))[next(iter(options['dossiers']))]['text'] = 'Нет цитаты'
+    assert not preview(desk, 123, reviews=1, **options)['messages']
+    for table in ('editions', 'delivery_attempts', 'event_versions'):
+        assert not desk.execute('SELECT 1 FROM ' + table).fetchone()
+
+
+def test_preview_free_route_rejects_paid_stops_on_quota(desk, monkeypatch):
+    import requests
+    from news_prototype.editorial_preview import FreeModel
+    from unittest.mock import Mock
+    post = Mock()
+    monkeypatch.setattr(requests.Session, 'post', post)
+    with pytest.raises(ValueError):
+        FreeModel(desk, key='fixture', model='vendor/paid', limits={})
+    adapter = FreeModel(desk, key='fixture', model='vendor/demo:free', limits={86400: (1, 10000)})
+    post.return_value.status_code = 429
+    with pytest.raises(ValueError):
+        adapter('assess', 'prompt', {})
+    with pytest.raises(ValueError):
+        adapter('assess', 'prompt', {})
+    assert post.call_count == 1
+    payload = post.call_args.kwargs
+    assert not payload['allow_redirects'] and not payload['json']['provider']['allow_fallbacks']
+    assert not any(payload['json']['provider']['max_price'].values())
+
+
+@pytest.mark.asyncio
+async def test_search_preview_ignores_snippets_and_unsafe_links(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import article_fetch
+    from news_prototype.editorial_preview import discover_evidence
+    from handlers import search_api
+    search = AsyncMock(return_value=[{'href': 'https://127.0.0.1/private'},
+        {'href': 'https://example.org/story', 'body': 'snippet'}, {'href': 'https://example.org/story?utm_source=a'}])
+    fetch = AsyncMock(return_value={'resolved_url': 'https://example.org/story', 'title': 'Test', 'summary': 'article'})
+    monkeypatch.setattr(search_api, 'fetch_firecrawl', search)
+    monkeypatch.setattr(article_fetch, 'fetch_article', fetch)
+    assert not await discover_evidence(desk, 'query', limits={})
+    result = await discover_evidence(desk, 'query', limits={60: (1, 1)})
+    assert result[0]['text'] == 'article' and 'full_text' not in result[0]
+    fetch.assert_awaited_once_with('https://example.org/story', for_review=True)
+    search.assert_awaited_once()
+
+
+def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
+    from news_prototype import editorial_store as store
+    from news_prototype.editorial_preview import preview
+    from news_prototype.editorial_selection import shortlist
+    dossiers = demo_sources(desk)
+    options = dict(now=NOW, day=NOW.date(), slot='evening', dossiers=dossiers, reviews=1)
+    groups, _ = shortlist(desk, now=NOW, model=FixtureEditor.model, evaluate=rate, budget=2)
+    event = groups[0]['event_id']
+    docs = next(iter(dossiers.values()))
+    # Simulate an already delivered morning issue solely in this in-memory fixture.
+    store.record_event(desk, event, expected_version=0, headline='Маяк', topic='games', recorded_at=NOW,
+        revisions=list(docs), claims={'В одной партии теперь могут участвовать два игрока.':
+                                    {ref: 'supports' for ref in docs}})
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [{'body': 'Маяк', 'events': [(event, 1)]}])
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    result = preview(desk, 123, model=FixtureEditor(), **options)
+    assert result['messages'] == [] and result['skipped'][event] == ['no_material_change']
+
+    class Update(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            assert data['previous']
+            return dict(headline='В «Маяке» исправили сбой при сохранении', material_update=True,
+                        background='Утром вышел совместный режим.', impact='Можно продолжить игру после перерыва.',
+                        claims={'После обновления прогресс второго игрока сохраняется.':
+                                {n: ['supports', 'прогресс второго игрока сохраняется'] for n in data['documents']}})
+    additions = {}
+    for index, domain in enumerate(('studio.example', 'press.example')):
+        url = 'https://' + domain + '/fix'
+        ref = store.record_publication(desk, dict(source_id=domain, url=url, title='Маяк: исправление',
+                                      published_at=NOW.isoformat()), observed_at=NOW)
+        additions[ref] = dict(url=url, origin=url, author='Автор', published_at=NOW.isoformat(timespec='microseconds'),
+            text=('Исправили сбой: ' if not index else 'Мы проверили: ') + 'прогресс второго игрока сохраняется.',
+            primary=not index, full_text=True)
+    # A new dossier with no support from the old articles must not silently cite them.
+    docs.update(additions)
+    assert not preview(desk, 123, model=Update(), **options)['messages']
+
+    class WithContext(Update):
+        def __call__(self, stage, instructions, data):
+            result = super().__call__(stage, instructions, data)
+            old, new = {}, {}
+            for number, doc in data['documents'].items():
+                if doc['url'].endswith('/fix'):
+                    new[number] = ['supports', 'прогресс второго игрока сохраняется']
+                else:
+                    old[number] = ['supports', 'два игрока']
+            result['claims'] = {data['previous'][0]: old, next(iter(result['claims'])): new}
+            return result
+    result = preview(desk, 123, model=WithContext(), **options)
+    assert 'сбой при сохранении' in result['messages'][0]
+    assert 'В одной партии' not in result['messages'][0]
+    assert store.last_delivered(desk, 123, event)['version'] == 1
