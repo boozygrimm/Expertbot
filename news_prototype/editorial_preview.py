@@ -109,6 +109,12 @@ def _rate_limit(response, now):
     elif 'rate-limited upstream' in message or 'rate limited upstream' in message:
         reason = 'upstream_limit'
     nested = meta.get('headers') if isinstance(meta, dict) else None
+    if any(term in message for term in ('upstream', 'global', 'overloaded', 'service-wide', 'capacity')):
+        reason = 'upstream_limit'
+    elif any(term in message for term in ('per project', 'per account', 'per user', 'per organization',
+                                          'in organization ', 'your account', 'your project',
+                                          'free-models-per-day', 'perproject', 'peruser')):
+        reason = 'account_limit'
     return reason, _resume_at(now, getattr(response, 'headers', None), nested)
 
 
@@ -222,13 +228,34 @@ class FreeModel:
         self.meter = None
 
     def __call__(self, stage, instruction, data):
+        if self.stopped:
+            raise ProviderPaused('Маршрут остановлен')
+        attempted = set()
+
+        def scope(key):
+            return self.provider + ':' + hashlib.sha256(key.encode()).hexdigest()
+
+        while True:
+            if self.paused and self.paused():
+                raise ValueError('Маршрут остановлен')
+            active = {row[0] for row in self.db.execute(
+                'SELECT scope FROM provider_pauses WHERE resume_at > ?', (time.time(),))}
+            if self.provider in active:
+                self.stopped = True
+                raise ProviderPaused('Ожидание после ограничения')
+            number, key = self.key.take_numbered(eligible=lambda k: scope(k) not in active | attempted)
+            if not key:
+                raise ProviderPaused('Нет доступных аккаунтов')
+            account = scope(key)
+            attempted.add(account)
+            try:
+                return self._request(stage, instruction, data, number, key, account)
+            except ProviderPaused:
+                if self.stopped:
+                    raise
+
+    def _request(self, stage, instruction, data, key_number, key, account):
         import requests
-        if self.stopped or (self.paused and self.paused()):
-            raise ValueError('Маршрут остановлен')
-        pause = self.db.execute("SELECT resume_at FROM provider_pauses WHERE scope=?", (self.provider,)).fetchone()
-        if pause and pause[0] > time.time():
-            self.stopped = True
-            raise ProviderPaused('Ожидание после ограничения')
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
         # Conservative local units: UTF-8 bytes plus output allowance, not billed usage.
@@ -240,7 +267,6 @@ class FreeModel:
                    'provider': {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0, 'request': 0}},
                    'messages': [{'role': 'system', 'content': instruction}, {'role': 'user', 'content': text}]}
         url = 'https://openrouter.ai/api/v1/chat/completions'
-        key_number, key = self.key.take_numbered()
         headers = {'Authorization': 'Bearer ' + key}
         if self.provider == 'groq':
             url = 'https://api.groq.com/openai/v1/chat/completions'
@@ -270,12 +296,14 @@ class FreeModel:
                 self.stopped = True
                 if response.status_code == 429:
                     reason, until = _rate_limit(response, int(time.time()) + 1)
+                    self.stopped = reason != 'account_limit'
+                    pause_scope = self.provider if self.stopped else account
                     sample.update(reason=reason, resume_at=until)
                     with self.db:
                         self.db.execute('''INSERT INTO provider_pauses VALUES (?, ?, ?, ?)
                             ON CONFLICT(scope) DO UPDATE SET resume_at=excluded.resume_at,
                             reason=excluded.reason, model=excluded.model
-                            WHERE excluded.resume_at > provider_pauses.resume_at''', (self.provider, until, reason, self.model))
+                            WHERE excluded.resume_at > provider_pauses.resume_at''', (pause_scope, until, reason, self.model))
                     raise ProviderPaused('Ограничение провайдера')
                 if response.status_code == 400 and self.provider == 'groq' and stage == 'batch':
                     sample['reason'] = 'batch_request_rejected'

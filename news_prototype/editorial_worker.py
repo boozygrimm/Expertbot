@@ -989,7 +989,7 @@ def trial(root, *, key='', model=None, confirmed=None):
             for call in calls:
                 if call['status'] == 429:
                     call['resume_nsk'] = datetime.fromtimestamp(call['resume_at'], now.tzinfo).isoformat()
-                    if call['provider'] == 'openrouter':
+                    if call['provider'] == 'openrouter' and call['reason'] != 'account_limit':
                         report.update(reason=call['reason'], resume_at=call['resume_at'])
             if 'resume_at' in report:
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()

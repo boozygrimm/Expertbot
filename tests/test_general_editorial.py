@@ -1564,3 +1564,32 @@ async def test_provider_limits_preserve_meter_and_pause_search_across_runs(desk,
     assert set(search['resume_at']) == {'tavily', 'firecrawl'}
     assert min(search['resume_at'].values()) > preview.time.time() + 7100
     assert desk.execute('SELECT count(*) FROM quota_reservations').fetchone()[0] == 22
+
+
+def test_account_pause_reorder_and_recovery(desk, monkeypatch):
+    from key_rotation import Rotation
+    from news_prototype import editorial_preview as preview, editorial_store
+    from unittest.mock import Mock
+    import requests
+    now = [1800000000]
+    monkeypatch.setattr(preview.time, 'time', lambda: now[0])
+    limited = Mock(status_code=429, headers={'Retry-After': '120'})
+    limited.json.return_value = {'error': {'message': 'Rate limit reached in organization abc'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = dict(choices=[dict(finish_reason='stop', message=dict(content='{}'))])
+    post = Mock(side_effect=[limited, ok, ok, ok, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+
+    def client(keys):
+        return preview.FreeModel(desk, key=Rotation(keys), model=preview.DIRECT['groq'],
+            provider='groq', confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+
+    client(['first', 'second'])('batch', '', {})
+    model = client(['second', 'first'])
+    model('batch', '', {})
+    model('batch', '', {})
+    now[0] += 122
+    model('batch', '', {})
+    assert [c.kwargs['headers']['Authorization'] for c in post.call_args_list] == [
+        'Bearer first', 'Bearer second', 'Bearer second', 'Bearer second', 'Bearer first']
+    assert 'first' not in desk.execute('SELECT scope FROM provider_pauses').fetchone()[0]
