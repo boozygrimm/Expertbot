@@ -118,9 +118,12 @@ class ArticleParser(HTMLParser):
                 return
         if tag == 'meta':
             name = (attrs.get('property') or attrs.get('name') or '').lower()
-            if name in ('og:title', 'og:description', 'description', 'og:image', 'og:image:url',
+            if name in ('author', 'article:author', 'article:published_time', 'datepublished', 'og:url',
+                        'og:title', 'og:description', 'description', 'og:image', 'og:image:url',
                         'og:image:secure_url', 'twitter:image', 'twitter:image:src') and attrs.get('content'):
                 self.meta.setdefault(name, attrs['content'])
+        elif tag == 'link' and 'canonical' in (attrs.get('rel') or '').lower().split() and attrs.get('href'):
+            self.meta.setdefault('canonical', attrs['href'])
         elif tag == 'title':
             self.in_title += 1
         elif tag == 'article':
@@ -184,7 +187,7 @@ class ArticleParser(HTMLParser):
             (self.ticker_buffer if self.in_ticker_link else self.buffer).append(data)
 
 
-def extract_article_info(data: bytes, charset: str | None = None, *, for_review=False) -> tuple[str, str, str | None]:
+def extract_article_info(data: bytes, charset: str | None = None, *, for_review=False, metadata=None) -> tuple[str, str, str | None]:
     if len(data) > MAX_BYTES:
         raise ArticleError('Страница слишком большая')
     try:
@@ -212,6 +215,12 @@ def extract_article_info(data: bytes, charset: str | None = None, *, for_review=
         raise ArticleError('Не найден достаточно полный текст страницы')
     image = next((parser.meta.get(key) for key in ('og:image:secure_url', 'og:image',
                   'og:image:url', 'twitter:image', 'twitter:image:src') if parser.meta.get(key)), None)
+    if for_review and metadata is not None:
+        # Publisher assertions, not independent proof of authorship or completeness.
+        metadata.update(author=(parser.meta.get('author') or parser.meta.get('article:author') or '')[:300],
+                        published_at=(parser.meta.get('article:published_time') or parser.meta.get('datepublished') or '')[:100],
+                        canonical=(parser.meta.get('canonical') or parser.meta.get('og:url') or '')[:2048],
+                        article_markup=bool(parser.article_paragraphs))
     return title, body, image
 
 
@@ -264,6 +273,7 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
                         data.extend(chunk)
                         if len(data) > MAX_BYTES:
                             raise ArticleError('Страница слишком большая')
+                    metadata = {}
                     video_status = channel_name = None
                     if telegram:
                         try:
@@ -292,7 +302,8 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
                         except telegram_public_source.SourceError:
                             pass
                     else:
-                        title, body, image = extract_article_info(bytes(data), response.charset, for_review=for_review)
+                        title, body, image = extract_article_info(bytes(data), response.charset,
+                                                                 for_review=for_review, metadata=metadata)
                         media = None
                         if image:
                             try:
@@ -302,6 +313,8 @@ async def fetch_article(url: str, *, for_review=False) -> dict:
                     if for_review and telegram and len(body) >= MAX_TEXT:
                         raise ArticleError('Возможен обрыв текста Telegram')
                     result = {'title': title, 'summary': body, 'resolved_url': current}
+                    if for_review:
+                        result['metadata'] = metadata
                     if media:
                         result['media'] = media
                     if video_status is not None:

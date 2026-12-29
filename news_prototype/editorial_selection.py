@@ -80,6 +80,8 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         WITH ranked AS (
             SELECT p.*, row_number() OVER (PARTITION BY url ORDER BY first_seen_at DESC, revision) AS n
             FROM publications p WHERE published_at BETWEEN ? AND ? AND first_seen_at<=?
+              AND EXISTS (SELECT 1 FROM publication_sources ps
+                          WHERE ps.revision=p.revision AND ps.source_id!='extra_search')
         )
         SELECT r.*, coalesce(group_concat(DISTINCT s.topic_hint),'') AS hints
         FROM ranked r JOIN publication_sources ps USING(revision) LEFT JOIN source_status s USING(source_id)
