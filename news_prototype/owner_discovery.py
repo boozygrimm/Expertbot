@@ -160,7 +160,7 @@ async def _fetch(session, url: str) -> bytes:
 
 
 async def collect(*, now: datetime | None = None, per_source_limit: int = MAX_SOURCE_ITEMS,
-                  max_results: int = MAX_RESULTS) -> tuple[list[dict], list[str]]:
+                  max_results: int = MAX_RESULTS, cycle=None) -> tuple[list[dict], list[str]]:
     if (type(per_source_limit) is not int or not 1 <= per_source_limit <= 100
             or type(max_results) is not int or not 1 <= max_results <= 500):
         raise ValueError('Неверный размер подборки')
@@ -170,7 +170,7 @@ async def collect(*, now: datetime | None = None, per_source_limit: int = MAX_SO
                 'kind': 'telegram' if key == 'telegram' else 'rss',
                 'location': url.rsplit('/', 1)[-1] if key == 'telegram' else url}
                for key, (name, url) in SOURCES.items()]
-    items, errors = await general_discovery._collect_records(records, now=now)
+    items, errors = await general_discovery._collect_records(records, now=now, cycle=cycle)
     failed = [SOURCES[key][0] for key in errors]
     # Preserve the old snapshot schema, source priority and caps before deduplication.
     grouped = {key: [] for key in SOURCES}

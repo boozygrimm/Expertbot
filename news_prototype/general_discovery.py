@@ -77,7 +77,7 @@ SOURCE_CONCURRENCY = 8
 PER_HOST_CONCURRENCY = 4
 
 
-async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> tuple[list[dict], list[str]]:
+async def collect(*, now: datetime | None = None, fetch=None, sources=None, cycle=None) -> tuple[list[dict], list[str]]:
     """Collect bounded public pages. A failing source doesn't hide the others.
 
     `fetch` is a test seam with signature (session, url); the default validates
@@ -93,16 +93,22 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
             continue
         valid = general_sources.validate_source(source['kind'], source['name'], source['location'], source['topic_hint'])
         records.append(valid | {'id': source['id']})
-    return await _collect_records(records, now=now, fetch=fetch)
+    return await _collect_records(records, now=now, fetch=fetch, cycle=cycle)
 
 
-async def _collect_records(records, *, now, fetch=None):
+async def _collect_records(records, *, now, fetch=None, cycle=None):
     """Only validated registry entries or the fixed legacy source list."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('Нужно время с часовым поясом')
     now = now.astimezone(timezone.utc)
     since = now - timedelta(days=1)
+    # A scheduled cycle reads the fixed list first. Reuse only parsed results,
+    # never source labels, topic settings or the previous cycle's data.
+    from news_prototype.general_sources import identity
+    registry = {identity(record): record for record in records}
+    by_address = {} if cycle is None else cycle
+    pending = {key: record for key, record in registry.items() if key not in by_address}
     resolver = article_fetch.PublicResolver()
     connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False,
                                      limit=SOURCE_CONCURRENCY, limit_per_host=PER_HOST_CONCURRENCY)
@@ -119,7 +125,7 @@ async def _collect_records(records, *, now, fetch=None):
                 headers={'User-Agent': 'Expertbot-NewsTrial/1.0', 'Accept-Encoding': 'identity'}) as session:
             async def read_source(source):
                 source_id, name = source['id'], source['name']
-                topic, location = source['topic_hint'], source['location']
+                location = source['location']
                 if source['kind'] == 'telegram':
                     data = await get(session, 'https://t.me/s/' + location)
                     items = owner_discovery.parse_channel(data, since=since, now=now, channel=location, source=name)
@@ -128,7 +134,7 @@ async def _collect_records(records, *, now, fetch=None):
                     items = news_sources.parse_feed(data, source_id, since=since, now=now,
                         max_items=5000, feeds={source_id: (name, location)})
                 cleaned = owner_discovery._clean_feed(items, now)
-                return [item | {'source_id': source_id, 'topic_hint': topic} for item in cleaned]
+                return cleaned
 
             async def one(source):
                 host = 't.me' if source['kind'] == 'telegram' else urlsplit(source['location']).hostname
@@ -137,16 +143,19 @@ async def _collect_records(records, *, now, fetch=None):
                 async with host_semaphores[host]:
                     async with semaphore:
                         return await asyncio.wait_for(read_source(source), timeout=SOURCE_TIMEOUT)
-            results = await asyncio.gather(*(one(source) for source in records), return_exceptions=True)
+            results = await asyncio.gather(*(one(source) for source in pending.values()), return_exceptions=True)
     finally:
         await resolver.close()
     combined, failed = [], []
-    for source, result in zip(records, results):
+    by_address.update(zip(pending, results))
+    for source in records:
+        result = by_address[identity(source)]
         source_id = source['id']
         if isinstance(result, BaseException):
             reason = type(result).__name__
             logger.warning('Источник %s недоступен: %s', source_id, reason)
             failed.append(source_id)
         else:
-            combined.extend(result)
+            combined.extend(item | {'source': source['name'], 'source_id': source_id,
+                                    'topic_hint': source['topic_hint']} for item in result)
     return combined, failed

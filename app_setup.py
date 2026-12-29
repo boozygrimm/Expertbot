@@ -152,14 +152,16 @@ async def deliver_news_review():
         logging.warning('Не удалось передать новостной сюжет на просмотр: %s', type(exc).__name__)
 
 
-async def collect_owner_daily_news():
+async def collect_owner_daily_news(*, cycle=None):
     try:
         from database import db
         from news_prototype import owner_daily, news_scheduler
         if await owner_daily.enabled(db.db):
             async def work():
                 if await owner_daily.enabled(db.db):
-                    await owner_daily.poll(db.db)
+                    from functools import partial
+                    from news_prototype import owner_discovery
+                    await owner_daily.poll(db.db, fetch=partial(owner_discovery.collect, cycle=cycle))
             await news_scheduler._locked(db.db.news_owner_daily_locks, 'collector', work)
     except Exception as exc:
         logging.warning('Не удалось собрать новости владельца: %s', type(exc).__name__)
@@ -183,10 +185,12 @@ async def deliver_owner_daily_news():
 
 
 async def collect_general_news():
+    cycle = {}
+    await collect_owner_daily_news(cycle=cycle)
     try:
         from database import db
         from news_prototype import general_collection
-        await general_collection.collect(db.db)
+        await general_collection.collect(db.db, cycle=cycle)
     except Exception as exc:
         logging.warning('Не удалось собрать общие новости: %s', type(exc).__name__)
 
@@ -301,12 +305,10 @@ def create_scheduler() -> AsyncIOScheduler:
     # Each stage is opt-in; no news publication or group forwarding is added.
     scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)
     # Jobs stay registered so the owner can switch collection on without a restart.
-    scheduler.add_job(collect_owner_daily_news, 'interval', minutes=30, max_instances=1,
+    scheduler.add_job(collect_general_news, 'interval', minutes=30, max_instances=1,
                       coalesce=True, next_run_time=get_msk_now())
     scheduler.add_job(deliver_owner_daily_news, 'cron', minute='*', timezone=MSK, max_instances=1,
                       coalesce=True, next_run_time=get_msk_now())
-    # Registered but inert unless explicitly enabled in the owner panel.
-    scheduler.add_job(collect_general_news, 'interval', minutes=30, max_instances=1, coalesce=True)
     if os.getenv('NEWS_COLLECTION_ENABLED', '').strip() == '1':
         scheduler.add_job(poll_news_sources, 'interval', minutes=30, max_instances=1, coalesce=True)
     if os.getenv('NEWS_EDITOR_ENABLED', '').strip() == '1':

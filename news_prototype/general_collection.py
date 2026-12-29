@@ -4,6 +4,7 @@ The old `automatic.enabled` is a read fallback. On explicit toggle we atomically
 retire it and store collect_enabled under the same version fence.
 """
 import asyncio
+from functools import partial
 
 from news_prototype import general_queue, news_scheduler
 
@@ -35,13 +36,15 @@ async def set_enabled(db, value: bool, *, expected_version=None) -> bool:
     return bool(changed.matched_count)
 
 
-async def collect(db):
+async def collect(db, *, cycle=None):
     """Share the bounded collector lock with the owner-initiated poll."""
     if not await enabled(db):
         return 'off'
     result = {}
     async def work():
         if await enabled(db):
-            result['poll'] = await asyncio.wait_for(general_queue.poll(db), timeout=140)
+            from news_prototype import general_discovery
+            fetch = partial(general_discovery.collect, cycle=cycle)
+            result['poll'] = await asyncio.wait_for(general_queue.poll(db, fetch=fetch), timeout=140)
     await news_scheduler._locked(db.news_general_locks, 'manual-collect', work)
     return 'collected' if 'poll' in result else 'busy_or_off'

@@ -173,16 +173,17 @@ class DailyIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, self.flags(), clear=False):
             scheduler = app_setup.create_scheduler()
             jobs = {job.func.__name__: job for job in scheduler.get_jobs()}
-            self.assertIn('collect_owner_daily_news', jobs)
+            self.assertIn('collect_general_news', jobs)
+            self.assertNotIn('collect_owner_daily_news', jobs)
             self.assertIn('deliver_owner_daily_news', jobs)
-            self.assertEqual(jobs['collect_owner_daily_news'].trigger.interval, timedelta(minutes=30))
+            self.assertEqual(jobs['collect_general_news'].trigger.interval, timedelta(minutes=30))
             from apscheduler.triggers.cron import CronTrigger
             self.assertIsInstance(jobs['deliver_owner_daily_news'].trigger, CronTrigger)
-            self.assertIsNotNone(jobs['collect_owner_daily_news'].next_run_time)
+            self.assertIsNotNone(jobs['collect_general_news'].next_run_time)
             self.assertIsNotNone(jobs['deliver_owner_daily_news'].next_run_time)
         with patch.dict(os.environ, {**self.flags(), 'NEWS_OWNER_DAILY_ENABLED': '0'}, clear=False):
             names = {job.func.__name__ for job in app_setup.create_scheduler().get_jobs()}
-            self.assertIn('collect_owner_daily_news', names)
+            self.assertIn('collect_general_news', names)
             self.assertIn('deliver_owner_daily_news', names)
 
     async def test_daily_commands_registered_without_news_flags(self):
