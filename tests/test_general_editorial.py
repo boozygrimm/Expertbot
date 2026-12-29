@@ -1593,3 +1593,25 @@ def test_account_pause_reorder_and_recovery(desk, monkeypatch):
     assert [c.kwargs['headers']['Authorization'] for c in post.call_args_list] == [
         'Bearer first', 'Bearer second', 'Bearer second', 'Bearer second', 'Bearer first']
     assert 'first' not in desk.execute('SELECT scope FROM provider_pauses').fetchone()[0]
+
+
+@pytest.mark.parametrize('code', ['json_validate_failed', 'unknown'])
+def test_review_fallback_keeps_same_story(desk, monkeypatch, code):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    bad = Mock(status_code=400)
+    bad.json.return_value = {'error': {'code': code, 'message': 'private'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = dict(choices=[dict(finish_reason='stop', message=dict(content='{"ok":true}'))])
+    post = Mock(side_effect=[Mock(status_code=503), bad, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    clients = {name: p.FreeModel(desk, key='secret', model=model, provider=name, confirmed=True,
+               limits=editorial_store.PROVIDER_LIMITS) for name, model in dict(p.DIRECT, openrouter='test/a:free').items()}
+    meter = []
+    for client in clients.values():
+        client.meter = meter
+    assert p.ProviderRoutes(clients)('review', 'JSON', {'story': 1}) == {'ok': True}
+    assert [m['provider'] for m in meter] == ['gemini', 'groq', 'openrouter' if code == 'unknown' else 'groq']
+    assert 'response_format' not in post.call_args_list[-1].kwargs['json']
+    assert 'private' not in str(meter)

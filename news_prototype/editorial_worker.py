@@ -1031,7 +1031,7 @@ def read_paper(root):
                    'contradiction': 'Источники противоречат друг другу',
                    'delivery_pending': 'Нужно уточнить доставку', 'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
                    'unsupported_number': 'В заметке появились числа без источника',
-                   'review_failed': 'Не удалось проверить текст'}
+                   'no_review_route': 'Нет доступных моделей для написания', 'review_api_error': 'Сбой API при написании', 'review_failed': 'Не удалось проверить текст'}
         marker = root / 'trial.json'
         if marker.is_file():
             for reason, count in _load(marker).get('skipped', {}).items():

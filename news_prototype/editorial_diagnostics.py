@@ -134,7 +134,7 @@ def summary(data):
               'insufficient_facts': 'Недостаточно фактов', 'unsupported_claim': 'Нет опоры для утверждения',
               'missing_documents': 'Не хватает документов', 'missing_primary': 'Нет первоисточника',
               'insufficient_corroboration': 'Нет независимого подтверждения', 'contradiction': 'Противоречия',
-              'no_material_change': 'Без изменений', 'review_budget': 'Лимит проверки', 'review_failed': 'Сбой проверки'}
+              'no_material_change': 'Без изменений', 'review_budget': 'Лимит проверки', 'no_review_route': 'Нет доступных моделей для написания', 'review_api_error': 'Сбой API при написании', 'review_failed': 'Сбой проверки'}
     for name, count in data.get('skipped', {}).items():
         lines.append(f'{labels.get(name, name)}: {count}')
     for stage, counts in data.get('usage', {}).items():

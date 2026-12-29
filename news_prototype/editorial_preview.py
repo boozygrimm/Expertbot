@@ -142,6 +142,21 @@ def _resume_at(now, *sources):
 
 
 def _route_error(response):
+    if response.status_code == 400:
+        try:
+            error = response.json()['error']
+            message = str(error.get('message', '')).lower()
+            if error.get('code') == 'json_validate_failed' or 'failed to generate json' in message:
+                return 'json_validate_failed'
+            if 'response_format' in message or 'json_object' in message:
+                return 'response_format_rejected'
+            if 'context length' in message:
+                return 'context_length'
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return 'bad_request'
+    if response.status_code == 503:
+        return 'service_unavailable'
     if response.status_code != 404:
         return 'http_error'
     try:
@@ -208,7 +223,7 @@ class ProviderRoutes:
                 return client(stage, instruction, data)
             except (RouteUnavailable, ProviderPaused):
                 continue
-        raise ValueError('Нет доступных бесплатных провайдеров')
+        raise RouteUnavailable('Нет доступных бесплатных провайдеров')
 
 
 class FreeModel:
@@ -231,6 +246,7 @@ class FreeModel:
         if self.stopped:
             raise ProviderPaused('Маршрут остановлен')
         attempted = set()
+        plain = getattr(self, 'plain_review', False) and stage == 'review'
 
         def scope(key):
             return self.provider + ':' + hashlib.sha256(key.encode()).hexdigest()
@@ -249,12 +265,18 @@ class FreeModel:
             account = scope(key)
             attempted.add(account)
             try:
-                return self._request(stage, instruction, data, number, key, account)
+                return self._request(stage, instruction, data, number, key, account, plain)
+            except RouteUnavailable:
+                if plain or stage != 'review' or not getattr(self, 'plain_review', False):
+                    raise
+                # One compatibility attempt, still require valid JSON locally.
+                self.stopped = False
+                return self._request(stage, instruction, data, number, key, account, True)
             except ProviderPaused:
                 if self.stopped:
                     raise
 
-    def _request(self, stage, instruction, data, key_number, key, account):
+    def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
         text = json.dumps(data, ensure_ascii=False)
@@ -272,6 +294,8 @@ class FreeModel:
             url = 'https://api.groq.com/openai/v1/chat/completions'
             payload = dict(model=self.model, messages=payload['messages'], max_completion_tokens=output,
                            reasoning_effort='low', response_format={'type': 'json_object'})
+            if plain:
+                payload.pop('response_format')
             if stage == 'batch' and data.get('entries'):
                 payload['response_format'] = _batch_format(data['entries'])
         elif self.provider == 'gemini':
@@ -309,6 +333,14 @@ class FreeModel:
                     sample['reason'] = 'batch_request_rejected'
                     raise selection.BatchError('batch_request')
                 sample['reason'] = _route_error(response)
+                if (response.status_code == 503 and stage == 'review' and self.provider == 'gemini'
+                        and not getattr(self, 'had_outage', False)):
+                    self.had_outage = True
+                    self.stopped = False  # One more chance on the next story, not a retry loop.
+                if response.status_code == 400 and stage == 'review':
+                    if self.provider == 'groq' and sample['reason'] in ('json_validate_failed', 'response_format_rejected'):
+                        self.plain_review = True
+                    raise RouteUnavailable('Запрос отклонён')
                 if (response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint'
                         or (self.provider in DIRECT and response.status_code == 404)):
                     raise RouteUnavailable('Сервис недоступен')
@@ -447,10 +479,15 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     cached = cache.get(fingerprint)
     if cached is None:
+        if getattr(model, 'stopped', False) is True:
+            return None, ['no_review_route']
         if stats['reviews'] >= reviews:
             return None, ['review_budget']
         stats['reviews'] += 1
-        result = model('review', prompt, data)
+        try:
+            result = model('review', prompt, data)
+        except (RouteUnavailable, ProviderPaused):
+            return None, ['review_api_error']
     else:
         stats['review_cache_hits'] += 1
         result = cached
