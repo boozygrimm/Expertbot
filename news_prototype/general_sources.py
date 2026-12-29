@@ -173,12 +173,18 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), githu
         entries.append(dict(id='hacker_news', kind='rss', name='Hacker News',
                             location='https://news.ycombinator.com/rss', topic_hint='technology'))
     for query in google_queries:
+        hint = 'general'
+        if isinstance(query, dict):
+            hint = query.get('topic')
+            if hint not in ('science', 'technology', 'github', 'games', 'humor'):
+                raise ValueError('Неизвестная рубрика поиска')
+            query = query.get('query')
         if not isinstance(query, str) or not query.strip() or len(query) > 80:
             raise ValueError('Неверный запрос Google News')
         query = ' '.join(query.split())
         params = urlencode({'q': query, 'hl': 'ru', 'gl': 'RU', 'ceid': 'RU:ru'})
         entries.append(dict(id='google:' + hashlib.sha256(query.encode()).hexdigest(), kind='rss',
-                            name='Google News: ' + query, location='https://news.google.com/rss/search?' + params))
+                            name='Google News: ' + query, topic_hint=hint, location='https://news.google.com/rss/search?' + params))
     for repo in github_repos:
         if not valid_repository(repo):
             raise ValueError('Нужен проект GitHub в формате owner/repo')

@@ -445,6 +445,27 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk):
     repeat = preview(desk, 123, **options)
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
+    assert all(c['included'] == 2 for c in result['coverage'].values())
+    # Simulate delivery of one story per section. The remaining five are new at night.
+    from news_prototype.editorial_preview import select_groups
+    groups, _ = select_groups(desk, now=NOW, model=options['model'], batch_size=5)
+    sent = {}
+    for group in groups:
+        if group['topic'] in sent:
+            continue
+        event = group['event_id']
+        refs = [r['revision'] for r in group['reports']]
+        title = documents[refs[0]]['text'].split(': ', 1)[1]
+        store.record_event(desk, event, expected_version=0, headline=title, topic=group['topic'],
+                           revisions=refs, recorded_at=NOW, claims={title: {r: 'supports' for r in refs}})
+        sent[group['topic']] = (event, title)
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(
+        body='\n'.join(t for _, t in sent.values()), events=[(e, 1) for e, _ in sent.values()])])
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    evening = preview(desk, 123, **(options | {'slot': 'evening'}))
+    assert all(c['included'] == 1 for c in evening['coverage'].values())
+    assert all(t not in ''.join(evening['messages']) for _, t in sent.values())
+    assert len(evening['skipped']) == 5 and calls['batch'] == 4
 
 
 def test_bad_batch_never_caches_partial_or_misattributed_scores(desk):
@@ -653,3 +674,58 @@ async def test_automatic_publisher_review(desk, mode):
         assert worker.reviewed_documents(pages, approved)[ref]['text'] == body.strip()
     pages[ref]['text'] += 'изменение'
     assert not worker.automatic_decisions(desk, pages, policies)
+
+
+def test_multilingual_releases_keep_version_boundaries():
+    from news_prototype.editorial_selection import _event_identity
+    russian = _event_identity(['sample', 'релиз', 'версия 2.1'], 'Вышла версия 2.1')
+    assert russian == _event_identity(['sample', 'released', 'v2.1'], 'Sample v2.1 released')
+    assert russian != _event_identity(['sample', 'released', 'v2.1'], 'Sample v2.2 released')
+    assert russian != _event_identity(['sample', 'preview', 'v2.1'], 'Sample 2.1 preview')
+
+
+@pytest.mark.parametrize('status,limit,attempts', [(503, 2, 2), (429, 2, 1), (503, 1, 1), (401, 2, 1)])
+def test_shared_free_budget_across_routes(desk, monkeypatch, status, limit, attempts):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype.editorial_preview import FreeModel, FreeRoutes
+    post = Mock(return_value=Mock(status_code=status))
+    monkeypatch.setattr(requests.Session, 'post', post)
+    routes = FreeRoutes(*(FreeModel(desk, key='fixture', model=f'test/{i}:free', limits={86400: (limit, 6000)})
+                          for i in range(2)))
+    with pytest.raises(ValueError):
+        routes('review', '', {})
+    assert post.call_count == attempts
+    assert desk.execute('SELECT count(*) FROM quota_reservations').fetchone()[0] == attempts
+
+
+@pytest.mark.asyncio
+async def test_linked_search_requires_explicit_secondary_publisher(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_preview
+    ref = publish(desk, 'release', 'Видеоигра Маяк')
+    groups = [{'reports': [{'revision': ref}]}]
+    pages = {ref: {}}
+    plan = worker.search_plan(desk, groups, pages, 1)
+    assert plan == {'Видеоигра Маяк': [ref]}
+    url = 'https://press.example/story'
+    meta = dict(author='Desk', canonical=url, published_at=NOW.isoformat(), article_markup=True,
+                matched_article=dict(author='Desk', date=NOW.isoformat(), title='Story', url=url))
+    hit = dict(url=url, resolved_url=url, title='Story', text='Обзор игры Маяк. ' * 20, metadata=meta)
+    monkeypatch.setattr(editorial_preview, 'discover_evidence', AsyncMock(return_value=[hit]))
+    await worker.supplement(desk, pages, list(plan), {}, NOW, lambda: False, plan=plan)
+    rule = dict(host='press.example', author='Desk', primary=False)
+    for policy in (rule, rule | dict(primary=True, allow_search=True)):
+        assert not worker.automatic_decisions(desk, pages, {'press': policy})
+    decisions = worker.automatic_decisions(desk, pages, {'press': rule | dict(allow_search=True)})
+    assert len(decisions) == 1
+    documents = worker.reviewed_documents(pages, decisions)
+    assert not worker.linked_dossiers(groups, pages, documents)
+    assert len(worker.linked_dossiers(groups, pages, documents | {ref: {}})[ref]) == 2
+
+
+def test_five_sections_offline_registry_audit():
+    from news_prototype.editorial_worker import audit_registry
+    registry = audit_registry({'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]})
+    assert registry['missing'] == [] and registry['by_topic']['humor'][0].startswith('google:')
+    assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0

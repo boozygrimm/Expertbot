@@ -4,6 +4,7 @@ Run synchronously in the editorial worker. Only assessments and reservations are
 persisted. Evidence metadata comes from a separate source review, NOT the LLM.
 """
 from datetime import date
+import hashlib
 import json
 import re
 
@@ -31,6 +32,27 @@ def _unique_fields(pairs):
     if len(result) != len(pairs):
         raise ValueError('Модель вернула повторяющиеся ключи')
     return result
+
+
+class RouteUnavailable(ValueError):
+    pass
+
+
+class FreeRoutes:
+    """One optional alternate free route on service outage, never on account limits."""
+    def __init__(self, primary, alternate):
+        self.routes = [primary, alternate]
+        self.model = 'routes:' + hashlib.sha256(json.dumps(
+            [r.model for r in self.routes]).encode()).hexdigest()
+
+    def __call__(self, *args):
+        try:
+            return self.routes[0](*args)
+        except RouteUnavailable:
+            if len(self.routes) == 1:
+                raise
+            self.routes.pop(0)
+            return self.routes[0](*args)
 
 
 class FreeModel:
@@ -61,6 +83,8 @@ class FreeModel:
                 headers={'Authorization': 'Bearer ' + self.key}, timeout=(5, 60), allow_redirects=False)
             if response.status_code != 200:
                 self.stopped = True
+                if response.status_code in (502, 503, 504):
+                    raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
                 choice = response.json()['choices'][0]
@@ -174,9 +198,11 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     header = 'ПРЕДПРОСМОТР · ' + header
     messages, skipped = [], {}
+    coverage = {topic: {'selected': 0, 'included': 0} for topic in SECTIONS}
     sections = {topic: [] for topic in SECTIONS}
     for group in groups:
         key = group['event_id']
+        coverage[group['topic']]['selected'] += 1
         docs = next((dossiers[r['revision']] for r in group['reports'] if r['revision'] in dossiers), None)
         if docs is None:
             docs = {r['revision']: documents[r['revision']] for r in group['reports'] if r['revision'] in documents}
@@ -196,6 +222,11 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
             for y, b, _ in sources.values()
         ):
             skipped[key] = ['insufficient_corroboration']
+            continue
+        prior = store.last_delivered(db, owner, key)
+        if prior and set(docs) == set(store.read_event(db, key, prior['version'])['revisions']):
+            skipped[key] = ['no_material_change']
+            stats['unchanged'] += 1
             continue
         if stats['reviews'] >= reviews:
             skipped[key] = ['review_budget']
@@ -224,4 +255,5 @@ def preview(db, owner, *, now, day: date, slot, model, dossiers=None, documents=
                 messages.append(single)
             first = False
             stats['included'] += 1
-    return {'messages': messages, 'skipped': skipped, 'stats': dict(stats)}
+            coverage[topic]['included'] += 1
+    return {'messages': messages, 'coverage': coverage, 'skipped': skipped, 'stats': dict(stats)}
