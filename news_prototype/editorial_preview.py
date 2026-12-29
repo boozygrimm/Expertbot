@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 
+from key_rotation import Rotation
 from news_prototype import article_fetch, editorial_selection as selection, editorial_store as store
 from news_prototype.owner_discovery import canonical_url
 
@@ -61,6 +62,8 @@ class FreeModel:
         if not key or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', model):
             raise ValueError('Нужны ключ и явная бесплатная модель')
         self.db, self.key, self.model, self.limits = db, key, model, limits
+        if not isinstance(key, Rotation):
+            self.key = Rotation([key])
         self.stopped = False
         self.paused = None
         self.meter = None
@@ -84,7 +87,7 @@ class FreeModel:
         with requests.Session() as session:
             session.trust_env = False
             response = session.post('https://openrouter.ai/api/v1/chat/completions', json=payload,
-                headers={'Authorization': 'Bearer ' + self.key}, timeout=(5, 60), allow_redirects=False)
+                headers={'Authorization': 'Bearer ' + self.key.take()}, timeout=(5, 60), allow_redirects=False)
             sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True

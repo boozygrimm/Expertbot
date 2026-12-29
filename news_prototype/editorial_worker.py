@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 import aiohttp
 from aiohttp import web
 
+from key_rotation import Rotation, split_keys
 from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
 from news_prototype.owner_discovery import canonical_url
 from news_prototype import general_sources, editorial_selection
@@ -307,6 +308,57 @@ def _load(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+KEY_FIELDS = ('OPENROUTER_KEYS', 'GROQ_KEYS', 'GEMINI_KEYS', 'TAVILY_API_KEY')
+
+
+def _parse_keys(name, value):
+    if name not in KEY_FIELDS or not isinstance(value, str):
+        raise ValueError('Неизвестная настройка ключей')
+    keys = list(dict.fromkeys(split_keys(value)))
+    if (not keys or (name == 'TAVILY_API_KEY' and len(keys) != 1)
+            or any(not re.fullmatch(r'[A-Za-z0-9._~-]+', key) for key in keys)):
+        raise ValueError('Вставьте только значение переменной, без имени и кавычек')
+    return keys
+
+
+def key_settings(directory, *, edit=False):
+    """Read only the dedicated private file. Never source shell commands or dotenv."""
+    import getpass
+    import stat
+    import warnings
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError('Каталог конфигурации должен принадлежать вам и иметь права 0700')
+    path = directory / 'editorial.json'
+    with exclusive(path, reserve_bytes=1):
+        settings = {}
+        if path.is_symlink():
+            raise ValueError('Ссылка вместо файла конфигурации')
+        if path.exists():
+            info = path.lstat()
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600):
+                raise ValueError('Проверьте владельца и права 0600 файла конфигурации')
+            saved = _load(path)
+            if not isinstance(saved, dict):
+                raise ValueError('Неверная конфигурация')
+            settings = {name: _parse_keys(name, value) for name, value in saved.items()}
+        if edit:
+            print('Локальное сохранение 0600. Значения через запятую. Enter — оставить, минус — удалить.')
+            print('Для диагностики нужен только OPENROUTER_KEYS. Остальные можно пропустить.')
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', getpass.GetPassWarning)
+                for name in KEY_FIELDS:
+                    value = getpass.getpass(f'{name} ({len(settings.get(name, []))}): ').strip()
+                    if value == '-':
+                        settings.pop(name, None)
+                    elif value:
+                        settings[name] = _parse_keys(name, value)
+            write_json(path, {name: ','.join(keys) for name, keys in settings.items()})
+    return settings
+
+
 def _secret(path):
     if path.stat().st_mode & 0o077:
         raise ValueError('Файл ключа должен быть доступен только владельцу')
@@ -373,11 +425,14 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             if action not in ('shortlist', 'preview') or (model_key is None and not trial_key) or not network:
                 raise ValueError('Модель не подключена')
             limits = {int(k): v for k, v in config['limits'].items()}
-            model = editorial_preview.FreeModel(db, key=trial_key or _secret(model_key), model=config['model'], limits=limits)
+            pool = trial_key or Rotation(_parse_keys('OPENROUTER_KEYS', _secret(model_key)))
+            model = editorial_preview.FreeModel(db, key=pool, model=config['model'], limits=limits)
             model.paused = paused
             model.meter = meter
+            if meter and any(c['status'] == 429 for c in meter):
+                model.stopped = True
             if config.get('alternate_model'):
-                alternate = editorial_preview.FreeModel(db, key=trial_key or _secret(model_key),
+                alternate = editorial_preview.FreeModel(db, key=pool,
                     model=config['alternate_model'], limits=limits)
                 alternate.paused = paused
                 model = editorial_preview.FreeRoutes(model, alternate)
@@ -420,6 +475,7 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
                     assessments=4, reviews=10, search_events=3, search_limits={86400: (3, 3)},
                     publishers={}, automatic_review=True)
     report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
+    pool = Rotation(_parse_keys('OPENROUTER_KEYS', key)) if key else None
     stage = 'check'
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']):
         marker = root / 'trial.json'
@@ -439,7 +495,7 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
             for action in ('collect', 'shortlist', 'prepare', 'preview'):
                 stage = action
                 print('→', action, flush=True)
-                result = run_job(action, root, settings, network=True, trial_key=key,
+                result = run_job(action, root, settings, network=True, trial_key=pool,
                                  meter=report['model_calls'])
                 if action == 'collect':
                     sources = result['sources']
@@ -485,6 +541,13 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
             # Never echo provider bodies, untrusted text, headers or local paths.
             report.update(result='failed', stage=stage, error=type(exc).__name__)
         finally:
+            calls = report['model_calls']
+            if any(c['status'] == 429 for c in calls) and report['result'] == 'no_candidates':
+                report['result'] = 'rate_limited'
+            report['openrouter'] = dict(attempts=len(calls), switches=pool.switches if pool else 0,
+                http_errors=sum(c['status'] != 200 for c in calls),
+                usage_responses=sum('total_tokens' in c for c in calls),
+                reported_tokens=sum(c.get('total_tokens', 0) for c in calls))
             report['seconds'] = round(time.monotonic() - started, 1)
             write_json(marker, report)
     return report
@@ -492,7 +555,8 @@ def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
@@ -500,6 +564,12 @@ def main():
     os.umask(0o077)
     if args.action == 'check':
         print(json.dumps(check()))
+        return
+    if args.action == 'keys':
+        if not args.key_dir:
+            parser.error('Укажите --key-dir')
+        settings = key_settings(args.key_dir, edit=True)
+        print({name: len(values) for name, values in settings.items()})
         return
     if not args.root or not args.root.is_dir():
         parser.error('Укажите отдельный каталог --root')
@@ -514,7 +584,11 @@ def main():
             parser.error('Диагностика требует явного --network')
         os.nice(10)
         key = ''
-        if sys.stdin.isatty():
+        if args.key_dir:
+            settings = key_settings(args.key_dir)
+            key = ','.join(settings.get('OPENROUTER_KEYS', []))
+            print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
+        elif sys.stdin.isatty():
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)
                 key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
@@ -535,7 +609,13 @@ def main():
         if not 0 < config.get('max_load', 0) <= 4:
             parser.error('Укажите max_load от 0 (не включая) до 4')
         os.nice(10)
-    result = run_job(args.action, root, config, network=args.network, model_key=root / 'model.key')
+    pool = None
+    if args.key_dir and args.action in ('shortlist', 'preview'):
+        keys = key_settings(args.key_dir).get('OPENROUTER_KEYS')
+        if not keys:
+            parser.error('Нет ключей OpenRouter')
+        pool = Rotation(keys)
+    result = run_job(args.action, root, config, network=args.network, model_key=root / 'model.key', trial_key=pool)
     print(json.dumps(result, ensure_ascii=False))
 
 

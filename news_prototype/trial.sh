@@ -27,4 +27,13 @@ unset PYTHONPATH PYTHONHOME
 python3 -m venv "$root/venv"
 py="$root/venv/bin/python"
 "$py" -m pip --isolated install --disable-pip-version-check -q --only-binary=:all: 'aiohttp>=3.10,<4' 'requests>=2.31,<3'
-exec "$py" -m news_prototype.editorial_worker trial --root "$root/state" --network
+case "${1:-}" in
+    keys|setup)
+        "$py" -m news_prototype.editorial_worker keys --key-dir "$root/config"
+        [[ $1 == setup ]] || exit 0 ;;
+    saved|'') ;;
+    *) echo 'Допустимы setup, keys, saved или запуск без параметров.' >&2; exit 2 ;;
+esac
+opts=()
+if [[ -n ${1:-} ]]; then opts=(--key-dir "$root/config"); fi
+exec "$py" -m news_prototype.editorial_worker trial --root "$root/state" --network "${opts[@]}"
