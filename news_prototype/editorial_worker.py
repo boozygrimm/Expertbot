@@ -313,7 +313,7 @@ def _secret(path):
     return path.read_text().strip()
 
 
-def run_job(action, root, config, *, network=False, model_key=None):
+def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None):
     """Paths and limits are local operator settings, never provided by HTTP."""
     path = root / 'editorial.db'
     def paused():
@@ -370,13 +370,14 @@ def run_job(action, root, config, *, network=False, model_key=None):
                     asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan))
                 write_json(root / 'sources.json', pages)
                 return {'total': len(pages), 'errors': sum('error' in page for page in pages.values())}
-            if action not in ('shortlist', 'preview') or model_key is None or not network:
+            if action not in ('shortlist', 'preview') or (model_key is None and not trial_key) or not network:
                 raise ValueError('Модель не подключена')
             limits = {int(k): v for k, v in config['limits'].items()}
-            model = editorial_preview.FreeModel(db, key=_secret(model_key), model=config['model'], limits=limits)
+            model = editorial_preview.FreeModel(db, key=trial_key or _secret(model_key), model=config['model'], limits=limits)
             model.paused = paused
+            model.meter = meter
             if config.get('alternate_model'):
-                alternate = editorial_preview.FreeModel(db, key=_secret(model_key),
+                alternate = editorial_preview.FreeModel(db, key=trial_key or _secret(model_key),
                     model=config['alternate_model'], limits=limits)
                 alternate.paused = paused
                 model = editorial_preview.FreeRoutes(model, alternate)
@@ -406,9 +407,92 @@ def run_job(action, root, config, *, network=False, model_key=None):
             return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
+def trial(root, *, key='', model='google/gemma-3-27b-it:free'):
+    """One isolated diagnostic. No credentials on disk or shared bot configuration."""
+    from collections import Counter
+    import time
+    started = time.monotonic()
+    now = datetime.now(ZoneInfo('Asia/Novosibirsk'))
+    settings = dict(registry={'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]},
+                    owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
+                    max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
+                    model=model, limits={60: (6, 120000), 86400: (14, 500000)},
+                    assessments=4, reviews=10, search_events=3, search_limits={86400: (3, 3)},
+                    publishers={}, automatic_review=True)
+    report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
+    stage = 'check'
+    with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']):
+        marker = root / 'trial.json'
+        if not marker.exists() and any(p.name != 'trial.lock' for p in root.iterdir()):
+            raise ValueError('Нужен отдельный пустой каталог диагностики')
+        write_json(marker, report)
+        # Preserve earlier diagnostic outputs but never mistake one for this run.
+        previous = ['preview.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        for name in previous:
+            if (root / name).is_file():
+                (root / name).replace(root / ('previous-' + name))
+        try:
+            report['environment'] = check()
+            report['registry'] = audit_registry(settings['registry'])
+            if (root / 'publishers.json').exists():
+                settings['publishers'] = _load(root / 'publishers.json')
+            for action in ('collect', 'shortlist', 'prepare', 'preview'):
+                stage = action
+                print('→', action, flush=True)
+                result = run_job(action, root, settings, network=True, trial_key=key,
+                                 meter=report['model_calls'])
+                if action == 'collect':
+                    sources = result['sources']
+                    write_json(root / 'collection.json', result)
+                    report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
+                        with_items=sum(s['received'] > 0 for s in sources.values()),
+                        errors=dict(Counter(s['error_type'] for s in sources.values() if s['error_type'])))
+                    if not result['unique_revisions'] or not key:
+                        report['result'] = 'collection_only' if result['unique_revisions'] else 'empty_collection'
+                        break
+                elif action == 'shortlist':
+                    report[action] = result
+                    groups = _load(root / 'selection.json')
+                    draft = {label: [g['reports'][0]['summary'] for g in groups if g['topic'] == topic]
+                             for topic, label in editorial_preview.SECTIONS.items()}
+                    write_json(root / 'candidates.json', {'ПРОВЕРКА НЕ ЗАВЕРШЕНА': draft})
+                    report['candidates'] = {label: len(items) for label, items in draft.items()}
+                    if not groups:
+                        report['result'] = 'no_candidates'
+                        break
+                    # Do not split a group just to stay within the document limit.
+                    refs = []
+                    for group in groups:
+                        batch = [row['revision'] for row in group['reports']]
+                        if len(refs) + len(batch) <= 40:
+                            refs.extend(batch)
+                    if not refs:
+                        report['result'] = 'document_limit'
+                        break
+                    settings['revisions'] = refs
+                elif action == 'prepare':
+                    report[action] = result
+                    pages = _load(root / 'sources.json')
+                    report['flags'] = dict(Counter(flag for p in pages.values() for flag in p.get('flags', [])))
+                else:
+                    skipped = result.pop('skipped')
+                    report['skipped'] = dict(Counter(reason for reasons in skipped.values() for reason in reasons))
+                    report[action] = result
+                    report['result'] = 'preview' if result['parts'] else 'no_verified_stories'
+            stage = 'status'
+            report['storage'] = run_job('status', root, settings)
+        except Exception as exc:
+            # Never echo provider bodies, untrusted text, headers or local paths.
+            report.update(result='failed', stage=stage, error=type(exc).__name__)
+        finally:
+            report['seconds'] = round(time.monotonic() - started, 1)
+            write_json(marker, report)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--root', type=Path)
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
@@ -422,6 +506,23 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'trial':
+        import getpass
+        import sys
+        import warnings
+        if not args.network:
+            parser.error('Диагностика требует явного --network')
+        os.nice(10)
+        key = ''
+        if sys.stdin.isatty():
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', getpass.GetPassWarning)
+                key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
+        result = trial(root, key=key)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if result['result'] == 'failed':
+            raise SystemExit(1)
+        return
     config = _load(root / 'config.json')
     if args.action == 'registry':
         print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))

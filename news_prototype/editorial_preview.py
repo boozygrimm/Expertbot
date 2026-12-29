@@ -63,6 +63,7 @@ class FreeModel:
         self.db, self.key, self.model, self.limits = db, key, model, limits
         self.stopped = False
         self.paused = None
+        self.meter = None
 
     def __call__(self, stage, instruction, data):
         import requests
@@ -77,17 +78,27 @@ class FreeModel:
         payload = {'model': self.model, 'max_tokens': output,
                    'provider': {'allow_fallbacks': False, 'max_price': {'prompt': 0, 'completion': 0, 'request': 0}},
                    'messages': [{'role': 'system', 'content': instruction}, {'role': 'user', 'content': text}]}
+        sample = {'stage': stage, 'reserved': units, 'status': 'unknown'}
+        if self.meter is not None:
+            self.meter.append(sample)
         with requests.Session() as session:
             session.trust_env = False
             response = session.post('https://openrouter.ai/api/v1/chat/completions', json=payload,
                 headers={'Authorization': 'Bearer ' + self.key}, timeout=(5, 60), allow_redirects=False)
+            sample['status'] = response.status_code
             if response.status_code != 200:
                 self.stopped = True
                 if response.status_code in (502, 503, 504):
                     raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
-                choice = response.json()['choices'][0]
+                body = response.json()
+                usage = body.get('usage') if isinstance(body, dict) else None
+                if isinstance(usage, dict):
+                    for field in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+                        if type(usage.get(field)) is int and usage[field] >= 0:
+                            sample[field] = usage[field]
+                choice = body['choices'][0]
                 if choice['finish_reason'] != 'stop':
                     raise ValueError('Ответ не завершён')
                 result = json.loads(choice['message']['content'], object_pairs_hook=_unique_fields)
