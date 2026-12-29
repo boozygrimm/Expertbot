@@ -123,6 +123,39 @@ def _digest(page):
     return hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
+def automatic_decisions(db, pages, policies):
+    """Only opt-in publisher feeds. No trust derived from search or model output."""
+    approved = {}
+    for ref, page in pages.items():
+        if page.get('flags') != [] or page.get('digest') != _digest(page):
+            continue
+        rows = db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE p.revision=?',
+                          (ref,)).fetchall()
+        rules = [policies[r['source_id']] for r in rows if r['source_id'] != 'extra_search'
+                 and r['source_id'] in policies]
+        if len(rules) != 1:
+            continue
+        row, rule = rows[0], rules[0]
+        url, meta = row['url'], page['metadata']
+        author = meta.get('author', '')
+        text = ' '.join(page['text'].split())
+        if (type(rule.get('primary')) is not bool or not author or rule.get('author') != author
+                or not rule.get('host') or urlsplit(url).netloc != rule['host']
+                or not url.startswith('https://') or not meta.get('canonical')
+                or any(page[k] != url for k in ('url', 'resolved', 'declared'))
+                or page['published_at'] != row['published_at'] or not meta.get('article_markup')
+                or len(text) < 200 or not row['summary'] or not text.startswith(row['summary'])
+                or re.search(r'…|\.\.\.|подписаться|читать далее|subscribe|read more|�', text, re.I)):
+            continue
+        structured = meta.get('matched_article', {})
+        if meta.get('has_structured') or not (text == row['summary'] and len(text) < 1200):
+            if structured != dict(url=url, author=author, title=row['title'], date=meta.get('published_at')):
+                continue
+        approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
+                             full_text=True, origin=url)
+    return approved
+
+
 def reviewed_documents(candidates, decisions):
     """Manual provenance decisions are separate from downloaded, untrusted content."""
     documents = {}
@@ -290,13 +323,18 @@ def run_job(action, root, config, *, network=False, model_key=None):
             slot, owner = config['slot'], config['owner']
             if type(owner) is not int or owner <= 0 or slot not in ('morning', 'evening'):
                 raise ValueError('Неверный выпуск')
-            docs = reviewed_documents(_load(root / 'sources.json'), _load(root / 'decisions.json'))
+            pages = _load(root / 'sources.json')
+            if config.get('automatic_review') is True:
+                decisions = automatic_decisions(db, pages, config['publishers'])
+            else:
+                decisions = _load(root / 'decisions.json')
+            docs = reviewed_documents(pages, decisions)
             extras = {ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()}
             result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
                 batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras)
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
-            return {'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            return {'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
 def main():
