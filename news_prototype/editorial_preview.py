@@ -6,6 +6,7 @@ persisted. Evidence metadata comes from a separate source review, NOT the LLM.
 from collections.abc import Mapping
 from datetime import date
 import time
+import random
 import hashlib
 import json
 import re
@@ -246,6 +247,7 @@ class FreeModel:
         if self.stopped:
             raise ProviderPaused('Маршрут остановлен')
         attempted = set()
+        retry = False
         plain = getattr(self, 'plain_review', False) and stage == 'review'
 
         def scope(key):
@@ -262,6 +264,10 @@ class FreeModel:
             number, key = self.key.take_numbered(eligible=lambda k: scope(k) not in active | attempted)
             if not key:
                 raise ProviderPaused('Нет доступных аккаунтов')
+            if retry:
+                time.sleep(random.uniform(2.0, 4.0 if self.provider == 'gemini' else 3.5))
+                if self.paused and self.paused():
+                    raise ValueError('Маршрут остановлен')
             account = scope(key)
             attempted.add(account)
             try:
@@ -275,6 +281,7 @@ class FreeModel:
             except ProviderPaused:
                 if self.stopped:
                     raise
+                retry = True
 
     def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
@@ -333,10 +340,18 @@ class FreeModel:
                     sample['reason'] = 'batch_request_rejected'
                     raise selection.BatchError('batch_request')
                 sample['reason'] = _route_error(response)
-                if (response.status_code == 503 and stage == 'review' and self.provider == 'gemini'
-                        and not getattr(self, 'had_outage', False)):
-                    self.had_outage = True
-                    self.stopped = False  # One more chance on the next story, not a retry loop.
+                if self.provider == 'gemini' and response.status_code in (500, 503, 504):
+                    self.outages = getattr(self, 'outages', 0) + 1
+                    self.stopped = False  # Fall back now; consult persistent cooldown on next story.
+                    if self.outages >= 2:
+                        until = _resume_at(int(time.time()) + 1, getattr(response, 'headers', None))
+                        with self.db:
+                            self.db.execute("""INSERT INTO provider_pauses VALUES ('gemini', ?, 'outage', ?)
+                                ON CONFLICT(scope) DO UPDATE SET resume_at=max(resume_at, excluded.resume_at)""",
+                                (until, self.model))
+                        sample['resume_at'] = until
+                        self.outages = 0
+                    raise RouteUnavailable('Gemini временно недоступен')
                 if response.status_code == 400 and stage == 'review':
                     if self.provider == 'groq' and sample['reason'] in ('json_validate_failed', 'response_format_rejected'):
                         self.plain_review = True
@@ -346,6 +361,7 @@ class FreeModel:
                     raise RouteUnavailable('Сервис недоступен')
                 raise ValueError('Модель недоступна')
             try:
+                self.outages = 0
                 body = response.json()
                 if self.provider == 'gemini':
                     meta = body.get('usageMetadata') or {}

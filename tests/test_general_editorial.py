@@ -1571,6 +1571,8 @@ def test_account_pause_reorder_and_recovery(desk, monkeypatch):
     from news_prototype import editorial_preview as preview, editorial_store
     from unittest.mock import Mock
     import requests
+    sleeps = []
+    monkeypatch.setattr(preview.time, "sleep", sleeps.append)
     now = [1800000000]
     monkeypatch.setattr(preview.time, 'time', lambda: now[0])
     limited = Mock(status_code=429, headers={'Retry-After': '120'})
@@ -1592,6 +1594,7 @@ def test_account_pause_reorder_and_recovery(desk, monkeypatch):
     model('batch', '', {})
     assert [c.kwargs['headers']['Authorization'] for c in post.call_args_list] == [
         'Bearer first', 'Bearer second', 'Bearer second', 'Bearer second', 'Bearer first']
+    assert len(sleeps) == 1 and 2 <= sleeps[0] <= 3.5
     assert 'first' not in desk.execute('SELECT scope FROM provider_pauses').fetchone()[0]
 
 
@@ -1615,3 +1618,18 @@ def test_review_fallback_keeps_same_story(desk, monkeypatch, code):
     assert [m['provider'] for m in meter] == ['gemini', 'groq', 'openrouter' if code == 'unknown' else 'groq']
     assert 'response_format' not in post.call_args_list[-1].kwargs['json']
     assert 'private' not in str(meter)
+
+
+def test_gemini_outage_cooldown(desk, monkeypatch):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    post = Mock(return_value=Mock(status_code=503, headers={}))
+    monkeypatch.setattr(requests.Session, 'post', post)
+    client = p.FreeModel(desk, key='secret', model=p.DIRECT['gemini'], provider='gemini',
+                         confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    for error in (p.RouteUnavailable, p.RouteUnavailable, p.ProviderPaused):
+        with pytest.raises(error):
+            client('review', 'JSON', {})
+    assert post.call_count == 2
+    assert desk.execute("SELECT resume_at FROM provider_pauses WHERE scope='gemini'").fetchone()[0] >= p.time.time() + 59
