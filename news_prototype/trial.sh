@@ -31,9 +31,10 @@ case "${1:-}" in
     keys|setup)
         "$py" -m news_prototype.editorial_worker keys --key-dir "$root/config"
         [[ $1 == setup ]] || exit 0 ;;
-    saved|'') ;;
-    *) echo 'Допустимы setup, keys, saved или запуск без параметров.' >&2; exit 2 ;;
+    multi|saved|'') ;;
+    *) echo 'Допустимы setup, keys, saved, multi или запуск без параметров.' >&2; exit 2 ;;
 esac
 opts=()
 if [[ -n ${1:-} ]]; then opts=(--key-dir "$root/config"); fi
+if [[ ${1:-} == multi ]]; then opts+=(--multi); fi
 exec "$py" -m news_prototype.editorial_worker trial --root "$root/state" --network "${opts[@]}"

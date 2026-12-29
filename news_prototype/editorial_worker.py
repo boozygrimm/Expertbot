@@ -116,7 +116,7 @@ def linked_dossiers(groups, pages, documents):
     return result
 
 
-async def supplement(db, pages, queries, limits, now, busy, *, plan=None):
+async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search=None):
     """Explicit queries only. Register dated, resolved articles, never search snippets."""
     from handlers.search_api import SearchProviderError
     if not isinstance(queries, list) or len(queries) > 10:
@@ -126,7 +126,7 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None):
         if busy() or len(pages) >= 40:
             break
         try:
-            hits = await editorial_preview.discover_evidence(db, query, limits=limits, exclude=seen)
+            hits = await editorial_preview.discover_evidence(db, query, limits=limits, exclude=seen, search=search)
         except (SearchProviderError, aiohttp.ClientError, TimeoutError, ValueError):
             break
         for hit in hits:
@@ -346,7 +346,7 @@ def key_settings(directory, *, edit=False):
             settings = {name: _parse_keys(name, value) for name, value in saved.items()}
         if edit:
             print('Локальное сохранение 0600. Значения через запятую. Enter — оставить, минус — удалить.')
-            print('Для диагностики нужен только OPENROUTER_KEYS. Остальные можно пропустить.')
+            print('Для saved нужен OPENROUTER_KEYS. Дополнительные сервисы — только в multi.')
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)
                 for name in KEY_FIELDS:
@@ -365,7 +365,7 @@ def _secret(path):
     return path.read_text().strip()
 
 
-def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None):
+def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None, direct=None, search=None):
     """Paths and limits are local operator settings, never provided by HTTP."""
     path = root / 'editorial.db'
     def paused():
@@ -419,27 +419,32 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
                     limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
-                    asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan))
+                    asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan, search=search))
                 write_json(root / 'sources.json', pages)
                 return {'total': len(pages), 'errors': sum('error' in page for page in pages.values())}
-            if action not in ('shortlist', 'preview') or (model_key is None and not trial_key) or not network:
+            if action not in ('shortlist', 'preview') or (model_key is None and not trial_key and not direct) or not network:
                 raise ValueError('Модель не подключена')
             limits = {int(k): v for k, v in config['limits'].items()}
-            pool = trial_key or Rotation(_parse_keys('OPENROUTER_KEYS', _secret(model_key)))
-            model = editorial_preview.FreeModel(db, key=pool, model=config['model'], limits=limits)
-            model.paused = paused
-            model.meter = meter
-            if meter and any(c['status'] == 429 for c in meter):
-                model.stopped = True
-            if config.get('alternate_model'):
-                alternate = editorial_preview.FreeModel(db, key=pool,
-                    model=config['alternate_model'], limits=limits)
-                alternate.paused = paused
-                alternate.meter = meter
-                model = editorial_preview.FreeRoutes(model, alternate)
-                if meter and meter[-1].get('model') == alternate.model:
-                    model.routes.pop(0)
-                    alternate.stopped = meter[-1]['status'] != 200
+            clients = {}
+            for name, rotation in (direct or {}).items():
+                client = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.DIRECT[name],
+                    limits=limits, provider=name, confirmed=True)
+                client.paused, client.meter = paused, meter
+                clients[name] = client
+            if config.get('model'):
+                pool = trial_key or Rotation(_parse_keys('OPENROUTER_KEYS', _secret(model_key)))
+                history = [c for c in meter or [] if c.get('provider') == 'openrouter']
+                model = editorial_preview.FreeModel(db, key=pool, model=config['model'], limits=limits)
+                model.paused, model.meter = paused, meter
+                if config.get('alternate_model'):
+                    alternate = editorial_preview.FreeModel(db, key=pool,
+                        model=config['alternate_model'], limits=limits)
+                    alternate.paused, alternate.meter = paused, meter
+                    model = editorial_preview.FreeRoutes(model, alternate)
+                    if history and history[-1].get('model') == alternate.model:
+                        model.routes.pop(0)
+                clients['openrouter'] = model
+            model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model,
                     assessments=config['assessments'], batch_size=5)
@@ -466,7 +471,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
-def trial(root, *, key='', model=None):
+def trial(root, *, key='', model=None, confirmed=None):
     """One isolated diagnostic. No credentials on disk or shared bot configuration."""
     from collections import Counter
     import time
@@ -480,6 +485,9 @@ def trial(root, *, key='', model=None):
                     publishers={}, automatic_review=True)
     report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
     pool = Rotation(_parse_keys('OPENROUTER_KEYS', key)) if key else None
+    confirmed = confirmed or {}
+    direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
+    search = dict(key=confirmed.get('tavily', [None])[0], tavily=0, firecrawl=0, paused=False)
     stage = 'check'
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']):
         marker = root / 'trial.json'
@@ -498,38 +506,42 @@ def trial(root, *, key='', model=None):
                 settings['publishers'] = _load(root / 'publishers.json')
             for action in ('collect', 'shortlist', 'prepare', 'preview'):
                 stage = action
-                if action == 'shortlist' and model is None:
-                    with editorial_store.open_store(root / 'editorial.db', max_bytes=settings['max_bytes']) as db:
-                        pause = db.execute("SELECT * FROM provider_pauses WHERE scope='openrouter'").fetchone()
-                    if pause and pause['resume_at'] > time.time():
-                        report.update(result='rate_limited', reason=pause['reason'], resume_at=pause['resume_at'])
-                        break
+                if action == 'shortlist' and model is None and pool:
                     stage = 'catalog'
+                    routes = []
                     try:
                         routes = editorial_preview.free_catalog()
                     except (ValueError, TypeError, KeyError, OSError):
-                        report['result'] = 'catalog_unavailable'
-                        break
+                        report['catalog_error'] = True
+                    with editorial_store.open_store(root / 'editorial.db', max_bytes=settings['max_bytes']) as db:
+                        pause = db.execute("SELECT * FROM provider_pauses WHERE scope='openrouter'").fetchone()
+                    if pause and pause['resume_at'] > time.time():
+                        report.update(reason=pause['reason'], resume_at=pause['resume_at'])
+                        routes = []
+                        if not direct:
+                            report['result'] = 'rate_limited'
+                            break
                     if pause and pause['reason'] == 'upstream_limit' and pause['resume_at'] > time.time() - 3600:
                         routes.sort(key=lambda name: name == pause['model'])
                     report['routes'] = routes[:2]
-                    if not routes:
-                        report['result'] = 'no_free_routes'
+                    if not routes and not direct:
+                        report['result'] = 'catalog_unavailable' if report.get('catalog_error') else 'no_free_routes'
                         break
-                    settings['model'] = routes[0]
+                    if routes:
+                        settings['model'] = routes[0]
                     if len(routes) > 1:
                         settings['alternate_model'] = routes[1]
                     stage = action
                 print('→', action, flush=True)
                 result = run_job(action, root, settings, network=True, trial_key=pool,
-                                 meter=report['model_calls'])
+                                 meter=report['model_calls'], direct=direct, search=search)
                 if action == 'collect':
                     sources = result['sources']
                     write_json(root / 'collection.json', result)
                     report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
                         with_items=sum(s['received'] > 0 for s in sources.values()),
                         errors=dict(Counter(s['error_type'] for s in sources.values() if s['error_type'])))
-                    if not result['unique_revisions'] or not key:
+                    if not result['unique_revisions'] or not (key or direct):
                         report['result'] = 'collection_only' if result['unique_revisions'] else 'empty_collection'
                         break
                 elif action == 'shortlist':
@@ -573,13 +585,20 @@ def trial(root, *, key='', model=None):
                                     404: 'route_unavailable'}.get(calls[-1]['status'], 'provider_error')
             for call in calls:
                 if call['status'] == 429:
-                    report.update(reason=call['reason'], resume_at=call['resume_at'])
+                    call['resume_nsk'] = datetime.fromtimestamp(call['resume_at'], now.tzinfo).isoformat()
+                    if call['provider'] == 'openrouter':
+                        report.update(reason=call['reason'], resume_at=call['resume_at'])
             if 'resume_at' in report:
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()
-            report['openrouter'] = dict(attempts=len(calls), switches=pool.switches if pool else 0,
-                http_errors=sum(c['status'] != 200 for c in calls),
-                usage_responses=sum('total_tokens' in c for c in calls),
-                reported_tokens=sum(c.get('total_tokens', 0) for c in calls))
+            report['search'] = {k: search[k] for k in ('tavily', 'firecrawl', 'paused')}
+            for name, rotation in {**direct, 'openrouter': pool}.items():
+                attempts = [c for c in calls if c.get('provider') == name]
+                report[name] = dict(attempts=len(attempts), switches=rotation.switches if rotation else 0,
+                    http_errors=sum(c['status'] != 200 for c in attempts),
+                    usage_responses=sum('total_tokens' in c for c in attempts),
+                    prompt_tokens=sum(c.get('prompt_tokens', 0) for c in attempts),
+                    completion_tokens=sum(c.get('completion_tokens', 0) for c in attempts),
+                    reported_tokens=sum(c.get('total_tokens', 0) for c in attempts))
             report['seconds'] = round(time.monotonic() - started, 1)
             write_json(marker, report)
     return report
@@ -590,6 +609,7 @@ def main():
     parser.add_argument('action', choices=('keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
+    parser.add_argument('--multi', action='store_true')
     parser.add_argument('--network', action='store_true')
     parser.add_argument('--port', type=int, default=8787)
     args = parser.parse_args()
@@ -624,7 +644,17 @@ def main():
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)
                 key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
-        result = trial(root, key=key)
+        confirmed = {}
+        if args.multi:
+            if not args.key_dir or not sys.stdin.isatty():
+                parser.error('Нужны сохранённые ключи и интерактивное подтверждение')
+            print('Укажите через пробел только сервисы, где ВСЕ сохранённые ключи на Free, без биллинга и PAYG.')
+            names = input('groq gemini tavily (Enter — только OpenRouter): ').lower().split()
+            fields = dict(groq='GROQ_KEYS', gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
+            if any(n not in fields or not settings.get(fields[n]) for n in names):
+                parser.error('Неизвестный сервис или нет ключей')
+            confirmed = {n: settings[fields[n]] for n in names}
+        result = trial(root, key=key, confirmed=confirmed)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if result['result'] == 'failed':
             raise SystemExit(1)

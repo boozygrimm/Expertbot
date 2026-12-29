@@ -731,7 +731,7 @@ def test_five_sections_offline_registry_audit():
     assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0
 
 
-@pytest.mark.parametrize('with_key', [False, True])
+@pytest.mark.parametrize('with_key', [False, True, 'multi'])
 def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_key):
     from unittest.mock import Mock, AsyncMock
     import json
@@ -757,9 +757,16 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
     post = Mock(return_value=response)
     monkeypatch.setattr(requests.Session, 'post', post)
     monkeypatch.setattr(editorial_preview, 'free_catalog', lambda: ['vendor/a:free', 'vendor/b:free'])
-    report = worker.trial(tmp_path, key='trial-secret' if with_key else '')
+    extra = {}
+    if with_key == 'multi':
+        extra = {'groq': ['trial-secret'], 'gemini': ['trial-secret'], 'tavily': ['trial-secret']}
+        monkeypatch.setattr(editorial_preview, 'free_catalog', Mock(side_effect=ValueError()))
+    report = worker.trial(tmp_path, key='trial-secret' if with_key else '', confirmed=extra)
+    if extra:
+        assert report['groq']['attempts'] == 1 and report['openrouter']['attempts'] == 0
+        assert report['catalog_error'] and report['groq']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
-    assert report['sources']['unique'] == 1 and post.call_count == int(with_key)
+    assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
     if with_key:
         assert report['model_calls'][0]['total_tokens'] == 77
         assert report['candidates']['Игры'] == 1 and report['skipped'] == {'missing_documents': 1}
@@ -903,3 +910,52 @@ def test_openrouter_429_persists_across_new_clients(tmp_path, monkeypatch):
     assert post.call_count == len(meter) == 1
     assert meter[0]['resume_at'] == 1800000124 and meter[0]['reason'] == 'upstream_limit'
     assert 'private' not in str(meter)
+
+
+def test_direct_routes_use_separate_headers_shared_ceiling_and_persistent_pause(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as preview
+    meter = []
+    clients = {}
+    for provider, name in preview.DIRECT.items():
+        args = dict(key=provider + '-secret', model=name, limits={86400: (2, 50000)}, provider=provider)
+        with pytest.raises(ValueError):
+            preview.FreeModel(desk, **args)
+        client = preview.FreeModel(desk, **args, confirmed=True)
+        client.meter = meter
+        clients[provider] = client
+    routes = preview.ProviderRoutes(clients)
+    gemini = Mock(status_code=200)
+    gemini.json.return_value = {'usageMetadata': {'totalTokenCount': 79, 'promptTokenCount': 64,
+                                 'candidatesTokenCount': 15}, 'candidates': [{'finishReason': 'STOP',
+                                 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
+    post = Mock(side_effect=[Mock(status_code=429), gemini])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    assert routes('batch', 'prompt', {}) == {'ok': True}
+    first, second = post.call_args_list
+    assert first.kwargs['headers'] == {'Authorization': 'Bearer groq-secret'}
+    assert second.kwargs['headers'] == {'x-goog-api-key': 'gemini-secret'}
+    assert 'secret' not in str(meter) and meter[1]['total_tokens'] == 79
+    assert all(not req.kwargs['allow_redirects'] and 'secret' not in req.args[0] for req in (first, second))
+    assert desk.execute('SELECT scope FROM provider_pauses').fetchone()[0] == 'groq'
+    with pytest.raises(ValueError):
+        routes('review', 'prompt', {})
+    assert post.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_search_fallback_charges_both_attempts_no_secret_to_firecrawl(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from handlers import search_api
+    from news_prototype import editorial_preview as preview
+    tavily = AsyncMock(side_effect=search_api.SearchProviderError('HTTP 429'))
+    firecrawl = AsyncMock(return_value=[])
+    monkeypatch.setattr(search_api, 'fetch_tavily', tavily)
+    monkeypatch.setattr(search_api, 'fetch_firecrawl', firecrawl)
+    search = dict(key='local', paused=False, tavily=0, firecrawl=0)
+    for _ in range(2):
+        assert not await preview.discover_evidence(desk, 'query', limits={86400: (2, 2)}, search=search)
+    assert search['paused'] and search['tavily'] == search['firecrawl'] == 1
+    tavily.assert_awaited_once_with('query', news=False, days=None, key='local')
+    firecrawl.assert_awaited_once_with('query', news=False, days=None)

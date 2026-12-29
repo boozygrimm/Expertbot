@@ -225,8 +225,9 @@ def _image_candidates(data):
     return candidates
 
 
-async def fetch_tavily(query, *, news, days, include_images=False):
-    key = os.getenv('TAVILY_API_KEY', '').strip()
+async def fetch_tavily(query, *, news, days, include_images=False, key=None):
+    if key is None:
+        key = os.getenv('TAVILY_API_KEY', '').strip()
     if not key:
         raise SearchProviderError('not configured')
     payload = {'query': query, 'search_depth': 'basic', 'auto_parameters': False,
