@@ -94,3 +94,12 @@ class ArticleFetchTests(unittest.IsolatedAsyncioTestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+def test_review_keeps_late_correction_or_rejects_oversize():
+    import pytest
+    html = ('<article><p>' + 'word ' * 1500 + '</p><p>' + 'Correction: ' * 10 + '</p></article>').encode()
+    assert 'Correction' not in article.extract_article_info(html)[1]
+    assert 'Correction' in article.extract_article_info(html, for_review=True)[1]
+    with pytest.raises(article.ArticleError):
+        article.extract_article_info(b'<article><p>' + b'x' * 100001 + b'</p></article>', for_review=True)
