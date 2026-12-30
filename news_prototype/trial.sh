@@ -16,6 +16,10 @@ mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
 case "${1:-}" in
+    serve)
+        [[ $# == 1 ]] || exit 2
+        flock -u 9
+        exec "$py" -m news_prototype.editorial_worker serve --root "$root/state" ;;
     timer-on|timer-off)
         [[ $# == 1 ]] || exit 2
         if [[ $1 == timer-on ]]; then
@@ -31,7 +35,7 @@ case "${1:-}" in
     queue|cancel|plan|schedule)
         [[ $# == 1 ]] || exit 2
         exec "$py" -m news_prototype.editorial_publish "$root/state" "$1" ;;
-    trace) exec "$py" -m news_prototype.editorial_worker trace --root "$root/state" --snapshot "${2:-}" ;;
+    trace|find) exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state" --snapshot "${2:-}" ;;
     setup|keys|status) exec "$py" -m news_prototype.editorial_env "$root" "$1" ;;
 esac
 if [[ ${1:-} == art-test ]]; then

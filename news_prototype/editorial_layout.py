@@ -8,6 +8,10 @@ import re
 NAME = re.compile(r'«[^«»\n.!?]{2,42}»|\b[A-Z][a-zA-Z0-9]{2,}(?: [A-Z0-9][a-zA-Z0-9]*){0,2}\b')
 
 
+def plain_dashes(text):
+    return text.replace('—', '-').replace('–', '-')
+
+
 def paragraphs(lines):
     for line in lines:
         while len(line) > 340:

@@ -623,7 +623,7 @@ def read_tone(root):
 
 
 def preview_app(path, owner, secret, *, tone_secret=None):
-    """Serve a fixed artifact and optionally one preference. No job submission, file paths or network actions."""
+    """Serve a fixed artifact and optionally bounded preferences. No job submission, file paths or network actions."""
     expected = _auth(secret).encode()
     async def read(request):
         if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
@@ -669,6 +669,26 @@ def preview_app(path, owner, secret, *, tone_secret=None):
                 write_json(path.parent / 'tone.json', level)
             return web.Response(text=read_tone(path.parent), headers={'Cache-Control': 'no-store'})
 
+        async def channel_preferences(request):
+            if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), token):
+                raise web.HTTPUnauthorized()
+            try:
+                cfg = editorial_channel.settings(path.parent)
+                if request.method == 'PUT':
+                    field, value = request.match_info['field'], request.match_info['value']
+                    if field not in editorial_channel.DEFAULTS:
+                        raise ValueError
+                    cfg[field] = value if field == 'images' else int(value)
+                    cfg = editorial_channel.validated(cfg)
+                    if cfg['spacing'] < 30:
+                        raise ValueError
+                    write_json(path.parent / 'channel.json', cfg)
+            except (ValueError, TypeError):
+                raise web.HTTPBadRequest() from None
+            return web.json_response(cfg, headers={'Cache-Control': 'no-store'})
+
+        app.router.add_get('/paper', channel_preferences, allow_head=False)
+        app.router.add_put('/paper/{field}/{value}', channel_preferences)
         app.router.add_get('/tone', preference, allow_head=False)
         app.router.add_put('/tone/{level}', preference)
     return app
@@ -695,6 +715,25 @@ async def panel_diagnostics():
                 if len(raw) > diagnostics.LIMIT:
                     raise ValueError('Слишком большой отчёт')
             return json.loads(raw)
+
+
+async def panel_paper(field=None, value=None):
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    url = base.rstrip('/') + '/paper'
+    if field is not None:
+        if field not in editorial_channel.DEFAULTS or not re.fullmatch('[a-z0-9]{1,10}', str(value)):
+            raise ValueError('Неверная настройка')
+        url += f'/{field}/{value}'
+    headers = {'Authorization': _auth(os.getenv('NEWS_TONE_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=False) as session:
+        async with session.request('PUT' if field else 'GET', url, headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Настройки не подтверждены')
+            cfg = json.loads(await response.content.read(2048))
+            if set(cfg) != set(editorial_channel.DEFAULTS) or (field and str(cfg[field]) != str(value)):
+                raise ValueError('Неполный ответ')
+            return editorial_channel.validated(cfg)
 
 
 async def panel_tone(level=None):
@@ -1277,7 +1316,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('trace', 'read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('find', 'trace', 'read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--snapshot')
@@ -1300,6 +1339,20 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'find':
+        import sqlite3
+        from contextlib import closing
+        term = (args.snapshot or '').strip().lower()
+        if not 3 <= len(term) <= 100:
+            parser.error('Укажите часть названия или домена (3-100 знаков)')
+        with closing(sqlite3.connect((root / 'editorial.db').as_uri() + '?mode=ro', uri=True)) as db:
+            rows = db.execute("""SELECT published_at,title,url,source_id,
+                EXISTS(SELECT 1 FROM assessments a WHERE a.revision=p.revision) AS assessed
+                FROM publications p JOIN publication_sources USING(revision)
+                WHERE instr(lower(title || ' ' || summary || ' ' || url), ?) > 0
+                ORDER BY published_at DESC LIMIT 20""", (term,)).fetchall()
+        print(json.dumps(rows, ensure_ascii=False) if rows else 'В сохранённых публикациях совпадений нет.')
+        return
     if args.action == 'trace':
         needle = (args.snapshot or '').casefold()
         if (root / 'intake.json').exists():
@@ -1361,7 +1414,8 @@ def main():
         if result['result'] == 'failed':
             raise SystemExit(1)
         return
-    config = _load(root / 'config.json')
+    config = ({'owner': 1} if args.action == 'serve' and (root / 'trial.json').is_file()
+              and not (root / 'config.json').exists() else _load(root / 'config.json'))
     if args.action == 'registry':
         print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))
         return

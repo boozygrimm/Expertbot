@@ -12,6 +12,7 @@ import json
 import re
 
 from key_rotation import Rotation
+from news_prototype.editorial_layout import plain_dashes
 from news_prototype import alkokula_style as voice
 from news_prototype import article_fetch, editorial_selection as selection, editorial_store as store
 from news_prototype.owner_discovery import canonical_url
@@ -34,7 +35,7 @@ REVIEW = voice.PERSONA + (
     'Увлекательную историю раскрой подробно. Отделяй мнение от фактов, обещания от проверенных результатов. '
     'Не превращай отсутствие обнаруженных признаков в доказательство отсутствия события. Сохраняй смысл и степень уверенности источника. '
     'Для brief достаточно пары содержательных фраз. Не заполняй пробелы догадками. '
-    'Не ручайся за безопасность программ. Пиши короткими абзацами без разметки. '
+    'Не ручайся за безопасность программ. Пиши короткими абзацами без разметки. В заголовке и статье вместо длинных тире ставь обычный дефис (-). '
     'Верни headline (короткий заголовок) и body (строка готовой статьи, абзацы разделены переносами, '
     'без заголовка, подписей, ссылок и дисклеймера). Это всё, что увидит читатель от тебя. '
     'Если версии расходятся, расскажи о разногласии без выбора победителя. '
@@ -736,7 +737,8 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
                 lines.append(f"{label} · {links.index(docs[ref]['url']) + 1}: «{_prose(quote, 600)}»")
     attribution = 'Источник' if len(links) == 1 else 'Источники'
     lines.append(attribution + ': ' + ' · '.join(links))
-    story = '\n'.join(lines)
+    headline = plain_dashes(headline)
+    story = '\n'.join([*(plain_dashes(line) for line in lines[:-1]), lines[-1]])
     evidence[group['event_id']] = dict(headline=headline, question=data['question'], claims=claims, prior=prior, topic=group['topic'],
         caveats=report['caveats'], disputed=report['disputed'],
         sources={r: docs[r]['url'] for r in refs}, fingerprint=fingerprint)

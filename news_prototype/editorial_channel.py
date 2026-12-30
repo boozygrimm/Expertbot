@@ -3,6 +3,7 @@ import asyncio
 import base64
 from html import escape
 import json
+import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -11,21 +12,32 @@ from urllib.parse import urlsplit
 from news_prototype.editorial_layout import html_body, fit_photo
 from news_prototype.editorial_preview import SECTIONS
 
-DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=60, images='auto', batches=8, reviews=15)
+DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15)
 
 
 def settings(root):
     path = root / 'channel.json'
     raw = json.loads(path.read_text()) if path.is_file() else {}
+    return validated(raw)
+
+
+def validated(raw):
     if not isinstance(raw, dict) or raw.keys() - DEFAULTS.keys():
         raise ValueError('Неизвестные настройки канала')
     cfg = DEFAULTS | raw
     if (any(type(cfg[k]) is not int for k in DEFAULTS if k != 'images')
             or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] < 1440
-            or not 1 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
+            or not 0 <= cfg['jitter'] <= 30 or not 1 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
             or not 1 <= cfg['reviews'] <= 20 or cfg['images'] not in ('auto', 'original', 'art', 'off')):
         raise ValueError('Проверьте расписание и параметры канала')
     return cfg
+
+
+def interval(cfg, day, event):
+    # Reopening a preview must not reshuffle its slots.
+    spread = min(cfg.get('jitter', 0), cfg['spacing'] // 3)
+    value = int.from_bytes(hashlib.sha256(f'{day}:{event}'.encode()).digest()[:4], 'big')
+    return cfg['spacing'] + value % (2 * spread + 1) - spread
 
 
 def schedule(posts, now, cfg):
@@ -38,7 +50,7 @@ def schedule(posts, now, cfg):
         while post and minute < end:
             yield dict(post, minute=minute)
             links.append((post['id'], post['headline']))
-            minute += cfg['spacing']
+            minute += interval(cfg, now.date(), post['event'])
             post = next(remaining, None)
         if links:
             yield dict(minute=end, title=title, links=links)

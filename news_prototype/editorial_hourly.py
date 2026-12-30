@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
-from news_prototype.editorial_channel import settings
+from news_prototype.editorial_channel import settings, interval
 from news_prototype.editorial_worker import write_json
 
 ZONE = ZoneInfo('Asia/Novosibirsk')
@@ -30,9 +30,10 @@ def build(root, plan, now, prepare):
         reserve = item['draft'] or at >= stop
         print('Резерв' if reserve else at.strftime('%H:%M'), json.dumps(title, ensure_ascii=False))
         if not reserve:
-            slots.append(dict(due=int(at.timestamp()), item=item))
-            at += timedelta(minutes=max(60, cfg['spacing']))
-    return dict(day=plan['day'], slots=slots, stop=int(stop.timestamp()), interval=max(60, cfg['spacing'])*60)
+            delay = max(30, interval(cfg, plan['day'], event))
+            slots.append(dict(due=int(at.timestamp()), item=item, delay=delay * 60))
+            at += timedelta(minutes=delay)
+    return dict(day=plan['day'], slots=slots, stop=int(stop.timestamp()), interval=cfg['spacing']*60)
 
 
 def manage(root, action, prepare):
@@ -86,5 +87,5 @@ def dispatch(root, data, slot, send, clock):
     sent = send(dict(day=data['day'], dry_run=True, items=[slot['item']]))
     slot['state'] = 'sent' if sent else 'skipped'
     if sent:
-        data['next'] = clock() + max(3600, data['interval'])
+        data['next'] = clock() + slot.get('delay', data['interval'])
     write_json(path, data)

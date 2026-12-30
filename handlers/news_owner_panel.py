@@ -122,6 +122,7 @@ async def section_content(section):
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),
+            ('🦈 Газета · Алкокула', 'news_panel:paper'),
             ('🌶 Хулиганство газеты', 'news_panel:tone'),
             ('🎬 Статус видео', 'owner_tools:trial_status'),
             ('🗃 Ручные новости и старые дайджесты', 'legacynews:home'),
@@ -153,6 +154,71 @@ async def render_diagnostics(message, download):
         builder.button(text='📎 Подробный отчёт', callback_data='news_panel:diagnostics:file')
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', refresh='news_panel:diagnostics')
+    await edit_panel(message, text, builder.as_markup())
+
+
+PAPER_FIELDS = {
+    'spacing': ('🕰 Интервал', (45, 50, 60, 75, 90, 120)),
+    'jitter': ('🎲 Разброс', (0, 5, 10, 15, 20)),
+    'start': ('🌤 Начало дня', (300, 360, 420, 450, 480, 540)),
+    'morning': ('☕ Утренняя отсечка', (420, 480, 540, 600, 660, 720)),
+    'evening': ('🌙 Конец дня', (1080, 1140, 1200, 1230, 1260, 1320, 1380)),
+    'images': ('🎨 Иллюстрации', ('auto', 'original', 'art', 'off')),
+    'batches': ('🗂 Пакеты отбора', (2, 4, 6, 8, 12, 16)),
+    'reviews': ('✍️ Материалы на разбор', (3, 5, 8, 10, 12, 15, 20)),
+}
+
+
+def paper_label(field, value):
+    if field in ('start', 'morning', 'evening'):
+        return f'{value//60:02}:{value%60:02}'
+    if field == 'images':
+        return {'auto': 'Оригинал или FLUX', 'original': 'Оригиналы', 'art': 'FLUX', 'off': 'Без фото'}[value]
+    if field == 'jitter':
+        return f'±{value} мин' if value else 'Точно'
+    return f'{value} мин' if field == 'spacing' else str(value)
+
+
+async def render_paper(message, args):
+    from news_prototype.editorial_worker import panel_paper
+    from news_prototype.editorial_channel import validated
+    field = args[0] if args else None
+    if len(args) > 2 or (args and field not in PAPER_FIELDS):
+        return
+    if len(args) == 2 and args[1] not in map(str, PAPER_FIELDS[field][1]):
+        return
+    builder = InlineKeyboardBuilder()
+    text = section_title('🦈', 'Алкокула пера и ни пуха', 'Пульт', 'Новости')
+    try:
+        cfg = await panel_paper(*args) if len(args) == 2 else await panel_paper()
+    except Exception as exc:
+        logger.warning('Настройки редакции: %s', type(exc).__name__)
+        text += '\n\nНет подтверждения от редакции. Обновите экран, чтобы проверить значения.'
+    else:
+        def label(key):
+            return paper_label(key, cfg[key])
+        spread = min(cfg['jitter'], cfg['spacing']//3)
+        text += (f"\n\n🗓 День редакции · Новосибирск\n{label('start')} → {label('evening')}   ·   Утро {label('morning')}"
+                 f"\nПаузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
+                 f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*5} новостей · Разбор: до {cfg['reviews']}"
+                 '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
+        if field:
+            text += '\n\n' + PAPER_FIELDS[field][0] + ' · ' + label(field)
+            for value in PAPER_FIELDS[field][1]:
+                try:
+                    validated(cfg | {field: value})
+                except ValueError:
+                    continue
+                builder.button(text=('✓ ' if cfg[field] == value else '') + paper_label(field, value),
+                               callback_data=f'news_panel:paper:{field}:{value}')
+            builder.adjust(2 if field == 'images' else 3)
+        else:
+            for key, (name, _) in PAPER_FIELDS.items():
+                builder.button(text=f'{name} · {label(key)}', callback_data='news_panel:paper:' + key)
+            builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
+            builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
+            builder.adjust(2, 2, 1, 1, 1, 1, 2)
+    add_nav(builder, back='news_panel:paper' if field else 'news_panel:settings', refresh='news_panel:paper')
     await edit_panel(message, text, builder.as_markup())
 
 
@@ -305,6 +371,12 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
                 await state.clear()
             if parts[2:] in ([], ['file']):
                 await render_diagnostics(callback.message, len(parts) == 3)
+            return
+        if action == 'paper':
+            await callback.answer()
+            if state:
+                await state.clear()
+            await render_paper(callback.message, parts[2:])
             return
         if action == 'tone':
             await callback.answer()

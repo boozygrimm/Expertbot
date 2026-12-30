@@ -12,7 +12,7 @@ import warnings
 
 import requests
 
-from news_prototype.editorial_layout import styled, fit_photo
+from news_prototype.editorial_layout import styled, fit_photo, plain_dashes
 from news_prototype.article_fetch import validate_url
 from news_prototype.editorial_preview import SECTIONS
 from news_prototype.news_image_codec import MAX_JPEG_BYTES
@@ -63,6 +63,7 @@ def prepare(item):
     title = blocks[0]['text']
     if blocks[0]['type'] != 'heading' or not isinstance(title, str) or not title.strip():
         raise ValueError('Нет заголовка')
+    title = plain_dashes(title)
     output = [dict(type='heading', size=1, text=dict(type='bold', text=title))]
     files = {}
     if blocks[1]['type'] == 'photo':
@@ -76,7 +77,7 @@ def prepare(item):
         output.append(dict(type='photo', photo=dict(type='photo', media='attach://image')))
     if len(blocks) < 3 or not all(b['type'] == 'paragraph' and isinstance(b['text'], str) for b in blocks[1:]):
         raise ValueError('Неполная статья')
-    for parts in styled(b['text'] for b in blocks[1:-1]):
+    for parts in styled(plain_dashes(b['text']) for b in blocks[1:-1]):
         output.append(dict(type='paragraph', text=parts[0] if len(parts) == 1 else parts))
     label, urls = blocks[-1]['text'].split(': ', 1)
     if label not in ('Автор пишет', 'Источник', 'Источники'):

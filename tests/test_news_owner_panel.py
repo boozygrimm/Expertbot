@@ -206,7 +206,7 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
                 'collection': {'news_panel:list', 'news_panel:discover', 'news_panel:on'},
                 'scripts': {'news_panel:drafts', 'owner_tools:prepare', 'owner_tools:trial'},
                 'editions': {'nb:daily', 'nb:choose', 'nb:list', 'newsact:choose', 'news_panel:programs'},
-                'settings': {'news_panel:tone', 'news_panel:modeon', 'owner_tools:trial_status', 'legacynews:home'},
+                'settings': {'news_panel:paper', 'news_panel:tone', 'news_panel:modeon', 'owner_tools:trial_status', 'legacynews:home'},
             }
             for section, actions in expected.items():
                 self.callback.data = 'news_panel:' + section
@@ -239,6 +239,17 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
             self.callback.from_user.id += 1
             await panel.news_panel_action(self.callback, self.state)
             self.assertEqual(read.await_count, 2)
+
+    async def test_paper_owner_only(self):
+        from news_prototype.editorial_channel import DEFAULTS
+        with patch('news_prototype.editorial_worker.panel_paper', AsyncMock(return_value=DEFAULTS)) as remote:
+            self.callback.data = 'news_panel:paper:jitter:10'
+            await panel.news_panel_action(self.callback, self.state)
+            remote.assert_awaited_once_with('jitter', '10')
+            self.assertIn('50–70', self.message.edit_text.await_args.args[0])
+            self.callback.from_user.id += 1
+            await panel.news_panel_action(self.callback, self.state)
+            self.assertEqual(remote.await_count, 1)
 
     async def test_tone_requires_owner_and_confirmation(self):
         with patch('news_prototype.editorial_worker.panel_tone', AsyncMock(return_value='3')) as remote:

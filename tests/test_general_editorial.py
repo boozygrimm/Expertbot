@@ -616,6 +616,11 @@ async def test_worker_transport_scoped_read_only(tmp_path):
         assert (await client.put('/tone/3', headers=auth)).status == 200
         assert (await client.put('/tone/0', headers=auth)).status == 400
         assert worker.read_tone(tmp_path) == '3'
+        assert (await client.get('/paper', headers=headers)).status == 401
+        assert (await client.put('/paper/jitter/15', headers=auth)).status == 200
+        assert (await client.put('/paper/start/1000', headers=auth)).status == 400
+        assert (await client.put('/paper/token/123', headers=auth)).status == 400
+        assert (await (await client.get('/paper', headers=auth)).json())['jitter'] == 15
     with pytest.raises(ValueError):
         await worker.read_preview('http://example.org', secret, 123, NOW.date(), 'morning')
 
@@ -1755,7 +1760,7 @@ async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
     assert post['story'] in paper['messages'][0]
     posts = [dict(post, id=i+1, topic=t) for i, t in enumerate(p.SECTIONS)]
     posts[0]['story'] = 'Заголовок\n<script> ' + 'я' * 1500 + '\nИсточник: https://example.org/'
-    cfg = ch.settings(tmp_path)
+    cfg = ch.settings(tmp_path) | {'jitter': 0}
     pages = {post['refs'][0]: {'media': {'kind': 'photo', 'url': 'https://example.org/img'}}}
     monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(side_effect=ArticleError('нет')))
     summary = await ch.render(tmp_path, posts, pages, NOW.replace(hour=6), cfg, lambda: False)
@@ -2095,6 +2100,7 @@ def test_hourly_confirmed_queue(tmp_path):
     now = datetime(2026, 12, 30, 6, 45, tzinfo=q.ZONE)
     plan = dict(day='2026-12-30', dry_run=True, items=[dict(event='a', draft=False), dict(index=[]),
                 dict(event='b', draft=False), dict(event='c', draft=True)])
+    q.write_json(tmp_path / 'channel.json', {'jitter': 0})
     data = q.build(tmp_path, plan, now, lambda i: (i['event'], None, None))
     assert len(data['slots']) == 2
     assert not q.due(tmp_path, now.timestamp())
@@ -2147,3 +2153,16 @@ def test_rdf_news_and_metaphor():
     assert news_sources.parse_feed(xml.encode(), 'nature', now=NOW, since=NOW, feeds={'nature': ('Nature','')})
     assert not editorial_selection.medical_claim('Лекарство от багов и профилактика сбоев')
     assert editorial_selection.medical_claim('Лекарство от багов и препарат от гриппа')
+
+
+def test_paper_jitter_and_punctuation(tmp_path):
+    from news_prototype import editorial_channel as channel, editorial_publish as pub
+    import json
+    cfg = channel.settings(tmp_path)
+    gaps = [channel.interval(cfg, '2026-12-30', str(i)) for i in range(40)]
+    assert 50 <= min(gaps) < 60 < max(gaps) <= 70
+    assert gaps == [channel.interval(cfg, '2026-12-30', str(i)) for i in range(40)]
+    post = dict(headline='Нора — робот', story='Нора — робот\nТест – текст.\nИсточник: https://t.me/example/12')
+    title, rich, _ = pub.prepare(dict(topic='science', rich_message=dict(blocks=channel.rich_blocks(post, None))))
+    assert title == 'Нора - робот' and 'Тест - текст' in rich
+    assert json.loads(rich)['blocks'][-2]['text']['url'] == 'https://t.me/example/12'
