@@ -1763,7 +1763,7 @@ async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
     html = (tmp_path / 'channel.html').read_text()
     assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 4
     plan = json.loads((tmp_path / 'channel-plan.json').read_text())
-    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 465, 480, 510, 555, 1230]
+    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 480, 481, 541, 601, 1230]
     blocks = plan['items'][0]['rich_message']['blocks']
     assert blocks[1]['type'] == 'paragraph' and len(blocks[1]['text']) > 1024
     assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))
@@ -2087,3 +2087,63 @@ def test_individual_question_and_safe_search(desk):
     assert list(w.search_plan(desk, [group], {ref: {}}, 1)) == ['Steamgrator Nintendo']
     group['reports'][0]['search_query'] = 'Steamgrator secret'
     assert 'secret' not in str(w.search_plan(desk, [group], {ref: {}}, 1))
+
+
+def test_hourly_confirmed_queue(tmp_path):
+    import json
+    from news_prototype import editorial_hourly as q
+    now = datetime(2026, 12, 30, 6, 45, tzinfo=q.ZONE)
+    plan = dict(day='2026-12-30', dry_run=True, items=[dict(event='a', draft=False), dict(index=[]),
+                dict(event='b', draft=False), dict(event='c', draft=True)])
+    data = q.build(tmp_path, plan, now, lambda i: (i['event'], None, None))
+    assert len(data['slots']) == 2
+    assert not q.due(tmp_path, now.timestamp())
+    q.write_json(tmp_path / 'hourly.json', data)
+    first, second = [s['due'] for s in data['slots']]
+    assert second-first == 3600 and not q.due(tmp_path, first-1)
+    q.write_json(tmp_path / 'channel-plan.json', {})
+    pause = tmp_path / 'PAUSE'
+    pause.touch()
+    assert not q.due(tmp_path, first)
+    pause.unlink()
+    sent = []
+    q.dispatch(tmp_path, *q.due(tmp_path, second), lambda p: sent.append(p) or 1, lambda: second)
+    assert sent[0]['items'] == [plan['items'][0]]
+    assert not q.due(tmp_path, second + 3599)
+    with pytest.raises(TimeoutError):
+        q.dispatch(tmp_path, *q.due(tmp_path, second+3600), lambda p: (_ for _ in ()).throw(TimeoutError()), lambda: second+3600)
+    with pytest.raises(SystemExit):
+        q.due(tmp_path, second+3601)
+    assert not q.due(tmp_path, data['stop'])
+    q.manage(tmp_path, 'cancel', None)
+    assert not q.due(tmp_path, second+3602)
+
+
+def test_known_feed_uses_dated_registry_without_personal_byline(desk):
+    from news_prototype import editorial_worker as w
+    url = 'https://www.sciencedaily.com/releases/test.htm'
+    title = 'Apollo samples explain ancient oceans'
+    ref = w.editorial_store.record_publication(desk, dict(source_id='sciencedaily', title=title,
+        url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=url, resolved=url, declared=url, text=(title + ' details.\n') * 26,
+                published_at=NOW.isoformat(timespec='microseconds'), metadata={},
+                flags=['check_date', 'check_author', 'check_extraction'])
+    def check():
+        page['digest'] = w._digest(page)
+        return w.automatic_decisions(desk, {ref: page}, {})
+    assert check()[ref]['primary'] is False
+    page['metadata']['restricted'] = True
+    assert not check()
+    page['metadata'].clear()
+    page['resolved'] = 'https://example.org/'
+    assert not check()
+
+
+def test_rdf_news_and_metaphor():
+    from news_prototype import news_sources, editorial_selection
+    xml = f'''<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"><item><title>Science news</title><link>https://www.nature.com/news/42</link>
+    <dc:date>{NOW.isoformat()}</dc:date></item></rdf:RDF>'''
+    assert news_sources.parse_feed(xml.encode(), 'nature', now=NOW, since=NOW, feeds={'nature': ('Nature','')})
+    assert not editorial_selection.medical_claim('Лекарство от багов и профилактика сбоев')
+    assert editorial_selection.medical_claim('Лекарство от багов и препарат от гриппа')

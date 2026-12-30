@@ -328,6 +328,10 @@ def search_plan(db, groups, pages, count, *, hosts=None):
         public = set(re.findall(r'[\w-]+', (query + ' ' + pages[refs[0]].get('text', '')).casefold()))
         if 2 <= len(terms) <= 7 and all(t.casefold() in public for t in terms):
             query = ' '.join(terms)
+        elif len(query) > 100 and pages[refs[0]].get('metadata', {}).get('kind') == 'telegram':
+            names = re.findall(r'\b[A-Za-z][A-Za-z0-9-]{3,}\b', query)
+            if len(names) >= 2:
+                query = ' '.join(dict.fromkeys(names[:7]))
         # Only a bounded vocabulary can leave the worker in addition to a public headline.
         purpose = next((t[4:].strip().lower() for r in group['reports'] for t in r.get('tags', [])
                         if t.startswith('web:')), '')
@@ -441,7 +445,8 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
     for ref, page in pages.items():
         reasons[ref] = 'unavailable' if 'error' in page else 'extraction_flags'
         search = page.get('flags') == ['verify_search_hit']
-        if not search and page.get('flags') != []:
+        if not search and (not isinstance(page.get('flags'), list)
+                           or set(page['flags']) - {'check_date', 'check_author', 'check_extraction'}):
             continue
         if page.get('digest') != _digest(page):
             reasons[ref] = 'digest_mismatch'
@@ -450,6 +455,16 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
                           (ref,)).fetchall()
         if not rows or page.get('url') != rows[0]['url'] or page.get('published_at') != rows[0]['published_at']:
             reasons[ref] = 'origin_mismatch'
+            continue
+        if page['metadata'].get('restricted') or page['metadata'].get('conflict'):
+            reasons[ref] = 'restricted_or_conflicting'
+            continue
+        if not search and not page['metadata'].get('kind'):
+            host = editorial_intake.newsroom(page, rows, policies)
+            if host:
+                approved[ref] = dict(digest=page['digest'], author=host, primary=False, full_text=True, origin=page['url'])
+                continue
+        if not search and page['flags']:
             continue
         if page['metadata'].get('kind') == 'github':
             risk = editorial_intake.risk_flags(page['text'])
@@ -474,6 +489,13 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
                 reasons[ref] = 'search_missing_metadata'
             if (not page.get('related') or page.get('requested') != page['url']
                     or not any(r['source_id'] == 'extra_search' for r in rows)):
+                continue
+            if (page.get('direct') and any(r in pages and not pages[r].get('error') for r in page['related'])
+                    and not any(r.get('host') == urlsplit(page['url']).netloc for r in policies.values())
+                    and page['url'] == page['resolved'] and page['declared'].rstrip('/') == page['url'].rstrip('/')
+                    and editorial_intake.usable(page['text'])):
+                approved[ref] = dict(digest=page['digest'], author=urlsplit(page['url']).hostname,
+                                     primary=False, full_text=True, origin=page['url'])
                 continue
             reasons[ref] = 'search_policy'
             rules = [rule for key, rule in policies.items() if key != 'extra_search'
@@ -563,7 +585,7 @@ def reviewed_documents(candidates, decisions):
         if (decision.get('digest') != _digest(page)
                 or decision.get('full_text') is not True or type(decision.get('primary')) is not bool):
             raise ValueError('Текст изменился или проверка не завершена')
-        documents[ref] = dict(text=text, url=page['url'], published_at=page['published_at'],
+        documents[ref] = dict(text=text, linked_url=page.get('linked_url'), url=page['url'], published_at=page['published_at'],
                               author=decision['author'], origin=decision['origin'],
                               full_text=True, primary=decision['primary'])
     return documents
@@ -871,9 +893,19 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                         approved = automatic_decisions(db, pages, policies)
                         seen = {p.get('url') for p in pages.values()}
                         def register(hit, ref):
+                            if hit.get('context_only'):
+                                page = pages[ref]
+                                if (not page.get('linked_url') and not approved[ref]['primary']
+                                        and not any(rule.get('channel') == page['metadata']['author']
+                                                    or rule.get('host') == urlsplit(hit['url']).hostname
+                                                    for rule in policies.values())):
+                                    page['linked_url'] = hit['url']
+                                    page['text'] += '\nДополнение того же издания без даты: ' + hit['text']
+                                    page['digest'] = _digest(page)
+                                return
                             register_hit(db, pages, now, hit, [ref], seen)
                         asyncio.run(editorial_intake.follow(pages, approved, now, paused, local, register, outcomes))
-                        local['direct_approved'] = sum(bool(pages[r].get('direct'))
+                        local['direct_approved'] = sum(bool(pages[r].get('direct') or pages[r].get('linked_url'))
                             for r in automatic_decisions(db, pages, policies))
                         groups = needs_search(db, groups, pages, config.get('publishers', {}), local)
                         hosts = search_hosts(config.get('publishers', {}))
@@ -955,7 +987,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                             continue
                         documents.append(dict(host=urlsplit(page.get('url', '')).hostname,
                             chars=len(page.get('text', '')), links=len(page.get('metadata', {}).get('article_links', [])),
-                            direct=bool(page.get('direct')), flags=page.get('flags', []),
+                            direct=bool(page.get('direct') or page.get('linked_url')), flags=page.get('flags', []),
                             risk=editorial_intake.risk_flags(page['text']) if page.get('metadata', {}).get('kind') == 'github' else [],
                             status=reasons.get(ref, 'unknown')))
                     rows.append(dict(title=db.execute('SELECT title FROM publications WHERE revision=?',
@@ -1138,6 +1170,9 @@ def trial(root, *, key='', model=None, confirmed=None):
             except Exception:
                 report['snapshot'] = 'failed'
             try:
+                if 'sources' in report:
+                    report['sources']['failure_details'] = {r['source']: {k: r[k] for k in ('http', 'error', 'redirects', 'detail') if k in r}
+                        for r in trace if r.get('source') in report['sources'].get('failed_sources', {})}
                 details = diagnostics.report_for_panel(report, trace, feeds, documents, events)
                 details['snapshot'] = report['snapshot']
                 if len(json.dumps(details, ensure_ascii=False).encode()) > diagnostics.LIMIT:

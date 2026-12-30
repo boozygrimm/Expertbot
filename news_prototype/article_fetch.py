@@ -271,6 +271,14 @@ def extract_article_info(data: bytes, charset: str | None = None, *, for_review=
                         published_at=(parser.meta.get('article:published_time') or parser.meta.get('datepublished') or '')[:100],
                         canonical=(parser.meta.get('canonical') or parser.meta.get('og:url') or '')[:2048],
                         article_markup=bool(parser.article_paragraphs))
+        if record:
+            if record.get('isAccessibleForFree') in (False, 'false', 'False'):
+                metadata['restricted'] = True
+            for key, field in [('published_at', 'datePublished'), ('canonical', 'url')]:
+                if not metadata[key] and isinstance(record.get(field), str):
+                    metadata[key] = record[field][:2048]
+            if isinstance(record.get('url'), str) and record['url'].rstrip('/') != metadata['canonical'].rstrip('/'):
+                metadata['conflict'] = True
     return title, body, image
 
 

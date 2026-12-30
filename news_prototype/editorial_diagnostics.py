@@ -61,6 +61,13 @@ def request(kind, *, source=None, url=None):
         yield
     except Exception as exc:
         row['error'] = failure(exc)
+        if kind == 'feed':
+            detail = {'перенаправление на другой хост': 'different_host', 'неподдерживаемое сжатие': 'compression',
+                      'лента больше двух мегабайт': 'oversize', 'Небезопасный формат ленты': 'unsafe_xml',
+                      'Не удалось прочитать ленту': 'invalid_xml', 'Неподдерживаемый формат ленты': 'feed_format',
+                      'слишком много перенаправлений': 'redirect_limit'}.get(str(exc))
+            if detail:
+                row['detail'] = detail
         raise
     finally:
         row['ms'] = round((time.monotonic() - start) * 1000)

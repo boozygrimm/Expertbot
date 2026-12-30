@@ -667,6 +667,15 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         if key in claims:
             raise ValueError('Повтор факта')
         claims[key] = {numbered[n]: _citation(citation, passages[n]) for n, citation in citations.items()}
+        for n in citations:
+            stance, quote = claims[key][numbered[n]]
+            parts = passages[n]
+            if stance == 'supports' and quote in parts and re.search(r'\d', key):
+                pos = parts.index(quote)
+                for neighbor in (pos-1, pos+1):
+                    if 0 <= neighbor < len(parts) and key.casefold().strip(' .') in parts[neighbor].casefold():
+                        claims[key][numbered[n]] = [stance, parts[neighbor]]
+                        break
     unrelated = result.get('unrelated', [])
     if not isinstance(unrelated, list):
         raise ValueError('Неверный список посторонних материалов')
@@ -713,6 +722,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
             group['review_trace']['not_in_fragment'] = sorted(numbers(claim) - quoted)[:8]
             return None, ['unsupported_number']
     links = list(dict.fromkeys(docs[ref]['url'] for ref in refs))
+    links.extend(dict.fromkeys(docs[r]['linked_url'] for r in refs if docs[r].get('linked_url') and docs[r]['linked_url'] not in links))
     lines = [headline, article]
     if report['disputed']:
         stats['disagreements'] += 1

@@ -90,8 +90,9 @@ def prepare(item):
     return title, json.dumps(dict(blocks=output), ensure_ascii=False), files
 
 
-def publish(root, db, call, cid, confirm):
-    plan = json.loads((root / 'channel-plan.json').read_text())
+def publish(root, db, call, cid, confirm, *, plan=None):
+    if plan is None:
+        plan = json.loads((root / 'channel-plan.json').read_text())
     if plan.get('dry_run') is not True or not 1 <= len(plan['items']) <= 22:
         raise ValueError('Нет пробного выпуска')
     db.execute('CREATE TABLE IF NOT EXISTS headlines(event TEXT PRIMARY KEY, day TEXT, topic TEXT, headline TEXT)')
@@ -114,6 +115,7 @@ def publish(root, db, call, cid, confirm):
     if not pending or not confirm(len(pending)):
         print('Новых отправок нет.')
         return
+    sent = 0
     for index, (event, (_, rich, files)) in enumerate(pending.items()):
         if index:
             time.sleep(1.2)
@@ -139,14 +141,28 @@ def publish(root, db, call, cid, confirm):
             raise RuntimeError('Нужна сверка')
         with db:
             db.execute("UPDATE posts SET status='sent', message=? WHERE event=?", (mid, event))
+        sent += 1
         print(f'https://t.me/alcocoola/{mid}' if cid < 0 else 'В личке: ' + str(mid), flush=True)
+    return sent
 
 
 def main():
     root = Path(sys.argv[1])
+    from news_prototype import editorial_hourly as queue
+    action = sys.argv[2]
+    if action in ('plan', 'queue', 'cancel', 'schedule'):
+        return queue.manage(root, action, prepare)
+    if action == 'tick':
+        pending = queue.due(root, time.time())
+        if not pending:
+            return
+    if action == 'publish' and (root / 'hourly.json').exists():
+        sys.exit('Есть почасовая очередь. Проверьте ./news queue перед ./news cancel.')
     from news_prototype.editorial_env import read
     settings = read(root.parent)
     token = settings.get('TELEGRAM_TOKEN') or os.getenv('TELEGRAM_TOKEN', '').strip()
+    if not token and action == 'tick':
+        sys.exit('Нет TELEGRAM_TOKEN')
     if not token:
         with warnings.catch_warnings():
             warnings.simplefilter('error', getpass.GetPassWarning)
@@ -168,6 +184,8 @@ def main():
                 publish(root, preview_db, call, uid, lambda n: True)
             return
         cid = bind(db, call)
+        if action == 'tick':
+            return queue.dispatch(root, *pending, lambda plan: publish(root, db, call, cid, bool, plan=plan), time.time)
         if sys.argv[2] == 'publish':
             publish(root, db, call, cid, lambda n: input(f'Опубликовать {n} постов? Введите {CHANNEL}: ').strip() == CHANNEL)
 

@@ -16,6 +16,21 @@ mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
 case "${1:-}" in
+    timer-on|timer-off)
+        [[ $# == 1 ]] || exit 2
+        if [[ $1 == timer-on ]]; then
+            systemd-run --user --unit=expertbot-news-hourly --on-active=10s --on-unit-active=30s \
+                --timer-property=AccuracySec=1s "$root/news" tick
+        else
+            systemctl --user stop expertbot-news-hourly.timer
+        fi
+        exit 0 ;;
+    tick) [[ $# == 1 ]] || exit 2
+        [[ -f $root/state/hourly.json && ! -e $root/state/PAUSE ]] || exit 0
+        exec "$py" -m news_prototype.editorial_publish "$root/state" tick ;;
+    queue|cancel|plan|schedule)
+        [[ $# == 1 ]] || exit 2
+        exec "$py" -m news_prototype.editorial_publish "$root/state" "$1" ;;
     trace) exec "$py" -m news_prototype.editorial_worker trace --root "$root/state" --snapshot "${2:-}" ;;
     setup|keys|status) exec "$py" -m news_prototype.editorial_env "$root" "$1" ;;
 esac
@@ -66,7 +81,7 @@ if [[ ${1:-} == install ]]; then
     cp news_prototype/{*.py,trial.sh,alkokula.jpg} "$release/news_prototype/"
     chmod 700 "$release/news_prototype/trial.sh"
     (cd "$release" && "$py" -m news_prototype.editorial_worker check &&
-        "$py" -c 'from news_prototype import editorial_env, editorial_publish, editorial_art_test, editorial_art')
+        "$py" -c 'from news_prototype import editorial_env, editorial_publish, editorial_art_test, editorial_art, editorial_hourly')
     if [[ -L $root/news ]]; then
         ln -s "$(readlink "$root/news")" "$release/previous"
         mv -Tf "$release/previous" "$root/previous"

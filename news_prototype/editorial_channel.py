@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from news_prototype.editorial_layout import html_body, fit_photo
 from news_prototype.editorial_preview import SECTIONS
 
-DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=45, images='auto', batches=8, reviews=15)
+DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=60, images='auto', batches=8, reviews=15)
 
 
 def settings(root):

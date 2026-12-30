@@ -116,7 +116,10 @@ def parse_feed(data: bytes, source_id: str, *, since: datetime, now: datetime,
         root = ET.fromstring(data)
     except (ET.ParseError, ValueError):
         raise FeedError('Не удалось прочитать ленту') from None
-    if root.tag == 'rss':
+    rss = '{http://purl.org/rss/1.0/}'
+    if root.tag == '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF':
+        items = root.findall(rss + 'item')
+    elif root.tag == 'rss':
         items = root.findall('./channel/item')
     elif root.tag == ATOM + 'feed':
         items = root.findall(ATOM + 'entry')
@@ -128,18 +131,18 @@ def parse_feed(data: bytes, source_id: str, *, since: datetime, now: datetime,
     name, _ = feeds[source_id]
     result, seen = [], set()
     for item in items:
-        title = clean_text(_text(item, 'title', ATOM+'title'), 300)
-        link = _text(item, 'link')
+        title = clean_text(_text(item, 'title', ATOM+'title', rss+'title'), 300)
+        link = _text(item, 'link', rss+'link')
         if not link:
             for node in item.findall(ATOM+'link'):
                 if node.get('rel', 'alternate') == 'alternate' and node.get('href'):
                     link = node.get('href'); break
         link = safe_link(link)
-        published = parse_date(_text(item, 'pubDate', ATOM+'published', ATOM+'updated'))
+        published = parse_date(_text(item, 'pubDate', ATOM+'published', ATOM+'updated', '{http://purl.org/dc/elements/1.1/}date'))
         if not title or not link or not published or not since <= published <= now + timedelta(minutes=5) or link in seen:
             continue
         seen.add(link)
-        description = clean_text(_text(item, 'description', ATOM+'summary', ATOM+'content'), 1200)
+        description = clean_text(_text(item, 'description', ATOM+'summary', ATOM+'content', rss+'description'), 1200)
         result.append({'id': hashlib.sha256(link.encode()).hexdigest(), 'source_id': source_id,
                        'source': name, 'title': title, 'summary': description, 'url': link,
                        'published_at': published.isoformat(), 'collected_at': now.astimezone(timezone.utc).isoformat(),

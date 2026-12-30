@@ -76,11 +76,28 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
                 meta = hit['metadata']
                 published = news_sources.parse_date(meta.get('published_at') or '')
                 text = hit['summary']
-                if (not published or published > now or not meta.get('article_markup') or not meta.get('canonical')
-                        or canonical_url(urljoin(url, meta['canonical'])) != url or hit['resolved_url'] != url
-                        or not 200 <= len(text) <= 16000 or not related(pages[ref]['text'], hit['title'] + ' ' + text)):
-                    record['result'] = 'metadata_or_relevance'
+                record['chars'] = len(text)
+                canonical = canonical_url(urljoin(url, meta.get('canonical') or url))
+                checks = {
+                    'wrong_url': hit['resolved_url'] != url or canonical.rstrip('/') != url.rstrip('/'),
+                    'bad_date': bool(meta.get('published_at')) and (not published or published > now),
+                    'restricted': meta.get('restricted') or meta.get('conflict'),
+                    'bad_text': not usable(text) or len(text) > 16000,
+                    'no_body': not meta.get('article_markup') and (len(text) < 450 or text.count('\n') < 2),
+                    'unrelated': not related(pages[ref]['text'], hit['title'] + ' ' + text),
+                }
+                failed = [k for k, v in checks.items() if v]
+                if failed:
+                    record['result'] = ','.join(failed)
                     counts['direct_rejected'] += 1
+                    continue
+                if not published:
+                    # Undated linked text stays with its parent; never invent a publication date.
+                    record['result'] = 'linked_context' if not depth else 'undated_secondary'
+                    if not depth:
+                        register(hit | dict(url=url, text=text, context_only=True), ref)
+                        queue.append((ref, dict(metadata=meta, url=url), 1))
+                        break
                     continue
                 record['result'] = 'retrieved'
                 register(hit | dict(url=url, text=text, direct=True), ref)
@@ -89,3 +106,35 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
                 break
             except (article_fetch.ArticleError, aiohttp.ClientError, ValueError, OSError, KeyError, TypeError):
                 counts['direct_failed'] += 1
+
+
+def usable(text):
+    flat = ' '.join(text.split())
+    return (200 <= len(flat) <= 60000 and '�' not in flat
+            and not re.search(r'(?i)access denied|please enable javascript|verify you are human|'
+                              r'subscribe to (continue|read)|подписаться для чтения|(?:…|\.\.\.|читать далее|read more)$', flat))
+
+
+def newsroom(page, rows, policies):
+    """Known feed on its own host. Feed dates are already verified at ingestion."""
+    from news_prototype.general_discovery import FEEDS
+    from datetime import datetime
+    if len(rows) != 1 or rows[0]['source_id'] in policies:
+        return None
+    row = rows[0]
+    feed = FEEDS.get(row['source_id'])
+    host = urlsplit(row['url']).hostname
+    if not feed or urlsplit(feed[1]).hostname != host or not host:
+        return None
+    meta = page['metadata']
+    if (page['url'] != page.get('resolved') or page['url'] != page.get('declared')
+            or meta.get('restricted') or meta.get('conflict') or not usable(page['text'])
+            or len(page['text']) < 450 or not related(row['title'], page['text'])):
+        return None
+    if meta.get('published_at'):
+        date = news_sources.parse_date(meta['published_at'])
+        if not date or date.date() != datetime.fromisoformat(row['published_at']).date():
+            return None
+    if not meta.get('article_markup') and (len(page['text']) < 800 or page['text'].count('\n') < 2):
+        return None
+    return host
