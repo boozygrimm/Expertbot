@@ -166,6 +166,9 @@ PAPER_FIELDS = {
     'morning': ('☕ Утренняя отсечка', (420, 480, 540, 600, 660, 720)),
     'evening': ('🌙 Конец дня', (1080, 1140, 1200, 1230, 1260, 1320, 1380)),
     'images': ('🎨 Иллюстрации', ('auto', 'original', 'art', 'off')),
+    'editor': ('🔎 Редактор', (0, 1)),
+    'writer': ('✍️ Журналист', (1, 0)),
+    'pack': ('📦 Размер пакета', (5, 10, 15)),
     'batches': ('🗂 Пакеты отбора', (2, 4, 6, 8, 12, 16)),
     'reviews': ('✍️ Материалы на разбор', (3, 5, 8, 10, 12, 15, 20)),
     'threshold': ('⭐ Порог', (6, 7, 8, 9)),
@@ -175,6 +178,8 @@ PAPER_FIELDS = {
 
 
 def paper_label(field, value):
+    if field in ('editor', 'writer'):
+        return ('Lite → Preview', 'Preview → Lite')[value]
     if field == 'shelf':
         return f'{value} дн.'
     if field in editorial_scout.OPTIONS or field == 'spread':
@@ -210,7 +215,7 @@ async def render_paper(message, args):
         spread = min(cfg['jitter'], cfg['spacing']//3)
         text += (f"\n\n🗓 День редакции · Новосибирск\n{label('start')} → {label('evening')}   ·   Утро {label('morning')}"
                  f"\nБазовые паузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
-                 f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*5} новостей · Разбор: до {cfg['reviews']}"
+                 f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*cfg['pack']} новостей · Разбор: до {cfg['reviews']}"
                  '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
         if browse or field in editorial_scout.DEFAULTS:
             text = section_title('📡', 'Разведка', 'Новости', 'Газета')

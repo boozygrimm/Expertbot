@@ -455,6 +455,11 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             reasons[ref] = 'restricted_or_conflicting'
             continue
         if not search and not page['metadata'].get('kind'):
+            resource = editorial_scout.resource(page, rows)
+            if resource:
+                approved[ref] = dict(digest=page['digest'], author=resource, primary=False, full_text=True,
+                                     origin=page['url'], discovered=True)
+                continue
             byline = editorial_scout.article_author(page, rows, policies)
             if byline:
                 approved[ref] = dict(digest=page['digest'], author=byline, primary=False, full_text=True, origin=page['url'],
@@ -596,7 +601,7 @@ def reviewed_documents(candidates, decisions):
             documents[ref]['mirrors'] = decision['mirrors']
         if decision.get('original_date'):
             documents[ref]['original_date'] = decision['original_date']
-        if page.get('metadata', {}).get('discovered'):
+        if decision.get('discovered') or page.get('metadata', {}).get('discovered'):
             documents[ref]['discovered'] = True
     return documents
 
@@ -797,9 +802,15 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     limits=limits, provider=name, confirmed=True, gemini=gemini)
                 client.paused, client.meter = paused, meter
                 clients[name] = client
-                if name == 'gemini' and gemini['review_model'] == editorial_preview.FLASH:
+                if name == 'groq':
+                    clients['small'] = client
+                    strong = editorial_preview.FreeModel(db, key=rotation, model='openai/gpt-oss-120b',
+                        limits=limits, provider=name, confirmed=True)
+                    strong.paused, strong.meter = paused, meter
+                    clients[name] = strong
+                if name == 'gemini':
                     flash = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.FLASH,
-                        limits=limits, provider=name, confirmed=True, gemini=gemini)
+                        limits=limits, provider=name, confirmed=True, gemini=gemini | {'review_model': editorial_preview.FLASH})
                     flash.paused, flash.meter = paused, meter
                     clients['flash'] = flash
             if config.get('model'):
@@ -815,12 +826,14 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     if history and history[-1].get('model') == alternate.model:
                         model.routes.pop(0)
                 clients['openrouter'] = model
-            model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
+            route = config.get('channel', {})
+            model = editorial_preview.ProviderRoutes(clients, editor=route.get('editor', 0),
+                writer=route.get('writer', int(config.get('gemini', {}).get('review_model') != 'lite'))) if direct else clients['openrouter']
             if action == 'shortlist':
                 blocked = channel_memory(root)[0] if 'channel' in config else ()
                 decisions = {}
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model, blocked=blocked, owner=config.get('owner'),
-                    assessments=config['assessments'], batch_size=5, resilient='channel' in config, reserve=config['channel'] if 'scout' in config else None, decisions=decisions)
+                    assessments=config['assessments'], batch_size=route.get('pack', 5), resilient='channel' in config, reserve=config['channel'] if 'scout' in config else None, decisions=decisions)
                 if 'scout' in config:
                     write_json(root / 'desk.json', decisions)
                 write_json(root / 'selection.json', groups)
@@ -839,9 +852,14 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             scout = config.get('scout')
             if scout:
                 editorial_reserve.remember(db, reasons, now)
-                discussion = asyncio.run(editorial_comments.enrich(docs, scout.threads, config['channel']['comments'], paused))
-                write_json(root / 'discussion.json', dict(status=discussion, suggestions=editorial_comments.suggestions(docs), comments={
-                    r: doc['discussion'] for r, doc in docs.items() if 'discussion' in doc}))
+                threads = dict(docs)
+                for ref in pages.keys() - docs.keys():
+                    row = db.execute('SELECT url FROM publications WHERE revision=?', (ref,)).fetchone()
+                    if row and row['url'] in scout.threads:
+                        threads[ref] = dict(url=row['url'])
+                discussion = asyncio.run(editorial_comments.enrich(threads, scout.threads, config['channel']['comments'], paused))
+                write_json(root / 'discussion.json', dict(status=discussion, suggestions=editorial_comments.suggestions(threads), comments={
+                    r: doc['discussion'] for r, doc in threads.items() if 'discussion' in doc}))
             extras = {}
             if config.get('search_events'):
                 extras = linked_dossiers(_load(root / 'selection.json'), pages, docs)
@@ -851,7 +869,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             blocked, history = channel_memory(root) if 'channel' in config else ((), ())
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
                 prepared=_load(root / 'selection.json') if scout else None,
-                tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+                tone=read_tone(root), batch_size=route.get('pack', 5), reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             if 'channel' in config:
                 intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
                 rows = []
@@ -1033,7 +1051,7 @@ def trial(root, *, key='', model=None, confirmed=None):
             for call in calls:
                 if call['status'] == 429:
                     call['resume_nsk'] = datetime.fromtimestamp(call['resume_at'], now.tzinfo).isoformat()
-                    if call['provider'] == 'openrouter' and call['reason'] != 'account_limit':
+                    if call['provider'] == 'openrouter' and call.get('pause_scope') == 'provider':
                         report.update(reason=call['reason'], resume_at=call['resume_at'])
             if 'resume_at' in report:
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()

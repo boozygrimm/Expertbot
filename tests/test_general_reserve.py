@@ -83,11 +83,11 @@ def test_reader_interest_and_section_veto():
                 title=f'Новый процессор {n}', published_at=NOW.isoformat()), observed_at=NOW)
         def evaluate(row, *_):
             index = int(row['url'][-1])
-            return dict(score=[9, 6, 5][index], section=['skip','games','technology'][index],
+            return dict(score=[9, 7, 5][index], section=['skip','games','technology'][index],
                         hook=['none','play','none'][index], summary='Интересная новость', reason='Описание',
                         tags=[], confidence=0.9)
         groups, stats = editorial_selection.shortlist(db, now=NOW, model='test', evaluate=evaluate, budget=3)
-        assert stats['off_topic'] == stats['reader_interest'] == stats['below_threshold'] == 1
+        assert stats['off_topic'] == stats['below_threshold'] == 1
         assert len(groups) == 1 and groups[0]['topic'] == 'games'
         assert not editorial_selection.shortlist(db, now=NOW, model='test', evaluate=None, threshold=8)[0]
 
@@ -111,3 +111,33 @@ def test_blind_exam(tmp_path, monkeypatch, capsys):
     assert preview.FLASH not in capsys.readouterr().out
     exam.main(tmp_path, ['reveal'])
     assert preview.FLASH in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('stage,first', [('batch','gemini'), ('review','flash')])
+def test_gemini_mutual_reserve_same_account(monkeypatch, stage, first):
+    limited = Mock(status_code=429, headers={})
+    limited.json.return_value = {'error': {'message': 'per project'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates':[{'finishReason':'STOP','content':{'parts':[{'text':'{"ok":true}'}]}}]}
+    post = Mock(side_effect=[limited, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    with editorial_store.open_store(':memory:') as db:
+        pool = Rotation(['fixture'])
+        clients = {k: preview.FreeModel(db, key=pool, model=m, provider='gemini', confirmed=True,
+                   limits=editorial_store.PROVIDER_LIMITS, gemini={'interval_ms':0})
+                   for k,m in [('gemini', preview.DIRECT['gemini']), ('flash',preview.FLASH)]}
+        clients['groq'] = Mock(model='backup', stopped=False)
+        router = preview.ProviderRoutes(clients)
+        assert router(stage, '', {}) == {'ok':True}
+        assert clients[first].model in post.call_args_list[0].args[0]
+        assert router.writer != clients[first].model
+        clients['groq'].assert_not_called()
+
+
+def test_product_discovery_not_release():
+    url = 'https://www.iterx.ai/en/download'
+    page = dict(url=url, resolved=url, declared=url, metadata={}, text='IterX product features ' * 20)
+    rows = [dict(source_id='exploitex', title='Нашли IterxAI')]
+    assert editorial_scout.resource(page, rows) == 'www.iterx.ai'
+    assert not editorial_scout.resource(page | {'resolved':'https://other.org'}, rows)
+    assert editorial_scout.link_rank('https://www.nexusmods.com/game/mods/123') < editorial_scout.link_rank('https://www.nexusmods.com/game/images/123')

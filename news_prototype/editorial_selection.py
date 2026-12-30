@@ -135,7 +135,7 @@ def _assessment(data):
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
               batch_size=1, stopped=None, owner=None, resilient=False, blocked=(), shelf=1, decisions=None):
     """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
-    if type(batch_size) is not int or not 1 <= batch_size <= 5:
+    if type(batch_size) is not int or not 1 <= batch_size <= 15:
         raise ValueError('Размер пакета от 1 до 5')
     if now.utcoffset() is None or type(budget) is not int or budget < 0 or not 0 <= threshold <= 10:
         raise ValueError('Неверное окно, бюджет или порог')
@@ -249,12 +249,6 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             decisions[ref] = 'off_topic'
             stats['off_topic'] += 1
             continue
-        # Preserve raw assessments in SQLite. A concrete reader benefit can clear
-        # the normal bar, but never override a stricter owner threshold.
-        if (result.get('hook', 'none') != 'none' and result['score'] in (5, 6)
-                and result['confidence'] >= 0.8 and result.get('section') in PROFILES):
-            result = result | {'raw_score': result['score'], 'score': 7}
-            stats['reader_interest'] += 1
         decisions[ref] = 'language_or_repetition'
         if not readable_summary(result['summary']):
             stats['language_or_repetition'] += 1

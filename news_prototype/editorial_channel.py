@@ -4,6 +4,7 @@ import base64
 from html import escape
 import json
 import hashlib
+import re
 import os
 from pathlib import Path
 import tempfile
@@ -14,7 +15,7 @@ from news_prototype.editorial_preview import SECTIONS
 
 from news_prototype import editorial_scout
 
-DEFAULTS = editorial_scout.DEFAULTS | dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15, shelf=3, threshold=7, spread=1)
+DEFAULTS = editorial_scout.DEFAULTS | dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15, shelf=3, threshold=7, spread=1, editor=0, writer=1, pack=5)
 
 
 def settings(root):
@@ -29,6 +30,7 @@ def validated(raw):
     cfg = DEFAULTS | raw
     if (any(type(cfg[k]) is not int for k in DEFAULTS if k != 'images')
             or any(cfg[k] not in (0, 1) for k in editorial_scout.OPTIONS) or not 0 <= cfg['comments'] <= 5
+            or cfg['editor'] not in (0, 1) or cfg['writer'] not in (0, 1) or cfg['pack'] not in (5, 10, 15)
             or cfg['spread'] not in (0, 1) or not 1 <= cfg['shelf'] <= 7 or not 6 <= cfg['threshold'] <= 9
             or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] < 1440
             or not 0 <= cfg['jitter'] <= 30 or not 30 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
@@ -144,6 +146,9 @@ async def render(root, posts, pages, now, cfg, paused):
             except Exception as exc:
                 artist.enabled = False
                 counts['art_error'] = type(exc).__name__
+                status = re.match(r'HTTP ([1-5]\d\d)\b', str(exc))
+                if status:
+                    counts['art_http'] = int(status[1])
         if image:
             seen.add(image)
         counts['flux_attempts'] = artist.calls

@@ -118,6 +118,39 @@ def original(url):
         return url
 
 
+def link_rank(url):
+    parts = urlsplit(url)
+    if (parts.hostname in ('github.com', 'store.steampowered.com') or
+            parts.hostname in ('www.nexusmods.com', 'nexusmods.com') and '/mods/' in parts.path):
+        return 0
+    if ('/images/' in parts.path or parts.hostname in ('youtu.be', 'www.youtube.com')
+            or re.search(r'(?i)\.(png|jpg|webp|mp4)$', parts.path)):
+        return 2
+    return 1
+
+
+def resource(page, rows):
+    """A lead dates discovery, never a product launch. Require matching on-page identity."""
+    if (not any(r['source_id'] in CHANNELS for r in rows) or page.get('resolved') != page['url']
+            or page.get('declared') != page['url'] or page['metadata'].get('published_at')
+            or not editorial_intake.usable(page['text']) or editorial_intake.risk_flags(page['text'])):
+        return None
+    parts = urlsplit(page['url'])
+    host = parts.hostname or ''
+    if parts.scheme != 'https' or link_rank(page['url']) == 2:
+        return None
+    name = host.removeprefix('www.').split('.')[0]
+    text = page['text'].casefold()
+    title = rows[0]['title'].casefold()
+    if ((host == 'store.steampowered.com' and parts.path.startswith('/app/')) or
+            (host in ('www.nexusmods.com','nexusmods.com') and '/mods/' in parts.path)):
+        if len(set(re.findall(r'[a-z]{4,}', title)) & set(re.findall(r'[a-z]{4,}', text))) >= 2:
+            return host
+    elif (len(name) >= 5 and name in title and name in text and
+          re.fullmatch(r'/(?:[a-z]{2}/)?(?:download|app|demo)?/?', parts.path)):
+        return host
+
+
 def telegram(data, channel, since, now):
     parser = owner_discovery.ChannelParser(channel)
     parser.feed(data.decode(errors='replace'))
@@ -131,8 +164,7 @@ def telegram(data, channel, since, now):
             continue
         if re.search(r'\b(реклама|erid)\b', ' '.join([text, *links]), re.I):
             continue
-        for link in links:
-            url = original(link)
+        for url in sorted(filter(None, map(original, links)), key=link_rank):
             if url:
                 yield dict(title=text[:160], url=url, published_at=date.isoformat(),
                            thread='https://t.me/' + post['post'])

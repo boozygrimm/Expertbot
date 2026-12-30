@@ -10,11 +10,7 @@ from news_prototype import editorial_preview as api, editorial_selection as desk
 from news_prototype import editorial_worker as worker, editorial_store as store, editorial_env
 
 
-class Examiner(api.FreeModel):
-    def allowed_models(self, provider):
-        if provider == 'groq':
-            return (*super().allowed_models(provider), 'openai/gpt-oss-120b')
-        return super().allowed_models(provider)
+Examiner = api.FreeModel
 
 
 CONTROLS = ('librefilenow', 'iterx', 'tinypaws', 'windroid', 'heroes of might and magic iii',
@@ -56,6 +52,7 @@ def compare(client, items, size):
         if client.paused():
             raise SystemExit('PAUSE')
         try:
+            print(f'Материалы {i+1}–{i+size} из {len(items)}', flush=True)
             batch = api.evaluate_batch(client, items[i:i+size])
             for n, raw in enumerate(batch, i+1):
                 try:
@@ -97,13 +94,13 @@ def show(report, reveal):
                   'HTTP', [c.get('status') for c in calls], 'токены', [c.get('total_tokens') for c in calls])
 
 
-def run(root, db, path):
+def run(root, db, path, lite=False):
     items = sample(db)
     values = editorial_env.read(root.parent)
     pools = {p: Rotation(worker._parse_keys(k, values[k])) for p, k in
              [('gemini','GEMINI_KEYS'), ('groq','GROQ_KEYS'), ('openrouter','OPENROUTER_KEYS')] if values.get(k)}
     models = [('gemini', api.FLASH), *api.DIRECT.items(), ('groq','openai/gpt-oss-120b')]
-    if 'openrouter' in pools:
+    if not lite and 'openrouter' in pools:
         try:
             models.extend(('openrouter', m) for m in api.free_catalog()[:2])
         except (ValueError, OSError, KeyError, TypeError):
@@ -111,6 +108,8 @@ def run(root, db, path):
     jobs = [(p,m,5) for p,m in models if p in pools]
     if 'gemini' in pools:
         jobs.extend(('gemini',api.FLASH,size) for size in (10,15))
+    if lite:
+        jobs = [('gemini', api.DIRECT['gemini'], size) for size in (5,10,15) if 'gemini' in pools]
     if not jobs:
         raise SystemExit('Нет настроенных моделей')
     labels = random.SystemRandom().sample('ABCDEFGH', len(jobs))
@@ -133,10 +132,14 @@ def main(root, args):
         return compact(json.loads(path.read_text()))
     if args in (['show'], ['reveal']):
         return show(json.loads(path.read_text()), args == ['reveal'])
-    if args != ['run'] or not (root/'editorial.db').is_file() or (root/'PAUSE').exists():
+    if args == ['lite']:
+        path = root / 'exam-lite.json'
+    if args not in (['run'], ['lite']) or not (root/'editorial.db').is_file() or (root/'PAUSE').exists():
         raise SystemExit('Нужен архив без PAUSE: exam run | show | reveal')
     with worker.exclusive(root/'trial', reserve_bytes=4*1024**3), store.open_store(root/'editorial.db') as db:
-        run(root, db, path)
+        run(root, db, path, lite=bool(args == ['lite']))
+        if args == ['lite']:
+            show(json.loads(path.read_text()), True)
 
 
 if __name__ == '__main__':

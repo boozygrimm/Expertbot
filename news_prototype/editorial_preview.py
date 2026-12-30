@@ -256,17 +256,19 @@ class TemporaryOutage(RouteUnavailable):
 
 class ProviderRoutes:
     """Different stage priorities, stable assessment cache identity, no retry of bad content."""
-    def __init__(self, clients):
+    def __init__(self, clients, *, editor=0, writer=1):
+        pairs = [('gemini', 'flash'), ('flash', 'gemini')]
+        self.orders = [pairs[editor], pairs[writer]]
         self.clients = clients
         self.model = 'providers:' + hashlib.sha256(json.dumps(
-            {p: c.model for p, c in clients.items()}, sort_keys=True).encode()).hexdigest()
+            [self.orders[0], {p: c.model for p, c in clients.items()}], sort_keys=True).encode()).hexdigest()
 
     @property
     def stopped(self):
         return all(c.stopped for c in self.clients.values())
 
     def __call__(self, stage, instruction, data):
-        order = ('flash', 'gemini', 'groq', 'openrouter') if stage == 'review' else ('groq', 'openrouter', 'gemini')
+        order = self.orders[stage == 'review'] + ('groq', 'openrouter', 'small')
         for name in order:
             client = self.clients.get(name)
             if client is None or client.stopped:
@@ -284,6 +286,10 @@ class ProviderRoutes:
                     continue
                 self.writer = client.routes[0].model if isinstance(client, FreeRoutes) else client.model
                 return result
+            except selection.BatchError:
+                if name not in ('flash', 'gemini'):
+                    raise
+                continue
             except (RouteUnavailable, ProviderPaused):
                 continue
         raise RouteUnavailable('Нет доступных бесплатных провайдеров')
@@ -292,8 +298,8 @@ class ProviderRoutes:
 class FreeModel:
     """Single physical request, direct APIs require explicit free-account confirmation."""
     def allowed_models(self, provider):
-        if provider != 'gemini':
-            return (DIRECT[provider],)
+        if provider == 'groq':
+            return (DIRECT[provider], 'openai/gpt-oss-120b')
         return (self.gemini['model'], FLASH) if self.gemini['review_model'] == FLASH else (self.gemini['model'],)
 
     def __init__(self, db, *, key, model, limits, provider="openrouter", confirmed=False, gemini=None):
@@ -333,7 +339,7 @@ class FreeModel:
                 raise ProviderPaused('Ожидание после ограничения')
             if self.provider == 'gemini' and len(attempted) >= self.gemini['attempts']:
                 break
-            number, key = self.key.take_numbered(eligible=lambda k: scope(k) not in active | attempted)
+            number, key = self.key.take_numbered(eligible=lambda k: scope(k) not in active | attempted and scope(k) + ':' + self.model not in active)
             if not key:
                 break
             if self.provider == 'gemini':
@@ -444,11 +450,13 @@ class FreeModel:
                 self.stopped = True
                 if response.status_code == 429:
                     reason, until = _rate_limit(response, int(time.time()) + 1)
-                    independent = (self.provider == 'gemini' and self.limits is store.PROVIDER_LIMITS
+                    independent = (self.provider in ('gemini', 'openrouter') and self.limits is store.PROVIDER_LIMITS
                                    and reason == 'rate_limit_unknown')
                     self.stopped = reason != 'account_limit' and not independent
                     sample['pause_scope'] = 'provider' if self.stopped else 'account'
                     pause_scope = self.provider if self.stopped else account
+                    if self.provider == 'gemini' and not self.stopped and self.limits is store.PROVIDER_LIMITS:
+                        pause_scope += ':' + self.model
                     sample.update(reason=reason, resume_at=until)
                     with self.db:
                         self.db.execute('''INSERT INTO provider_pauses VALUES (?, ?, ?, ?)
@@ -471,13 +479,15 @@ class FreeModel:
                     error = TemporaryOutage('Gemini временно недоступен')
                     error.sample = sample
                     raise error
-                if response.status_code == 400 and stage == 'review':
+                if response.status_code == 400 and (stage == 'review' or self.provider == 'gemini'):
                     if self.provider == 'groq' and sample['reason'] in ('json_validate_failed', 'response_format_rejected'):
                         self.plain_review = True
                     raise RouteUnavailable('Запрос отклонён')
                 if (response.status_code in (502, 503, 504) or sample['reason'] == 'missing_endpoint'
                         or (self.provider in DIRECT and response.status_code == 404)):
                     raise RouteUnavailable('Сервис недоступен')
+                if self.provider == 'gemini':
+                    raise RouteUnavailable('Gemini недоступен')
                 raise ValueError('Модель недоступна')
             try:
                 body = response.json()

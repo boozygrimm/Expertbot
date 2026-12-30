@@ -819,12 +819,14 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
     monkeypatch.setattr(editorial_preview, 'free_catalog', lambda: ['vendor/a:free', 'vendor/b:free'])
     extra = {}
     if with_key == 'multi':
+        response.json.return_value = dict(usageMetadata={'totalTokenCount': 77}, candidates=[dict(
+            finishReason='STOP', content={'parts': [{'text': json.dumps(answer)}]})])
         extra = {'groq': ['trial-secret'], 'gemini': ['trial-secret'], 'tavily': ['trial-secret']}
         monkeypatch.setattr(editorial_preview, 'free_catalog', Mock(side_effect=ValueError()))
     report = worker.trial(tmp_path, key='trial-secret' if with_key else '', confirmed=extra)
     if extra:
-        assert report['groq']['attempts'] == 1 and report['openrouter']['attempts'] == 0
-        assert report['catalog_error'] and report['groq']['reported_tokens'] == 77
+        assert report['gemini']['attempts'] == 1 and report['openrouter']['attempts'] == 0
+        assert report['catalog_error'] and report['gemini']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
     details = json.loads((tmp_path / 'diagnostics.json').read_text())
@@ -992,19 +994,17 @@ def test_direct_routes_use_separate_headers_shared_ceiling_and_persistent_pause(
         client.meter = meter
         clients[provider] = client
     routes = preview.ProviderRoutes(clients)
-    gemini = Mock(status_code=200)
-    gemini.json.return_value = {'usageMetadata': {'totalTokenCount': 79, 'promptTokenCount': 64,
-                                 'candidatesTokenCount': 15}, 'candidates': [{'finishReason': 'STOP',
-                                 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
-    post = Mock(side_effect=[Mock(status_code=429), gemini])
+    groq = Mock(status_code=200)
+    groq.json.return_value = dict(usage={'total_tokens': 79}, choices=[dict(finish_reason='stop', message={'content': '{"ok":true}'})])
+    post = Mock(side_effect=[Mock(status_code=429), groq])
     monkeypatch.setattr(requests.Session, 'post', post)
     assert routes('batch', 'prompt', {}) == {'ok': True}
     first, second = post.call_args_list
-    assert first.kwargs['headers'] == {'Authorization': 'Bearer groq-secret'}
-    assert second.kwargs['headers'] == {'x-goog-api-key': 'gemini-secret'}
+    assert first.kwargs['headers'] == {'x-goog-api-key': 'gemini-secret'}
+    assert second.kwargs['headers'] == {'Authorization': 'Bearer groq-secret'}
     assert 'secret' not in str(meter) and meter[1]['total_tokens'] == 79
     assert all(not req.kwargs['allow_redirects'] and 'secret' not in req.args[0] for req in (first, second))
-    assert desk.execute('SELECT scope FROM provider_pauses').fetchone()[0] == 'groq'
+    assert desk.execute('SELECT scope FROM provider_pauses').fetchone()[0] == 'gemini'
     with pytest.raises(ValueError):
         routes('review', 'prompt', {})
     assert post.call_count == 2
