@@ -86,7 +86,7 @@ def prepare(item):
     for i, url in enumerate(links, 1):
         link = dict(type='url', url=validate_url(url), text='Источник' if len(links) == 1 else f'Источник {i}')
         output.append(dict(type='paragraph', text=link))
-    tag = '#GitHub' if item['topic'] == 'github' else '#' + SECTIONS[item['topic']]
+    tag = {'github': '#GitHub', 'ai': '#ИИ'}.get(item['topic'], '#' + SECTIONS[item['topic']])
     output.append(dict(type='paragraph', text=tag))
     return title, json.dumps(dict(blocks=output), ensure_ascii=False), files
 

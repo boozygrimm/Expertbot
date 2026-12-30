@@ -167,6 +167,7 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), githu
     Disabled entries veto generated subscriptions to the same address.
     """
     entries = list(builtin_sources() if sources is None else sources)
+    entries = [r | {'topic_hint': 'ai'} if r['id'] in ('openai','deepmind','huggingface') and r.get('builtin') else r for r in entries]
     if sensei:
         entries.append(dict(id='sensei', kind='telegram', name='Crypto Sensei', location='SenseiDurova'))
     if hacker_news:
@@ -176,7 +177,7 @@ def editorial_sources(*, sources=None, google_queries=(), github_repos=(), githu
         hint = 'general'
         if isinstance(query, dict):
             hint = query.get('topic')
-            if hint not in ('science', 'technology', 'github', 'games', 'humor'):
+            if hint not in ('science', 'technology', 'ai', 'github', 'games', 'humor'):
                 raise ValueError('Неизвестная рубрика поиска')
             query = query.get('query')
         if not isinstance(query, str) or not query.strip() or len(query) > 80:

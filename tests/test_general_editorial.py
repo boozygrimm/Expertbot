@@ -148,7 +148,7 @@ def test_shortlist_profiles_grouping_freshness_and_cache(desk):
     options = dict(now=NOW, model='fixture', evaluate=rate)
     selected, stats = shortlist(desk, **options, budget=10)
     assert stats['attempts'] == 6 and stats['filtered'] == 3 and stats['below_threshold'] == 1
-    assert {r['topic'] for r in selected} == set(PROFILES) - {'github'}
+    assert {r['topic'] for r in selected} == set(PROFILES) - {'github', 'ai'}
     assert sorted(len(g['reports']) for g in selected if g['topic'] == 'games') == [1, 2]
     again, stats = shortlist(desk, **options, per_topic=1)
     assert stats['cached'] == 6 and not stats['attempts'] and len(again) == 3
@@ -447,13 +447,13 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
     assert result['stats']['below_threshold'] == 2
     assert len(result['messages']) > 1 and result['stats']['included'] == 10
     assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
-    assert all(label in '\n'.join(result['messages']) for label in SECTIONS.values())
+    assert all(label in '\n'.join(result['messages']) for key, label in SECTIONS.items() if key != 'ai')
     assert all(('Живая насмешка' in prompt) == (stage == 'review') for stage, prompt in prompts)
     repeat = preview(desk, 123, tone='3', **options)
     assert 'Дерзкая сатира' in prompts[-1][1]
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
-    assert sorted(c['included'] for c in result['coverage'].values()) == [2, 2, 3, 3]
+    assert sorted(c['included'] for c in result['coverage'].values()) == [0, 2, 2, 3, 3]
     from news_prototype.editorial_preview import build_edition
     options.update(review_cache={})
     issue = build_edition(desk, 123, **options)
@@ -787,7 +787,7 @@ async def test_linked_search_requires_explicit_secondary_publisher(desk, monkeyp
 def test_four_sections_offline_registry_audit():
     from news_prototype.editorial_worker import audit_registry
     registry = audit_registry({})
-    assert registry['missing'] == [] and set(registry['by_topic']) == {'science', 'technology', 'github', 'games'}
+    assert registry['missing'] == [] and set(registry['by_topic']) == {'science', 'ai', 'technology', 'github', 'games'}
     assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0
 
 
@@ -1764,11 +1764,11 @@ async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
     pages = {post['refs'][0]: {'media': {'kind': 'photo', 'url': 'https://example.org/img'}}}
     monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(side_effect=ArticleError('нет')))
     summary = await ch.render(tmp_path, posts, pages, NOW.replace(hour=6), cfg, lambda: False)
-    assert summary['none'] == 4 and not summary['drafts']
+    assert summary['none'] == 5 and not summary['drafts']
     html = (tmp_path / 'channel.html').read_text()
-    assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 4
+    assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 5
     plan = json.loads((tmp_path / 'channel-plan.json').read_text())
-    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 480, 481, 541, 601, 1230]
+    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 480, 481, 541, 601, 661, 1230]
     blocks = plan['items'][0]['rich_message']['blocks']
     assert blocks[1]['type'] == 'paragraph' and len(blocks[1]['text']) > 1024
     assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))

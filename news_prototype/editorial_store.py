@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS event_versions (
     event_id TEXT NOT NULL,
     version INTEGER NOT NULL CHECK(version > 0),
     headline TEXT NOT NULL,
-    topic TEXT NOT NULL CHECK(topic IN ('science', 'technology', 'games', 'humor', 'github')),
+    topic TEXT NOT NULL CHECK(topic IN ('science', 'technology', 'games', 'humor', 'github', 'ai')),
     recorded_at TEXT NOT NULL,
     PRIMARY KEY (event_id, version)
 ) WITHOUT ROWID;
@@ -176,7 +176,7 @@ def open_store(path, *, max_bytes: int | None = None):
 def _upgrade_event_topics(db):
     """SQLite cannot extend a CHECK in place. Preserve all pinned event references."""
     schema = db.execute("SELECT sql FROM sqlite_schema WHERE name='event_versions'").fetchone()[0]
-    if "'github'" in schema:
+    if "'ai'" in schema and "'github'" in schema:
         return
     db.execute('PRAGMA foreign_keys = OFF')
     with db:

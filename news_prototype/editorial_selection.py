@@ -23,9 +23,10 @@ PROFILES = {
               'Различай новый проект и релиз. Укажи задачу и кому полезен. Узкая аудитория не недостаток. Различай обнаружение, мониторинг и блокировку. Не запускай код.',
     'science': 'Не давай медицинских советов и не выдавай опыт за лечение. Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
     'technology': 'Необычный технологический курьёз интересен и без последствий для рынка. Отличай анонс и демонстрацию от релиза. Для краткого сообщения об утечке или взломе запроси web:origin для поиска уведомления компании.',
-    'games': 'Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
+    'ai': 'Любопытные возможности моделей и агентов, локальный запуск, открытые веса, бесплатные API и квоты, голос, изображения, видео, необычные эксперименты и провалы. Отличай демонстрацию от доступного продукта. Бренд, рекорд теста и инвестиции сами по себе не повод.',
+    'games': 'Оцени глазами игрока. Ностальгия, необычная механика, мод, раздача или открытие теста могут быть интересны и узкой аудитории. Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
 }
-ROUTES = {'space': 'science', 'nature': 'science', 'health': 'science', 'ai': 'technology',
+ROUTES = {'space': 'science', 'nature': 'science', 'health': 'science',
           'internet': 'technology'}
 
 
@@ -42,11 +43,21 @@ def _profile(row):
                 or general_editorial.sport_signal({'title': text})):
             return None
     url = urlsplit(row['url'])
+    hints = row['hints'].split(',')
+    title = row['title']
+    if re.search(r'(?i)нейро(?:нк|сет)|\b(?:ии|ai|llms?|chatgpt|gemini|tinyasr|iterxai|claude|openai|gpt|deepseek)\b|искусственн\w* интеллект', title):
+        if re.search(r'(?i)уч[её]ные|обнаружили|discovered|researchers', title) and 'science' in hints:
+            return 'science'
+        if re.search(r'(?i)игровой патч|игр[аеы]\b|gameplay|game update', title) and 'games' in hints:
+            return 'games'
+        return 'ai'
     if url.hostname == 'github.com' and ('github' in row['hints'].split(',')
             or re.fullmatch(r'/[\w-]+/[\w.-]+', url.path)):
         return 'github'
     assessment = general_editorial.assess(row['title'] + ' ' + row['summary'])
     topics = assessment['topics'] if assessment['basis'] == 'headline' else row['hints'].split(',')
+    if 'ai' in hints and not set(topics).intersection({'games', 'science'}):
+        return 'ai'
     matches = {ROUTES.get(t, t) for t in topics} & PROFILES.keys()
     return matches.pop() if len(matches) == 1 else None
 
@@ -214,10 +225,11 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             stats['language_or_repetition'] += 1
             continue
         identity = result['identity'] if result['confidence'] >= 0.8 else None
-        group = [topic, _event_identity(identity, row['title']) or ref]
-        if topic == 'github':
+        # Preserve pre-split channel IDs for stories previously filed under technology.
+        group = ['technology' if topic == 'ai' else topic, _event_identity(identity, row['title']) or ref]
+        if topic == 'github' or (topic == 'ai' and row['url'].startswith('https://github.com/')):
             # Even a confident model can label two different projects simply "v1".
-            group = [topic, row['url']]
+            group = ['github', row['url']]
         event_id = hashlib.sha256(json.dumps(group, ensure_ascii=False).encode()).hexdigest()
         groups[event_id].append(result | {'revision': ref, 'topic': topic, 'url': row['url']})
     candidates = []

@@ -11,7 +11,7 @@ import aiohttp
 from news_prototype import editorial_intake, article_fetch, general_sources, news_sources, owner_discovery
 
 CHANNELS = {'exploitex': ('Эксплойт', 'technology'), 'ulta_games': ('УЛЬТА', 'games')}
-COMMUNITIES = {'opensource': 'technology', 'selfhosted': 'technology', 'LocalLLaMA': 'technology',
+COMMUNITIES = {'opensource': 'technology', 'selfhosted': 'technology', 'LocalLLaMA': 'ai',
                'IndieGaming': 'games', 'WebGames': 'games', 'science': 'science'}
 OPTIONS = {'exploitex': '📡 Эксплойт', 'ulta_games': '🎮 УЛЬТА', 'trending': '📈 GitHub Trending',
            'hn': '🗞 Hacker News', **{k: 'r/' + k for k in COMMUNITIES}}

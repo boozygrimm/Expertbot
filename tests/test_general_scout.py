@@ -136,3 +136,14 @@ def test_latest_funnel(tmp_path):
     worker.write_json(tmp_path / 'leads.json', {URL: {'exploitex': None}})
     worker.write_json(tmp_path / 'selection.json', [{'reports': [{'url': URL}]}])
     assert 'exploitex: 1 / 1 / 0' in scout_summary(tmp_path)
+
+
+@pytest.mark.parametrize('title,hint,expected', [
+    ('TinyASR распознаёт речь в браузере', 'technology', 'ai'),
+    ('IterxAI проектирует гаджеты', 'technology', 'ai'),
+    ('Учёные обнаружили молекулу с помощью ИИ', 'science', 'science'),
+    ('Игровой патч меняет ИИ противников', 'games', 'games'),
+])
+def test_single_section(title, hint, expected):
+    from news_prototype.editorial_selection import _profile
+    assert _profile(dict(title=title, summary='', hints=hint, url='https://example.org/story')) == expected
