@@ -851,6 +851,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             docs = reviewed_documents(pages, decisions)
             scout = config.get('scout')
             if scout:
+                editorial_scout.restore_posts(db, scout, docs, reasons)
                 editorial_reserve.remember(db, reasons, now)
                 threads = dict(docs)
                 for ref in pages.keys() - docs.keys():
@@ -881,6 +882,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     for ref, page in pages.items():
                         if ref not in refs and not refs.intersection(page.get('related', [])):
                             continue
+                        if docs.get(ref, {}).get('channel_report'):
+                            page = dict(docs[ref], url=docs[ref]['origin'])
                         documents.append(dict(comments=len(docs.get(ref, {}).get('discussion', [])), host=urlsplit(page.get('url', '')).hostname,
                             chars=len(page.get('text', '')), links=len(page.get('metadata', {}).get('article_links', [])),
                             direct=bool(page.get('direct') or page.get('linked_url')), flags=page.get('flags', []),

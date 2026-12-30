@@ -2184,3 +2184,15 @@ def test_paper_jitter_and_punctuation(tmp_path):
     title, rich, _ = pub.prepare(dict(topic='science', rich_message=dict(blocks=channel.rich_blocks(post, None))))
     assert title == 'Нора - робот' and 'Тест - текст' in rich
     assert json.loads(rich)['blocks'][-2]['text']['url'] == 'https://t.me/example/12'
+
+
+def test_post_source_uses_actual_channel(desk):
+    from news_prototype.editorial_preview import preview
+    docs = next(iter(demo_sources(desk).values()))
+    ref = next(iter(docs))
+    source = 'https://t.me/ulta_games/42'
+    docs[ref].update(channel_report=True, primary=False, origin=source)
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                     assessments=2, reviews=1, documents={ref: docs[ref]})
+    assert result['posts'][0]['urls'] == [source]
+    assert 'Источник: ' + source in result['messages'][0]

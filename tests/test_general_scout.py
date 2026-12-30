@@ -147,3 +147,19 @@ def test_latest_funnel(tmp_path):
 def test_single_section(title, hint, expected):
     from news_prototype.editorial_selection import _profile
     assert _profile(dict(title=title, summary='', hints=hint, url='https://example.org/story')) == expected
+
+
+@pytest.mark.asyncio
+async def test_unavailable_site_retains_real_post_only():
+    cycle = scout.Scout()
+    async def get(url):
+        return channel('В одной партии теперь могут участвовать два игрока. ' * 5)
+    item, = await cycle.read(dict(id='exploitex', location='exploitex', name='Эксплойт'), get, NOW, NOW)
+    with editorial_store.open_store(':memory:') as db:
+        ref = editorial_store.record_publication(db, item | dict(source_id='exploitex'), observed_at=NOW)
+        docs = {}
+        scout.restore_posts(db, cycle, docs, {ref:'restricted_or_conflicting'})
+        assert not docs
+        scout.restore_posts(db, cycle, docs, {ref:'unavailable'})
+        assert docs[ref]['origin'] == 'https://t.me/exploitex/42'
+        assert len(docs[ref]['text']) > 200 and not docs[ref]['primary']

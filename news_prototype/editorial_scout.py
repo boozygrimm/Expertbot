@@ -166,7 +166,7 @@ def telegram(data, channel, since, now):
             continue
         for url in sorted(filter(None, map(original, links)), key=link_rank):
             if url:
-                yield dict(title=text[:160], url=url, published_at=date.isoformat(),
+                yield dict(title=text[:160], post_text=text, url=url, published_at=date.isoformat(),
                            thread='https://t.me/' + post['post'])
                 break
 
@@ -225,6 +225,7 @@ class Scout:
     def __init__(self):
         self.threads = {}
         self.origins = {}
+        self.posts = {}
         self.fallback = []
         self.reddit_lock = asyncio.Lock()
         self.reddit_paused = False
@@ -266,6 +267,7 @@ class Scout:
             return None
         rows = []
         for item in items:
+            text = item.pop('post_text', None)
             thread = item.pop('thread', None)
             if thread:
                 try:
@@ -273,5 +275,25 @@ class Scout:
                 except (article_fetch.ArticleError, ValueError):
                     continue
                 self.threads.setdefault(url, {})[key] = thread
+                if (text and key in CHANNELS and re.fullmatch(r'https://t\.me/' + key + r'/[0-9]+', thread)
+                        and editorial_intake.usable(text) and not editorial_intake.risk_flags(text)):
+                    self.posts[url, key, item['title'], news_sources.parse_date(item['published_at'])] = (thread, text)
             rows.append(item | {'source': source['name']})
         return rows
+
+
+def restore_posts(db, scout, docs, reasons):
+    """Use the actual public report, never an invented summary of an inaccessible site."""
+    for ref, status in reasons.items():
+        if status not in ('unavailable', 'extraction_flags') or ref in docs:
+            continue
+        for row in db.execute('SELECT p.*, ps.source_id FROM publications p JOIN publication_sources ps USING(revision) WHERE revision=?', (ref,)):
+            url, author = row['url'], row['source_id']
+            key = (url, author, row['title'], datetime.fromisoformat(row['published_at']))
+            if key not in scout.posts:
+                continue
+            origin, text = scout.posts[key]
+            docs[ref] = dict(url=url, origin=origin, author=author, published_at=row['published_at'],
+                             text=text, full_text=True, primary=False, channel_report=True)
+            reasons[ref] = 'channel_report'
+            break
