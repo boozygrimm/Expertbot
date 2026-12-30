@@ -25,7 +25,7 @@ def text(value):
     return ' '.join(''.join(c if c.isprintable() else ' ' for c in value).split())[:400]
 
 
-def report(number, expected=None):
+def report(number, expected=None, probe=False):
     path = f'actions/runs/{number}'
     run = get(path)
     sha = run['head_sha']
@@ -33,6 +33,7 @@ def report(number, expected=None):
         raise ValueError('SHA запуска не совпадает с ожидаемым')
     result = run['conclusion'] or run['status']
     print(f"#{number} {sha} | {result}")
+    verified = False
     for attempt in range(1, run['run_attempt'] + 1):
         print(f'Попытка {attempt}')
         for job in pages(f'{path}/attempts/{attempt}/jobs', 'jobs'):
@@ -40,11 +41,17 @@ def report(number, expected=None):
             if state == 'skipped':
                 continue
             print(f"  {state}: {text(job['name'])}")
-            if state not in ('failure', 'timed_out', 'cancelled'):
+            is_probe = job['name'] == 'ExpertLab / probe' and state == 'success'
+            if not is_probe and state not in ('failure', 'timed_out', 'cancelled'):
                 continue
             check = int(job['check_run_url'].rsplit('/', 1)[1])
             for item in pages(f'check-runs/{check}/annotations'):
                 print('    |', text(item['message']))
+                if (is_probe and attempt == run['run_attempt'] and item['annotation_level'] == 'notice'
+                        and item['message'] == f'expertlab-v1 hosted {sha} {number} {attempt}'):
+                    verified = True
+    if probe and not verified:
+        raise ValueError('Нет подтверждения ExpertLab для последней попытки')
     return 0 if result == 'success' else 1
 
 
@@ -52,8 +59,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('run', type=int)
     parser.add_argument('--sha', help='Require exact head SHA')
+    parser.add_argument('--probe', action='store_true', help='Require hosted ExpertLab notice')
     args = parser.parse_args()
     try:
-        sys.exit(report(args.run, args.sha))
+        sys.exit(report(args.run, args.sha, args.probe))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         sys.exit(f'Не удалось проверить запуск: {exc}')

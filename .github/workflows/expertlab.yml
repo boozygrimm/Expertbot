@@ -1,0 +1,28 @@
+name: ExpertLab
+on:
+  pull_request:
+    paths:
+      - 'expertlab/**'
+      - '.github/workflows/expertlab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ExpertLab / probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Test result reader and attest checked-out revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          python3 -m unittest discover -s expertlab
+          echo "::notice title=ExpertLab::expertlab-v1 hosted $EXPECTED $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
