@@ -107,3 +107,55 @@ def test_manual_sleep_article_without_service_fields():
     _, prompt, data = model.call_args.args
     assert 'claims' not in prompt and 'supports' not in prompt
     assert data['documents']['1']['text'] == text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('dated,full', [(True, False), (False, False), (True, True)])
+async def test_automatic_science_reads_link_to_last_paragraph(tmp_path, monkeypatch, dated, full):
+    from collections import Counter
+    from news_prototype import editorial_worker as worker, editorial_intake as intake, editorial_store as store
+    from news_prototype import editorial_preview as paper, editorial_channel as channel
+    url = 'https://naked-science.ru/article/psy/kak-lyudi-osoznayut-chto-oni-vidyat-son'
+    telegram = 'https://t.me/nsmag/16718'
+    title = 'Эксперимент показал, как люди осознают, что они видят сон'
+    text = title + '. ' + 'Об исследовании. '*330 + 'В конце участники описали свои ощущения.'
+    image = dict(kind='article_image', url='https://naked-science.ru/photo.jpg')
+    async def fetch(target, *, for_review, redirects=False):
+        assert for_review
+        if target == telegram:
+            return dict(resolved_url=target, summary=title+' '+url, metadata=dict(kind='telegram',
+                        author='nsmag', article_markup=True, published_at=NOW.isoformat()))
+        assert target == url and not redirects
+        return dict(resolved_url=url, title=title, summary=text, media=image,
+                    metadata=dict(published_at=NOW.isoformat() if dated else None))
+    monkeypatch.setattr(intake.article_fetch, 'fetch_article', fetch)
+    with store.open_store(':memory:') as db:
+        ref = store.record_publication(db, dict(source_id='nakedscience', url=telegram,
+            title=title, published_at=NOW.isoformat()), observed_at=NOW)
+        pages = await worker.prepare_sources(db, [ref])
+        if full:
+            pages.update({str(i): {'error':'unavailable'} for i in range(39)})
+        approved = worker.automatic_decisions(db, pages, {})
+        def register(hit, parent):
+            worker.attach_article(db, pages, NOW, hit, parent, set(), approved, {})
+        await intake.follow(pages, approved, NOW, lambda:False, Counter(), register)
+        assert len(pages) <= 40
+        docs = worker.reviewed_documents(pages, worker.automatic_decisions(db, pages, {}))
+        groups = [dict(topic='science', event_id='sleep', reports=[dict(revision=ref)])]
+        model = Mock(model='fixture', writer='fixture', stopped=False,
+                     return_value=dict(headline='Как распознать сон', body='Участники описали ощущения.'))
+        result = paper.preview(db, 1, now=NOW, day=NOW.date(), slot='morning', model=model, prepared=groups,
+                               documents=docs, dossiers=worker.linked_dossiers(groups,pages,docs), reviews=1)
+        assert text in model.call_args.args[2]['documents']['1']['text']
+        post, = result['posts']
+        assert url in post['urls'] and pages[post['refs'][0]]['media'] == image
+        publisher.prepare(dict(topic='science',rich_message=dict(blocks=channel.rich_blocks(post,None))))
+
+
+def test_failed_article_search_uses_only_public_caption():
+    from news_prototype import editorial_store as store, editorial_worker as worker
+    with store.open_store(':memory:') as db:
+        ref = store.record_publication(db, dict(source_id='nakedscience', url='https://t.me/nsmag/42',
+            title='Как люди осознают сон https://example.org/private?foo=secret', published_at=NOW.isoformat()), observed_at=NOW)
+        groups = [dict(topic='science',reports=[dict(revision=ref)])]
+        assert list(worker.search_plan(db, groups, {ref:dict(metadata=dict(kind='telegram'))}, 1)) == ['Как люди осознают сон']

@@ -10,6 +10,8 @@ from news_prototype.owner_discovery import canonical_url
 
 # Exact publisher hosts and article paths only. No shorteners or download endpoints.
 PUBLISHERS = {
+    'ru3dnews': ('3dnews.ru', r'/\d{6,9}(?:/[\w-]+)?/?'),
+    'rozetked': ('rozetked.me', r'/news/\d+-[\w-]+/?'),
     'nsmag': ('naked-science.ru', r'/article/[\w-]+/[\w-]+/?'),
     'stopgamenews': ('stopgame.ru', r'/newsdata/\d+(?:/[\w-]+)?/?'),
     'habr_com_news': ('habr.com', r'/ru/(?:companies/[\w-]+/)?(?:news|articles)/\d+/?'),
@@ -39,7 +41,11 @@ def links(page):
         targets = [PUBLISHERS.get(meta.get('author', '').lower())]
     else:
         targets = list(PUBLISHERS.values()) + [('www.moddb.com', r'/(?:groups|mods|games)/[\w-]+/(?:features|news)/[\w-]+/?')]
-    for raw in meta.get('article_links', []):
+    candidates = list(meta.get('article_links') or [])
+    if meta.get('kind') == 'telegram':
+        # Some public cards contain plain URLs instead of anchors.
+        candidates.extend(u.rstrip('.,!);»') for u in re.findall(r'https://[^\s<>"«]+', page.get('text', '')))
+    for raw in candidates:
         try:
             url = canonical_url(urljoin(page['url'], raw))
             parts = urlsplit(url)
@@ -62,9 +68,12 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
     seen = {p.get('url') for p in pages.values()}
     outcomes = {} if outcomes is None else outcomes
     queue = [(ref, pages[ref], 0) for ref in approved if pages[ref]['metadata'].get('kind') == 'telegram']
+    queue.sort(key=lambda entry: len(entry[1]['text']))
+    deadline = asyncio.get_running_loop().time() + 45
     for ref, page, depth in queue:
         for url in dict.fromkeys(links(page)):
-            if busy() or len(pages) >= 40 or counts['direct_attempts'] >= 8:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0 or busy() or counts['direct_attempts'] >= 8:
                 return
             if url in seen:
                 continue
@@ -73,7 +82,7 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
             outcomes.setdefault(ref, []).append(record)
             counts['direct_attempts'] += 1
             try:
-                hit = await asyncio.wait_for(article_fetch.fetch_article(url, for_review=True, redirects=False), 6)
+                hit = await asyncio.wait_for(article_fetch.fetch_article(url, for_review=True, redirects=False), min(25, remaining))
                 meta = hit['metadata']
                 published = news_sources.parse_date(meta.get('published_at') or '')
                 text = hit['summary']
@@ -83,8 +92,8 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
                     'wrong_url': hit['resolved_url'] != url or canonical.rstrip('/') != url.rstrip('/'),
                     'bad_date': bool(meta.get('published_at')) and (not published or published > now),
                     'restricted': meta.get('restricted') or meta.get('conflict'),
-                    'bad_text': not usable(text) or len(text) > 16000,
-                    'no_body': not meta.get('article_markup') and (len(text) < 450 or text.count('\n') < 2),
+                    'bad_text': not usable(text) or bool(risk_flags(text)),
+                    'no_body': not meta.get('article_markup') and len(text) < 450,
                     'unrelated': not related(pages[ref]['text'], hit['title'] + ' ' + text),
                 }
                 failed = [k for k, v in checks.items() if v]
@@ -92,9 +101,9 @@ async def follow(pages, approved, now, busy, counts, register, outcomes=None):
                     record['result'] = ','.join(failed)
                     counts['direct_rejected'] += 1
                     continue
-                if not published:
-                    # Undated linked text stays with its parent; never invent a publication date.
-                    record['result'] = 'linked_context' if not depth else 'undated_secondary'
+                if not published or len(pages) >= 40:
+                    # Enrich the parent without allocating another document slot.
+                    record['result'] = 'linked_context' if not depth else 'skipped_secondary'
                     if not depth:
                         register(hit | dict(url=url, text=text, context_only=True), ref)
                         queue.append((ref, dict(metadata=meta, url=url), 1))

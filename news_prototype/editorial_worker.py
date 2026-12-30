@@ -294,7 +294,7 @@ def needs_search(db, groups, pages, policies, counts):
                         for row in group['reports'] for tag in row.get('tags', []))
         thin = (pages[refs[0]].get('metadata', {}).get('kind') == 'telegram'
                 and len(docs[refs[0]]['text']) < 450)
-        if len(subset) == 1 and (requested or thin or group['topic'] == 'science' or
+        if len(subset) == 1 and (requested or thin or (group['topic'] == 'science' and not docs[refs[0]].get('linked_url')) or
                                   any(r.get('missing') for r in group['reports'])):
             remaining.append(group | {'reports': [r for r in group['reports'] if r['revision'] in docs]})
         else:
@@ -314,9 +314,16 @@ def search_plan(db, groups, pages, count, *, hosts=None):
         if not refs or not all(r in pages and 'error' not in pages[r] for r in refs):
             continue
         row = db.execute('SELECT title, url FROM publications WHERE revision=?', (refs[0],)).fetchone()
-        if not row or '://' in row['title']:
+        if not row:
             continue
         query = row['title']
+        if '://' in query:
+            if pages[refs[0]].get('metadata', {}).get('kind') != 'telegram':
+                continue
+            # Failed direct read: search the public headline, never the embedded URL.
+            query = query.split('://', 1)[0].rsplit(' ', 1)[0].strip()
+            if len(query.split()) < 3:
+                continue
         # Model may select literal public terms, not introduce new query content.
         proposed = group['reports'][0].get('search_query', '')
         terms = re.findall(r'\w[\w-]{2,39}', proposed)
@@ -389,6 +396,22 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
             register_hit(db, pages, now, hit, related, seen)
 
 
+def attach_article(db, pages, now, hit, ref, seen, approved, policies):
+    if not hit.get('context_only'):
+        register_hit(db, pages, now, hit, [ref], seen)
+        return
+    page = pages[ref]
+    if (page.get('linked_url') or approved[ref]['primary'] or
+            any(rule.get('channel') == page['metadata']['author'] or
+                rule.get('host') == urlsplit(hit['url']).hostname for rule in policies.values())):
+        return
+    page['linked_url'] = hit['url']
+    page['text'] += '\nСтатья издания по ссылке:\n' + hit['text']
+    if hit.get('media'):
+        page['media'] = hit['media']
+    page['digest'] = _digest(page)
+
+
 def register_hit(db, pages, now, hit, related, seen):
     meta = hit['metadata']
     url = hit['resolved_url']
@@ -416,6 +439,8 @@ def register_hit(db, pages, now, hit, related, seen):
     pages[ref]['related'] = related
     if hit.get('direct'):
         pages[ref]['direct'] = True
+        if hit.get('media'):
+            pages[ref]['media'] = hit['media']
     pages[ref]['digest'] = _digest(pages[ref])
 
 
@@ -766,17 +791,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                         approved = automatic_decisions(db, pages, policies)
                         seen = {p.get('url') for p in pages.values()}
                         def register(hit, ref):
-                            if hit.get('context_only'):
-                                page = pages[ref]
-                                if (not page.get('linked_url') and not approved[ref]['primary']
-                                        and not any(rule.get('channel') == page['metadata']['author']
-                                                    or rule.get('host') == urlsplit(hit['url']).hostname
-                                                    for rule in policies.values())):
-                                    page['linked_url'] = hit['url']
-                                    page['text'] += '\nДополнение того же издания без даты: ' + hit['text']
-                                    page['digest'] = _digest(page)
-                                return
-                            register_hit(db, pages, now, hit, [ref], seen)
+                            attach_article(db, pages, now, hit, ref, seen, approved, policies)
                         asyncio.run(editorial_intake.follow(pages, approved, now, paused, local, register, outcomes))
                         local['direct_approved'] = sum(bool(pages[r].get('direct') or pages[r].get('linked_url'))
                             for r in automatic_decisions(db, pages, policies))

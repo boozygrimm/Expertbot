@@ -598,7 +598,9 @@ def writing_style(tone):
 
 def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
-    refs = sorted(docs)
+    # Prefer the original article over its own Telegram teaser.
+    mirrors = {m for doc in docs.values() for m in doc.get('mirrors', ())}
+    refs = sorted(docs, key=lambda r: (r in mirrors, r))
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
@@ -688,7 +690,6 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     if not re.search('[а-яё]{2}', article, re.I):
         return None, ['language_or_repetition']
     source_urls = {r: docs[r]['origin'] if docs[r].get('channel_report') else docs[r]['url'] for r in refs}
-    mirrors = {m for doc in docs.values() for m in doc.get('mirrors', ())}
     links = list(dict.fromkeys(source_urls[r] for r in refs if r not in mirrors)) or list(source_urls.values())
     links.extend(dict.fromkeys(docs[r]['linked_url'] for r in refs if docs[r].get('linked_url') and docs[r]['linked_url'] not in links))
     lines = [headline, article]
