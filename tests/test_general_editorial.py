@@ -1687,6 +1687,7 @@ def test_author_voice_and_long_article(desk, tone, marker):
             result = super().__call__(stage, instructions, data)
             if stage == 'review':
                 assert marker in instructions and 'во всей статье' in instructions
+                assert "без приветствия, обращения к читателям или приглашения выпить" in instructions
                 result['body'] = 'Вдвоём веселее. ' * 150 + '\nИграть будем или инструкцию дочитаем?'
             return result
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', tone=tone,
