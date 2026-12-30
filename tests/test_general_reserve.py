@@ -90,3 +90,24 @@ def test_reader_interest_and_section_veto():
         assert stats['off_topic'] == stats['reader_interest'] == stats['below_threshold'] == 1
         assert len(groups) == 1 and groups[0]['topic'] == 'games'
         assert not editorial_selection.shortlist(db, now=NOW, model='test', evaluate=None, threshold=8)[0]
+
+
+def test_blind_exam(tmp_path, monkeypatch, capsys):
+    from news_prototype import editorial_exam as exam
+    monkeypatch.setattr(exam.editorial_env, 'read', lambda _: {'GEMINI_KEYS': 'test'})
+    sizes = []
+    def fake(self, stage, prompt, data):
+        sizes.append(len(data['entries']))
+        return {k: dict(section='technology', hook='useful', score=5, confidence=.9,
+                        summary='Новость', reason='Полезно', tags=[]) for k in data['entries']}
+    monkeypatch.setattr(exam.Examiner, '__call__', fake)
+    with editorial_store.open_store(':memory:') as db:
+        for n in range(30):
+            editorial_store.record_publication(db, dict(source_id='wire', url=f'https://example.org/{n}',
+                title=f'Новый процессор {n}', published_at=NOW.isoformat()), observed_at=NOW)
+        exam.run(tmp_path, db, tmp_path/'exam.json')
+        assert not db.execute('SELECT 1 FROM assessments').fetchone()
+    assert sizes == [5]*12 + [10]*3 + [15]*2
+    assert preview.FLASH not in capsys.readouterr().out
+    exam.main(tmp_path, ['reveal'])
+    assert preview.FLASH in capsys.readouterr().out

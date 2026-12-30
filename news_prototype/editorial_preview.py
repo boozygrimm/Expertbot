@@ -386,6 +386,8 @@ class FreeModel:
     def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
         output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
+        if stage == 'batch' and len(data.get('entries', {})) > 5:
+            output = 600 * len(data['entries'])
         if self.model == FLASH and stage == 'review':
             output = self.gemini['output_tokens']
         text = json.dumps(data, ensure_ascii=False)
@@ -802,37 +804,37 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     return story, []
 
 
-def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False, blocked=(), reserve=None, decisions=None):
-    def fields(row, topic):
-        data = {k: row[k] for k in ('title', 'summary', 'published_at')}
-        if topic == 'github':
-            data['repository'] = row['url'].split('/')[3:5]
-        return data
+def fields(row, topic):
+    data = {k: row[k] for k in ('title', 'summary', 'published_at')}
+    if topic == 'github':
+        data['repository'] = row['url'].split('/')[3:5]
+    return data
 
+def evaluate_batch(model, inputs):
+    entries = {str(i): fields(row, topic) | {'topic': topic} for i, (row, topic, _) in enumerate(inputs, 1)}
+    profiles = {topic: profile for _, topic, profile in inputs}
+    prompt = (RULES + ASSESS + 'Оцени каждую запись отдельно. Верни объект, где ключи — номера записей '
+              'из entries, без обёртки entries. Все номера обязательны. Пример одной записи: '
+              '{"1":{"section":"science","hook":"discovery","score":8,"confidence":0.9,"tags":["наука"],"summary":"Суть события",'
+              '"reason":"Причина оценки","question":"Что изменилось в проекте?","missing":"","search_query":"","identity":["subject","action","episode"]}}. '
+              'identity — массив ровно из трёх непустых строк или null, не объект. '
+              'Даже для отклонённых записей заполни summary и reason. Профили: ' +
+              json.dumps(profiles, ensure_ascii=False))
+    response = model('batch', prompt, {'entries': entries})
+    if isinstance(response, dict) and set(response) == {'entries'}:
+        response = response['entries']
+    if not isinstance(response, dict) or response.keys() != entries.keys():
+        raise selection.BatchError('wrong_ids')
+    return [response[key] for key in entries]
+
+def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False, blocked=(), reserve=None, decisions=None):
     def evaluate(row, topic, profile):
         return model('assess', RULES + ASSESS + profile, fields(row, topic))
-
-    def evaluate_batch(inputs):
-        entries = {str(i): fields(row, topic) | {'topic': topic} for i, (row, topic, _) in enumerate(inputs, 1)}
-        profiles = {topic: profile for _, topic, profile in inputs}
-        prompt = (RULES + ASSESS + 'Оцени каждую запись отдельно. Верни объект, где ключи — номера записей '
-                  'из entries, без обёртки entries. Все номера обязательны. Пример одной записи: '
-                  '{"1":{"section":"science","hook":"discovery","score":8,"confidence":0.9,"tags":["наука"],"summary":"Суть события",'
-                  '"reason":"Причина оценки","question":"Что изменилось в проекте?","missing":"","search_query":"","identity":["subject","action","episode"]}}. '
-                  'identity — массив ровно из трёх непустых строк или null, не объект. '
-                  'Даже для отклонённых записей заполни summary и reason. Профили: ' +
-                  json.dumps(profiles, ensure_ascii=False))
-        response = model('batch', prompt, {'entries': entries})
-        if isinstance(response, dict) and set(response) == {'entries'}:
-            response = response['entries']
-        if not isinstance(response, dict) or response.keys() != entries.keys():
-            raise selection.BatchError('wrong_ids')
-        return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, owner=owner, model=model.model, budget=assessments,
         shelf=reserve['shelf'] if reserve else 1, threshold=reserve['threshold'] if reserve else 7,
         decisions=decisions, per_topic=9 if reserve else 5, limit=30 if reserve else 20, resilient=resilient, blocked=blocked, stopped=lambda: getattr(model, 'stopped', False) is True,
-        evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
+        evaluate=evaluate if batch_size == 1 else lambda inputs: evaluate_batch(model, inputs), batch_size=batch_size)
 
 
 def source_problem(db, group, docs):
