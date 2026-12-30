@@ -139,15 +139,12 @@ def resource(page, rows):
     host = parts.hostname or ''
     if parts.scheme != 'https' or link_rank(page['url']) == 2:
         return None
-    name = host.removeprefix('www.').split('.')[0]
-    text = page['text'].casefold()
-    title = rows[0]['title'].casefold()
-    if ((host == 'store.steampowered.com' and parts.path.startswith('/app/')) or
-            (host in ('www.nexusmods.com','nexusmods.com') and '/mods/' in parts.path)):
-        if len(set(re.findall(r'[a-z]{4,}', title)) & set(re.findall(r'[a-z]{4,}', text))) >= 2:
-            return host
-    elif (len(name) >= 5 and name in title and name in text and
-          re.fullmatch(r'/(?:[a-z]{2}/)?(?:download|app|demo)?/?', parts.path)):
+    # A direct link from a public post is readable context even when the
+    # product name is a single word or the site has no branded byline.
+    if (host == 'store.steampowered.com' and re.match(r'/app/\d+', parts.path)
+            or host in ('www.nexusmods.com','nexusmods.com') and '/mods/' in parts.path
+            or re.fullmatch(r'/(?:[a-z]{2}/)?(?:download|app|demo)?/?', parts.path)
+            or editorial_intake.related(rows[0]['title'], page['text'])):
         return host
 
 

@@ -15,8 +15,6 @@ from news_prototype import editorial_store, general_editorial, editorial_reserve
 INTEREST = ('Сначала определи section по главному событию: science, technology, ai, github, games или skip. '
             'Входной topic лишь подсказка. Политика, дипломатия, военные сводки, заявления о применении оружия, реклама и чужие темы - skip независимо от важности. '
             'Если главное - само открытие или технология, а не конфликт, выбирай профиль по сути разработки. '
-            'Укажи hook: discovery (необычная находка), useful (конкретное удобство), play (возможность сыграть, мод, плейтест), '
-            'curiosity (любопытная деталь) или none (нет конкретной причины). Неизвестную лицензию вынеси в missing, не штрафуй за неё. '
             'Редактор любознательного читателя, не деловой сводки. Семь баллов и выше, если есть хотя бы одна ясная причина рассказать. '
             'Интересно знать, даже если никогда не воспользуешься. Не снижай за узкую аудиторию, отсутствие фундаментальности или масштаба. '
             'В identity называй конкретный продукт, а не страну или «стартап». '
@@ -106,6 +104,8 @@ def _assessment(data):
     if not isinstance(data, dict):
         raise BatchError('assessment_shape')
     for key, maximum in [('score', 10), ('confidence', 1)]:
+        if key == 'confidence' and key not in data:
+            continue
         if type(data.get(key)) not in (int, float) or not 0 <= data[key] <= maximum:
             raise BatchError(key)
     tags = data.get('tags')
@@ -127,7 +127,7 @@ def _assessment(data):
         value = data.get(key)
         if isinstance(value, str) and 0 < len(value.strip()) <= limit and '://' not in value:
             brief[key] = ' '.join(value.split())
-    return dict(**brief, score=data['score'], confidence=data['confidence'], identity=identity,
+    return dict(**brief, score=data['score'], confidence=data.get('confidence'), identity=identity,
                 tags=[_field(t, 60, 'tags') for t in tags], summary=_field(data.get('summary'), 1000, 'summary'),
                 reason=_field(data.get('reason'), 500, 'reason'))
 
@@ -253,7 +253,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         if not readable_summary(result['summary']):
             stats['language_or_repetition'] += 1
             continue
-        identity = result['identity'] if result['confidence'] >= 0.8 else None
+        identity = result['identity'] if result['confidence'] is None or result['confidence'] >= 0.8 else None
         if identity:
             identity = [editorial_reserve.identity(identity[0], row['url']), *identity[1:]]
         # Preserve pre-split channel IDs for stories previously filed under technology.
@@ -270,7 +270,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             decisions.update((r['revision'], 'channel_skipped') for r in reports)
             stats['channel_skipped'] += 1
             continue
-        reports.sort(key=lambda x: (-x['score'], -x['confidence'], x['revision']))
+        reports.sort(key=lambda x: (-x['score'], -(x['confidence'] or 0), x['revision']))
         best = reports[0]
         if best['score'] < threshold:
             decisions.update((r['revision'], 'below_threshold') for r in reports)

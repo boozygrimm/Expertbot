@@ -57,7 +57,7 @@ def compare(client, items, size):
             for n, raw in enumerate(batch, i+1):
                 try:
                     value = desk._assessment(raw)
-                    if not {'section','hook'} <= value.keys():
+                    if 'section' not in value:
                         raise desk.BatchError('fields')
                     results[str(n)] = value
                 except desk.BatchError:
@@ -85,7 +85,7 @@ def show(report, reveal):
         for label, run in report['runs'].items():
             r = run['results'].get(str(i))
             if r:
-                print(label, r['score'], r['section'], r['hook'], json.dumps(r['reason'], ensure_ascii=False))
+                print(label, r['score'], r['section'], json.dumps(r['reason'], ensure_ascii=False))
     for label, run in report['runs'].items():
         print(label, len(run['results']), '/30', run['errors'])
         if reveal:

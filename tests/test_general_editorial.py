@@ -290,7 +290,7 @@ def test_newspaper_preview_no_delivery_or_unverified_fallback(desk):
     assert not preview(desk, 123, **options)['messages']
     options['slot'] = 'evening'
     assert 'Вечерняя' in preview(desk, 123, reviews=1, **options)['messages'][0]
-    next(iter(options['dossiers'].values()))[next(iter(options['dossiers']))]['text'] = 'Нет цитаты'
+    next(iter(options['dossiers'].values()))[next(iter(options['dossiers']))]['text'] = ''
     assert not preview(desk, 123, reviews=1, **options)['messages']
     for table in ('editions', 'delivery_attempts', 'event_versions'):
         assert not desk.execute('SELECT 1 FROM ' + table).fetchone()
@@ -364,26 +364,12 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
         additions[ref] = dict(url=url, origin=url, author='Автор', published_at=NOW.isoformat(timespec='microseconds'),
             text=('Исправили сбой: ' if not index else 'Мы проверили: ') + 'прогресс второго игрока сохраняется.',
             primary=not index, full_text=True)
-    # A new dossier with no support from the old articles must not silently cite them.
     docs.update(additions)
-    assert not preview(desk, 123, model=Update(), **options)['messages']
-
-    class WithContext(Update):
-        def __call__(self, stage, instructions, data):
-            result = super().__call__(stage, instructions, data)
-            old, new = {}, {}
-            for number, doc in data['documents'].items():
-                if doc['url'].endswith('/fix'):
-                    new[number] = ['supports', 'прогресс второго игрока сохраняется']
-                else:
-                    old[number] = ['supports', 'два игрока']
-            result['claims'] = {data['previous'][0]: old, next(iter(result['claims'])): new}
-            return result
-    result = preview(desk, 123, model=WithContext(), **options)
+    result = preview(desk, 123, model=Update(), **options)
     assert 'сбой при сохранении' in result['messages'][0]
     assert 'В одной партии' not in result['messages'][0]
     assert store.last_delivered(desk, 123, event)['version'] == 1
-    evening = build_edition(desk, 123, model=WithContext(), **options)
+    evening = build_edition(desk, 123, model=Update(), **options)
     assert store.read_edition(desk, 123, evening)[0]['events'] == [(event, 2)]
     assert store.last_delivered(desk, 123, event)['version'] == 1
     store.finish_part(desk, 123, store.claim_part(desk, 123, evening)['attempt'], 'sent', 2)
@@ -471,7 +457,7 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
         for key, version in part['events']:
             pending.remove(key)
             event = store.read_event(desk, key, version)
-            assert store.read_citations(desk, 123, issue, key) == result['evidence'][key]['claims']
+            assert store.read_citations(desk, 123, issue, key) == {}
             assert store.read_citations(desk, 124, issue, key) is None
             assert event['headline'] in claim['body'] and event['topic'] in SECTIONS
             assert set(event['revisions']) == set(result['evidence'][key]['sources'])
@@ -1141,15 +1127,12 @@ def test_review_evidence_and_revalidation_without_new_calls(desk):
     options = dict(now=NOW, day=NOW.date(), slot='morning', model=model, dossiers=dossiers, review_cache=cache)
     first = preview(desk, 123, assessments=2, reviews=1, **options)
     entry, = first['evidence'].values()
-    claims, = entry['claims'].values()
-    assert set(entry['sources']) == set(claims) and len(claims) == 2
-    assert all(pair == ['supports', 'два игрока'] for pair in claims.values())
+    assert len(entry['sources']) == 2 and 'claims' not in entry
     model.reset_mock()
     again = preview(desk, 123, reviews=0, **options)
     assert again['messages'] == first['messages'] and again['stats']['review_cache_hits'] == 1
     model.assert_not_called()
-    # Corrupted saved claims are checked again, never directly rendered.
-    next(iter(cache.values()))['claims'] = {'Недостоверно': {'1': ['supports', 'не было в тексте']}}
+    next(iter(cache.values()))['body'] = 'Лишняя ссылка https://example.com'
     assert not preview(desk, 123, reviews=0, **options)['messages']
     next(iter(next(iter(dossiers.values())).values()))['text'] += ' Уточнение.'
     assert list(preview(desk, 123, reviews=0, **options)['skipped'].values()) == [['review_budget']]
@@ -1186,18 +1169,16 @@ def test_local_evidence_never_reuses_namesakes_or_changed_material(desk):
     assert not pending and counts['reused'] == 1 and hit in pages
 
 
-def test_newspaper_rejects_unsupported_number_outside_claims(desk):
+def test_newspaper_preserves_numbers_in_names(desk):
     from news_prototype.editorial_preview import preview
-    class Invented(FixtureEditor):
+    class Writer(FixtureEditor):
         def __call__(self, stage, instructions, data):
-            answer = super().__call__(stage, instructions, data)
             if stage == 'review':
-                answer['body'] = 'Количество игроков увеличится на 78 процентов.'
-            return answer
-    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Invented(),
+                return dict(headline='Warhammer 40,000', body='Игра переехала на февраль.')
+            return super().__call__(stage, instructions, data)
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Writer(),
                      dossiers=demo_sources(desk), assessments=2, reviews=1)
-    assert not result['messages'] and not result['evidence']
-    assert list(result['skipped'].values()) == [['unsupported_number']]
+    assert result['posts'][0]['headline'] == 'Warhammer 40,000'
 
 
 def test_structured_navigation_not_another_article():
@@ -1461,18 +1442,15 @@ def test_editorial_conflict_and_sensitive_claims(desk):
         def __call__(self, stage, prompt, data):
             if stage == 'assess':
                 return rate(data, 'games', prompt)
-            return dict(headline='Когда можно будет сыграть вдвоём?', body='У двух источников разные даты.', claims={self.statement: {
-                i: ['contradicts' if 'отложен' in d['text'] else 'supports', 1]
-                for i, d in data['documents'].items()}})
+            assert 'Если версии расходятся' in prompt and 'не давай медицинских советов' in prompt.lower()
+            assert len(data['documents']) == 2
+            return dict(headline='Когда можно будет сыграть вдвоём?', body='У двух источников разные даты.')
     model = Reporter()
     def run():
         return paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
                              dossiers=docs, assessments=2, reviews=1)
     msg, = run()['messages']
-    assert 'Источники расходятся' in msg and 'отложен до осени' in msg and 'Контекст:' not in msg
-    model.statement = 'Препарат лечит бессонницу.'
-    pair[0]['text'] = model.statement
-    assert list(run()['skipped'].values()) == [['medical_evidence']]
+    assert 'У двух источников разные даты.' in msg and 'Источники:' in msg
 
 
 def test_five_single_source_stories_end_to_end(desk):
@@ -1817,26 +1795,17 @@ def test_channel_reuse_only_intact_same_revision(desk):
         assert ('error' not in pages[ref]) == (text == 'Оригинал')
 
 
-def test_story_passage_ids_and_direct_speech(desk):
+def test_story_free_text_preserves_technical_safety(desk):
     from news_prototype import editorial_preview as p
     class Writer(FixtureEditor):
-        body = 'Теперь можно играть вдвоём.'
         def __call__(self, stage, instructions, data):
-            result = super().__call__(stage, instructions, data)
             if stage == 'review':
-                assert data['documents']['1']['text'].startswith('[1] ')
-                result['body'] = self.body
-                result['claims'] = {'В игре появился кооператив.': {i: ['supports', 1] for i in data['documents']}}
-            return result
-    model = Writer()
-    args = dict(now=NOW, day=NOW.date(), slot='morning', model=model, dossiers=demo_sources(desk), assessments=2, reviews=1)
-    result = p.preview(desk, 123, **args)
-    entry, = result['evidence'].values()
-    assert all('два игрока' in value[1] for value in entry['claims']['В игре появился кооператив.'].values())
-    model.body = 'Автор заявил: «Куплю остров». '
-    assert list(p.preview(desk, 123, **args)['skipped'].values()) == [['quotation_mismatch']]
-    with pytest.raises(KeyError):
-        p._citation(['supports', 0], ['факт'])
+                assert not data['documents']['1']['text'].startswith('[1] ')
+                return dict(headline='Заголовок', body='Ссылка https://example.org')
+            return super().__call__(stage, instructions, data)
+    result = p.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Writer(),
+                       dossiers=demo_sources(desk), assessments=2, reviews=1)
+    assert list(result['skipped'].values()) == [['invalid_prose']]
 
 
 def test_groq_retries_same_batch_on_400(desk, monkeypatch):
@@ -2196,3 +2165,17 @@ def test_post_source_uses_actual_channel(desk):
                      assessments=2, reviews=1, documents={ref: docs[ref]})
     assert result['posts'][0]['urls'] == [source]
     assert 'Источник: ' + source in result['messages'][0]
+
+
+def test_automatic_story_minimal_contract(desk):
+    from news_prototype import editorial_preview as paper
+    from unittest.mock import Mock
+    docs = next(iter(demo_sources(desk).values()))
+    selected = dict(score=8, section='games', tags=['games'], reason='Можно сыграть вместе', summary='Появился кооператив')
+    model = Mock(model='fixture', writer='fixture', stopped=False, side_effect=[
+        {'1': selected, '2': selected}, dict(headline='Маяк на двоих', body='Теперь играть можно вдвоём.')])
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                           assessments=1, batch_size=5, reviews=1, documents=docs)
+    assert result['posts'][0]['headline'] == 'Маяк на двоих'
+    assert 'claims' not in model.call_args.args[1]
+    assert 'Источник: https://' in result['messages'][0]

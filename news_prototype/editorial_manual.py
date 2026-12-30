@@ -53,11 +53,9 @@ def compose(model, now, topic, url, page, text, tone):
             reason = result['skipped'].get(event, ['unknown'])[0]
             trace = result['review_trace'].get(event) or {}
             label = {
-                'citation_format': 'Неверный формат привязки факта к источнику',
-                'review_reference': 'Неверный номер документа или фрагмента',
                 'review_api_error': 'Обе модели сейчас недоступны',
                 'insufficient_facts': 'Журналист не нашёл достаточно материала',
-                'unsupported_number': 'В тексте обнаружены неподтверждённые числа',
+                'invalid_prose': 'Проверьте формат текста и ссылки',
                 'review_failed': 'Сбой обработки ответа журналиста',
             }.get(reason, 'Статья не прошла обработку')
             detail = trace.get('failure') or trace.get('reference') or trace.get('invalid_field') or ''

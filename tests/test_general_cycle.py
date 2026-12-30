@@ -97,19 +97,13 @@ async def test_read_only_queue_has_no_attachments(tmp_path):
         assert '09:00 · Заголовок' in data['text'] and 'private' not in data['text']
 
 
-@pytest.mark.parametrize('citation', [['supports', 1], 1, '[1]', 999, 'неверная форма'])
-def test_manual_single_document_citation(citation):
+def test_manual_sleep_article_without_service_fields():
     model = Mock(model='fixture', writer='fixture', stopped=False)
-    model.return_value = dict(headline='Сон', body='Участники осознали, что спят.',
-                              claims={'Участники осознали сон': citation})
-    args = (model, NOW, 'science', 'https://example.org/sleep', dict(title='Сны', metadata={}),
-            'Участники осознали сон. ' * 240, '1')
-    if citation == 999:
-        with pytest.raises(manual.DraftError, match='review_reference'):
-            manual.compose(*args)
-    elif citation != 'неверная форма':
-        assert manual.compose(*args)[0]['headline'] == 'Сон'
-        assert 'Источник один' in model.call_args.args[1]
-    else:
-        with pytest.raises(manual.DraftError, match='citation_format'):
-            manual.compose(*args)
+    model.return_value = dict(headline='Сон', body='Участники осознали, что спят.')
+    text = ('Участники осознали сон. ' * 250)[:5767]
+    post, _ = manual.compose(model, NOW, 'science', 'https://example.org/sleep',
+                             dict(title='Сны', metadata={}), text, '1')
+    assert post['headline'] == 'Сон'
+    _, prompt, data = model.call_args.args
+    assert 'claims' not in prompt and 'supports' not in prompt
+    assert data['documents']['1']['text'] == text

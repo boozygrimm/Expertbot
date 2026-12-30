@@ -422,7 +422,7 @@ def freeze_reviewed(db, owner, day, slot, parts, evidence, recorded_at):
             if unresolved_delivery(db, owner, key) or prior != item['prior']:
                 raise ValueError('Статус доставки изменился, пересоберите выпуск')
             claims = {text: {ref: citation[0] for ref, citation in refs.items()}
-                      for text, refs in item['claims'].items()}
+                      for text, refs in item.get('claims', {}).items()}
             versions[key] = _record_event(db, key, expected_version=item['base_version'],
                 headline=item['headline'], topic=item['topic'], revisions=list(item['sources']),
                 recorded_at=recorded_at, claims=claims)
@@ -430,7 +430,7 @@ def freeze_reviewed(db, owner, day, slot, parts, evidence, recorded_at):
                   for part in parts]
         issue = _save_edition(db, owner, day, slot, frozen)
         db.executemany('INSERT INTO edition_evidence VALUES (?,?,?,?)', [
-            (issue, key, item['fingerprint'], json.dumps(item['claims'], ensure_ascii=False))
+            (issue, key, item['fingerprint'], json.dumps(item.get('claims', {}), ensure_ascii=False))
             for key, item in evidence.items()])
         return issue
 
