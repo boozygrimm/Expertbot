@@ -25,3 +25,22 @@ class ProbeTest(unittest.TestCase):
         for value in ('abc 42 1', 'abc 41 2', 'def 42 2'):
             with self.assertRaises(ValueError):
                 self.check('expertlab-v1 hosted ' + value)
+
+
+class LookupTest(unittest.TestCase):
+    sha = 'a' * 40
+    probe = dict(id=42, head_sha=sha, path='.github/workflows/expertlab.yml')
+
+    def test_find_across_pages(self):
+        other = dict(self.probe, path='.github/workflows/checks.yml')
+        with patch.object(report, 'get', side_effect=[{'workflow_runs': [other]*100},
+                          {'workflow_runs': [self.probe]}]) as get:
+            self.assertEqual(report.find_probe(self.sha), 42)
+            get.assert_called_with(f'actions/runs?head_sha={self.sha}&per_page=100&page=2')
+
+    def test_no_guess(self):
+        for rows in ([], [dict(self.probe, head_sha='b'*40)], [self.probe, dict(self.probe, id=43)]):
+            with patch.object(report, 'get', return_value={'workflow_runs': rows}), self.assertRaises(ValueError):
+                report.find_probe(self.sha)
+        with self.assertRaises(ValueError):
+            report.find_probe('abc')

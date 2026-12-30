@@ -1,6 +1,7 @@
 """Read-only Expertbot CI history, including errors hidden by successful reruns."""
 import argparse
 import json
+import re
 import subprocess
 import sys
 
@@ -11,14 +12,28 @@ def get(path):
 
 
 def pages(path, field=None):
+    path += '&' if '?' in path else '?'
     page = 1
     while True:
-        data = get(f'{path}?per_page=100&page={page}')
+        data = get(f'{path}per_page=100&page={page}')
         rows = data[field] if field else data
         yield from rows
         if len(rows) < 100:
             return
         page += 1
+
+
+def find_probe(sha):
+    if not re.fullmatch('[0-9a-f]{40}', sha):
+        raise ValueError('Нужен полный SHA коммита')
+    runs = pages(f'actions/runs?head_sha={sha}', 'workflow_runs')
+    ids = [r['id'] for r in runs if r['head_sha'] == sha
+           and r['path'] == '.github/workflows/expertlab.yml']
+    if not ids:
+        raise ValueError('Для этого SHA нет запуска ExpertLab')
+    if len(ids) > 1:
+        raise ValueError(f'Укажите номер запуска и --probe: {ids}')
+    return ids[0]
 
 
 def text(value):
@@ -57,11 +72,16 @@ def report(number, expected=None, probe=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('run', type=int)
+    parser.add_argument('run', type=int, nargs='?')
     parser.add_argument('--sha', help='Require exact head SHA')
     parser.add_argument('--probe', action='store_true', help='Require hosted ExpertLab notice')
     args = parser.parse_args()
     try:
+        if args.run is None:
+            if not args.sha:
+                parser.error('Укажите номер запуска или --sha')
+            args.run = find_probe(args.sha)
+            args.probe = True
         sys.exit(report(args.run, args.sha, args.probe))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         sys.exit(f'Не удалось проверить запуск: {exc}')
