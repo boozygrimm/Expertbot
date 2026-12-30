@@ -2179,3 +2179,16 @@ def test_automatic_story_minimal_contract(desk):
     assert result['posts'][0]['headline'] == 'Маяк на двоих'
     assert 'claims' not in model.call_args.args[1]
     assert 'Источник: https://' in result['messages'][0]
+
+
+def test_ready_queue_stops_writer_not_editor(desk):
+    from news_prototype import editorial_preview as paper
+    from unittest.mock import Mock
+    docs = next(iter(demo_sources(desk).values()))
+    selected = dict(score=8, section='games', tags=['games'], reason='Можно сыграть вместе', summary='Появился кооператив')
+    model = Mock(model='fixture', writer='fixture', stopped=False, side_effect=[
+        {'1': selected, '2': selected}, dict(headline='Маяк', body='Можно играть вдвоём.')])
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                           assessments=1, batch_size=5, reviews=15, ready_limit=1, documents=docs)
+    assert result['stats']['validated'] == 2 and result['stats']['reviews'] == 1
+    assert list(result['skipped'].values()) == [['reserve_full']]

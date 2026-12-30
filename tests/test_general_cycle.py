@@ -25,7 +25,7 @@ def test_rolling_opt_in_and_no_burst(tmp_path, monkeypatch):
     bridge.write_json(root/'automatic.json',dict(channel=publisher.CHANNEL))
     cycle.refill(root,NOW,collect,lambda:NOW)
     cycle.refill(root,NOW,collect,lambda:NOW)
-    assert collect.call_count == 1
+    collect.assert_called_once_with(root, 3)
     assert not hourly.due(root,NOW.timestamp())
     clock = lambda: NOW.timestamp()+120
     data, slot = hourly.due(root,clock())
@@ -39,6 +39,7 @@ def test_rolling_opt_in_and_no_burst(tmp_path, monkeypatch):
     data['slots'][1]['due']=int(later.timestamp()+300)
     bridge.write_json(root/'hourly.json',data)
     cycle.refill(root,later,collect,lambda:later)
+    collect.assert_called_with(root, 2)
     assert [s['item']['event'] for s in cycle.load(root/'hourly.json')['slots']] == ['a','b','c']
     (root/'automatic.json').unlink()
     assert not hourly.due(root,later.timestamp()+500)
@@ -78,7 +79,7 @@ def test_no_auto_publish_stale_day_or_interrupted():
         root = Path(folder)
         bridge.write_json(root/'automatic.json',dict(channel=publisher.CHANNEL))
         bridge.write_json(root/'channel-plan.json',plan(['a']) | {'day':'2020-01-01'})
-        cycle.refill(root,NOW,lambda _:dict(result='preview',preview=dict(channel=dict(posts=1))),lambda:NOW)
+        cycle.refill(root,NOW,lambda *_:dict(result='preview',preview=dict(channel=dict(posts=1))),lambda:NOW)
         assert not (root/'hourly.json').exists()
         bridge.write_json(root/'hourly.json',dict(automatic=True, slots=[dict(state='started')]))
         with pytest.raises(SystemExit):
@@ -159,3 +160,22 @@ def test_failed_article_search_uses_only_public_caption():
             title='Как люди осознают сон https://example.org/private?foo=secret', published_at=NOW.isoformat()), observed_at=NOW)
         groups = [dict(topic='science',reports=[dict(revision=ref)])]
         assert list(worker.search_plan(db, groups, {ref:dict(metadata=dict(kind='telegram'))}, 1)) == ['Как люди осознают сон']
+
+
+def test_writer_resumes_across_runs_and_skips_paused_keys(tmp_path):
+    from news_prototype.editorial_worker import WriterRotation
+    root = tmp_path/'state'
+    keys = ['one','two','three']
+    assert WriterRotation(root, keys).take() == 'one'
+    writer = WriterRotation(root, keys)
+    assert writer.take_numbered(eligible=lambda k: k!='two') == (3,'three')
+    assert writer.cursor.read_text() == '3'
+    assert WriterRotation(root, keys).take() == 'one'
+
+
+def test_no_refill_after_last_available_slot(tmp_path):
+    bridge.write_json(tmp_path/'automatic.json',dict(channel=publisher.CHANNEL))
+    now=NOW.replace(hour=20,minute=29)
+    collect=Mock()
+    cycle.refill(tmp_path,now,collect,lambda:now)
+    collect.assert_not_called()

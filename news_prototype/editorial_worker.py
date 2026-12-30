@@ -889,7 +889,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             cache = _load(cache_path) if cache_path.is_file() else {}
             blocked, history = channel_memory(root) if 'channel' in config else ((), ())
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
-                prepared=_load(root / 'selection.json') if scout else None,
+                prepared=_load(root / 'selection.json') if scout else None, ready_limit=config.get('ready_limit'),
                 tone=read_tone(root), batch_size=route.get('pack', 5), reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             if 'channel' in config:
                 intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
@@ -930,7 +930,26 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             return {'comments': sum(len(doc.get('discussion', [])) for doc in docs.values()), 'writers': [p['writer'] for p in result['posts']], 'channel': channel, 'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
-def trial(root, *, key='', model=None, confirmed=None):
+class WriterRotation(Rotation):
+    """Resume the journalist's round robin independently of selection, even after a restart."""
+    def __init__(self, root, keys):
+        super().__init__(keys)
+        self.cursor = root.parent / 'writer-position.json'
+        try:
+            number = json.loads(self.cursor.read_text())
+        except (FileNotFoundError, ValueError):
+            return
+        if type(number) is int and number >= 0:
+            self._position = number % len(keys) if keys else 0
+
+    def take_numbered(self, keys=None, *, eligible=None):
+        number, key = super().take_numbered(keys, eligible=eligible)
+        if number is not None:
+            write_json(self.cursor, number)
+        return number, key
+
+
+def trial(root, *, key='', model=None, confirmed=None, ready_limit=None):
     """One isolated diagnostic. No credentials on disk or shared bot configuration."""
     from collections import Counter
     import time
@@ -944,7 +963,7 @@ def trial(root, *, key='', model=None, confirmed=None):
     channel = editorial_channel.settings(root)
     watch = root / 'watch.json'
     registry = editorial_scout.registry(channel, _load(watch) if watch.is_file() else None)
-    settings = dict(registry=registry, channel=channel, scout=editorial_scout.Scout(),
+    settings = dict(registry=registry, channel=channel, scout=editorial_scout.Scout(), ready_limit=ready_limit,
                     owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
                     max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
                     model=model, limits=editorial_store.PROVIDER_LIMITS,
@@ -958,6 +977,7 @@ def trial(root, *, key='', model=None, confirmed=None):
     confirmed = confirmed or {}
     direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
     search = dict(key=confirmed.get('tavily', [None])[0], tavily=0, firecrawl=0, paused=False)
+    writer = WriterRotation(root, confirmed['gemini']) if confirmed.get('gemini') else None
     stage = 'check'
     trace, feeds, documents, events = [], {}, [], []
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
@@ -1007,7 +1027,7 @@ def trial(root, *, key='', model=None, confirmed=None):
                 print('→', action, flush=True)
                 phase_start = time.monotonic()
                 result = run_job(action, root, settings, network=True, trial_key=pool,
-                                 meter=report['model_calls'], direct=direct, search=search)
+                                 meter=report['model_calls'], direct={'gemini': writer} if writer and action == 'preview' else direct, search=search)
                 report.setdefault('stage_seconds', {})[action] = round(time.monotonic() - phase_start, 2)
                 if action == 'collect':
                     sources = feeds = result['sources']
@@ -1086,7 +1106,7 @@ def trial(root, *, key='', model=None, confirmed=None):
             report['search'] = {k: v for k, v in search.items() if k in ('tavily', 'firecrawl', 'paused', 'resume_at')}
             for name, rotation in {**direct, 'openrouter': pool}.items():
                 attempts = [c for c in calls if c.get('provider') == name]
-                report[name] = dict(attempts=len(attempts), switches=rotation.switches if rotation else 0,
+                report[name] = dict(attempts=len(attempts), switches=sum(a['key_number'] != b['key_number'] for a,b in zip(attempts, attempts[1:])),
                     http_errors=sum(c['status'] != 200 for c in attempts),
                     usage_responses=sum('total_tokens' in c for c in attempts),
                     prompt_tokens=sum(c.get('prompt_tokens', 0) for c in attempts),

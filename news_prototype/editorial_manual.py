@@ -9,7 +9,6 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
-from key_rotation import Rotation
 from news_prototype import article_fetch, editorial_channel, editorial_cycle, editorial_hourly
 from news_prototype import editorial_intake, editorial_preview as api, editorial_store, editorial_worker as worker
 
@@ -68,7 +67,7 @@ def create(root, topic, url):
         raise ValueError('Проверьте рубрику и PAUSE')
     now = datetime.now(editorial_hourly.ZONE)
     cfg = editorial_channel.settings(root)
-    keys = Rotation(editorial_cycle.credentials(root)['gemini'])
+    keys = worker.WriterRotation(root, editorial_cycle.credentials(root)['gemini'])
     address, page, text = asyncio.run(read(url, now))
     with editorial_store.open_store(root/'editorial.db' if (root/'trial.json').exists() else root.parent/'manual-usage.db', max_bytes=256*1024**2) as db:
         clients = {}

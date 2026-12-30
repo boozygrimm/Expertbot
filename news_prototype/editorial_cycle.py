@@ -45,9 +45,18 @@ def refill(root, now, collect, clock):
     waiting = [s for s in slots if not s.get('state')]
     if len(waiting) >= 3 or any(s['due'] <= now.timestamp() for s in waiting):
         return
+    # Never ask the writer for more stories than fit before closing.
+    first = max(int(now.timestamp()) + 60, data.get('next', 0))
+    if waiting:
+        first = max(first, waiting[-1]['due'] + waiting[-1]['delay'])
+    close = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(minutes=cfg['evening'])
+    if first >= close.timestamp():
+        return
+    capacity = 1 + (int(close.timestamp()) - first - 1) // (60 * cfg['spacing'])
+    limit = min(3 - len(waiting), capacity)
     policy.update(retry=int(now.timestamp())+3600, result='running')
     worker.write_json(permit, policy)
-    report = collect(root)
+    report = collect(root, limit)
     policy['result'] = report['result']
     worker.write_json(permit, policy)
     if report['result'] != 'preview' or not report.get('preview', {}).get('channel', {}).get('posts'):
@@ -115,7 +124,7 @@ def main(root, action):
         def clock():
             return datetime.now(hourly.ZONE)
         if os.getloadavg()[0] < 2:
-            refill(root, clock(), lambda r: worker.trial(r, confirmed=credentials(r)), clock)
+            refill(root, clock(), lambda r, limit: worker.trial(r, confirmed=credentials(r), ready_limit=limit), clock)
     else:
         policy = load(permit)
         print('Автовыпуск:', 'разрешён' if policy.get('channel') == CHANNEL else 'выключен',
