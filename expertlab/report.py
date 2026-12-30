@@ -1,0 +1,59 @@
+"""Read-only Expertbot CI history, including errors hidden by successful reruns."""
+import argparse
+import json
+import subprocess
+import sys
+
+
+def get(path):
+    raw = subprocess.check_output(['gh', 'api', 'repos/boozygrimm/Expertbot/' + path])
+    return json.loads(raw)
+
+
+def pages(path, field=None):
+    page = 1
+    while True:
+        data = get(f'{path}?per_page=100&page={page}')
+        rows = data[field] if field else data
+        yield from rows
+        if len(rows) < 100:
+            return
+        page += 1
+
+
+def text(value):
+    return ' '.join(''.join(c if c.isprintable() else ' ' for c in value).split())[:400]
+
+
+def report(number, expected=None):
+    path = f'actions/runs/{number}'
+    run = get(path)
+    sha = run['head_sha']
+    if expected is not None and sha != expected:
+        raise ValueError('SHA запуска не совпадает с ожидаемым')
+    result = run['conclusion'] or run['status']
+    print(f"#{number} {sha} | {result}")
+    for attempt in range(1, run['run_attempt'] + 1):
+        print(f'Попытка {attempt}')
+        for job in pages(f'{path}/attempts/{attempt}/jobs', 'jobs'):
+            state = job['conclusion'] or job['status']
+            if state == 'skipped':
+                continue
+            print(f"  {state}: {text(job['name'])}")
+            if state not in ('failure', 'timed_out', 'cancelled'):
+                continue
+            check = int(job['check_run_url'].rsplit('/', 1)[1])
+            for item in pages(f'check-runs/{check}/annotations'):
+                print('    |', text(item['message']))
+    return 0 if result == 'success' else 1
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('run', type=int)
+    parser.add_argument('--sha', help='Require exact head SHA')
+    args = parser.parse_args()
+    try:
+        sys.exit(report(args.run, args.sha))
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        sys.exit(f'Не удалось проверить запуск: {exc}')
