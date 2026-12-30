@@ -21,7 +21,7 @@ from aiohttp import web
 from key_rotation import Rotation, split_keys
 from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
 from news_prototype.owner_discovery import canonical_url
-from news_prototype import general_sources, editorial_selection
+from news_prototype import general_sources, editorial_selection, editorial_intake
 
 MAX_PACKET = 512 * 1024
 
@@ -297,7 +297,10 @@ def needs_search(db, groups, pages, policies, counts):
         subset = extras.get(refs[0], {r: docs[r] for r in refs})
         requested = any(tag.startswith('web:') and tag[4:] in SEARCH_HINTS
                         for row in group['reports'] for tag in row.get('tags', []))
-        if requested or (len(subset) == 1 and group['topic'] == 'science'):
+        thin = (pages[refs[0]].get('metadata', {}).get('kind') == 'telegram'
+                and len(docs[refs[0]]['text']) < 450)
+        if len(subset) == 1 and (requested or thin or group['topic'] == 'science' or
+                                  any(r.get('missing') for r in group['reports'])):
             remaining.append(group | {'reports': [r for r in group['reports'] if r['revision'] in docs]})
         else:
             counts['source_sufficient'] += 1
@@ -319,6 +322,12 @@ def search_plan(db, groups, pages, count, *, hosts=None):
         if not row or '://' in row['title']:
             continue
         query = row['title']
+        # Model may select literal public terms, not introduce new query content.
+        proposed = group['reports'][0].get('search_query', '')
+        terms = re.findall(r'\w[\w-]{2,39}', proposed)
+        public = set(re.findall(r'[\w-]+', (query + ' ' + pages[refs[0]].get('text', '')).casefold()))
+        if 2 <= len(terms) <= 7 and all(t.casefold() in public for t in terms):
+            query = ' '.join(terms)
         # Only a bounded vocabulary can leave the worker in addition to a public headline.
         purpose = next((t[4:].strip().lower() for r in group['reports'] for t in r.get('tags', [])
                         if t.startswith('web:')), '')
@@ -378,31 +387,37 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
             if related and not any(_matches_project(pages[ref].get('url', ''), hit['text']) for ref in related):
                 diagnostics.search_hit(hit['resolved_url'], related, 'project_mismatch')
                 continue
-            meta = hit['metadata']
-            url = hit['resolved_url']
-            published = news_sources.parse_date(meta.get('published_at') or '')
-            if not published or published > now or url in seen or not hit['title'].strip():
-                diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
-                                       else 'duplicate' if url in seen else 'missing_title')
-                continue
-            try:
-                declared = canonical_url(urljoin(url, meta.get('canonical') or url))
-            except (article_fetch.ArticleError, ValueError):
-                diagnostics.search_hit(url, related, 'invalid_canonical')
-                continue
-            diagnostics.search_hit(url, related, 'registered_unverified')
-            seen.add(url)
-            item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
-                        summary=hit['text'][:1200])
-            try:
-                ref = editorial_store.record_publication(db, item, observed_at=now)
-            except (ValueError, article_fetch.ArticleError):
-                continue
-            pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
-                              published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'],
-                              requested=hit.get('url'))
-            pages[ref]['related'] = (plan or {}).get(query, [])
-            pages[ref]['digest'] = _digest(pages[ref])
+            register_hit(db, pages, now, hit, related, seen)
+
+
+def register_hit(db, pages, now, hit, related, seen):
+    meta = hit['metadata']
+    url = hit['resolved_url']
+    published = news_sources.parse_date(meta.get('published_at') or '')
+    if not published or published > now or url in seen or not hit['title'].strip():
+        diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
+                               else 'duplicate' if url in seen else 'missing_title')
+        return
+    try:
+        declared = canonical_url(urljoin(url, meta.get('canonical') or url))
+    except (article_fetch.ArticleError, ValueError):
+        diagnostics.search_hit(url, related, 'invalid_canonical')
+        return
+    diagnostics.search_hit(url, related, 'registered_unverified')
+    seen.add(url)
+    item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
+                summary=hit['text'][:1200])
+    try:
+        ref = editorial_store.record_publication(db, item, observed_at=now)
+    except (ValueError, article_fetch.ArticleError):
+        return
+    pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
+                      published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'],
+                      requested=hit.get('url'))
+    pages[ref]['related'] = related
+    if hit.get('direct'):
+        pages[ref]['direct'] = True
+    pages[ref]['digest'] = _digest(pages[ref])
 
 
 def _digest(page):
@@ -437,6 +452,10 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             reasons[ref] = 'origin_mismatch'
             continue
         if page['metadata'].get('kind') == 'github':
+            risk = editorial_intake.risk_flags(page['text'])
+            if len(risk) >= 2:
+                reasons[ref] = 'suspicious_distribution'
+                continue
             repo = _project_name(page['url'])
             if (search or not repo or not any(r['source_id'] == 'github_new' for r in rows)
                     or page['metadata'].get('author', '').lower() != repo.split('/')[0]
@@ -503,8 +522,19 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             reasons[ref] = 'possible_truncation'
             continue
         structured = meta.get('matched_article', {})
+        if (not structured and signed and len(text) >= 450 and editorial_intake.related(row['title'], text)
+                and meta.get('article_byline') == dict(url=url, author=author, title=row['title'], date=meta.get('published_at'))
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
         # A retrieved, attributed full article can be secondary without JSON-LD.
         # Never override conflicting structured data, manual rules or redirects.
+        if (not search and not any(r['source_id'] in policies for r in rows)
+                and signed and not meta.get('has_structured') and not structured
+                and len(text) >= 450 and editorial_intake.related(row['title'], text)
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
         if (search and not structured and not meta.get('has_structured') and signed
                 and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])
                 and any(r in pages and not pages[r].get('error') for r in page['related'])):
@@ -821,7 +851,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     refs = list(dict.fromkeys(r['revision'] for group in _load(root / 'selection.json')
                                                for r in group['reports']))
                 pages = asyncio.run(prepare_sources(db, refs, busy=paused))
-                plan, local = {}, {}
+                plan, local, outcomes = {}, {}, {}
                 if config.get('search_events'):
                     groups = _load(root / 'selection.json')
                     hosts = None
@@ -837,9 +867,19 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                                     page['digest'] = _digest(page)
                                     pages[ref] = page
                                     local['from_registry'] += 1
+                        policies = config.get('publishers', {})
+                        approved = automatic_decisions(db, pages, policies)
+                        seen = {p.get('url') for p in pages.values()}
+                        def register(hit, ref):
+                            register_hit(db, pages, now, hit, [ref], seen)
+                        asyncio.run(editorial_intake.follow(pages, approved, now, paused, local, register, outcomes))
+                        local['direct_approved'] = sum(bool(pages[r].get('direct'))
+                            for r in automatic_decisions(db, pages, policies))
                         groups = needs_search(db, groups, pages, config.get('publishers', {}), local)
                         hosts = search_hosts(config.get('publishers', {}))
                     plan = search_plan(db, groups, pages, config['search_events'], hosts=hosts)
+                    if 'channel' in config:
+                        write_json(root / 'search-plan.json', dict(plan=plan, outcomes=outcomes))
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
                     limits = _limits(config.get('search_limits', {}))
@@ -902,6 +942,28 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             blocked, history = channel_memory(root) if 'channel' in config else ((), ())
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
                 tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            if 'channel' in config:
+                intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
+                rows = []
+                for group in _load(root / 'selection.json'):
+                    key = group['event_id']
+                    refs = {r['revision'] for r in group['reports']}
+                    lead = group['reports'][0]
+                    documents = []
+                    for ref, page in pages.items():
+                        if ref not in refs and not refs.intersection(page.get('related', [])):
+                            continue
+                        documents.append(dict(host=urlsplit(page.get('url', '')).hostname,
+                            chars=len(page.get('text', '')), links=len(page.get('metadata', {}).get('article_links', [])),
+                            direct=bool(page.get('direct')), flags=page.get('flags', []),
+                            risk=editorial_intake.risk_flags(page['text']) if page.get('metadata', {}).get('kind') == 'github' else [],
+                            status=reasons.get(ref, 'unknown')))
+                    rows.append(dict(title=db.execute('SELECT title FROM publications WHERE revision=?',
+                        (lead['revision'],)).fetchone()[0], documents=documents, missing=lead.get('missing'),
+                        direct_reads=[read for r in refs for read in intake.get('outcomes', {}).get(r, [])],
+                        search_planned=any(refs.intersection(rs) for rs in intake.get('plan', {}).values()),
+                        review=result['review_trace'].get(key), result=result['skipped'].get(key, ['included' if key in result['evidence'] else 'not_selected'])))
+                write_json(root / 'intake.json', rows)
             write_json(root / 'evidence.json', result['evidence'])
             write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
@@ -948,7 +1010,7 @@ def trial(root, *, key='', model=None, confirmed=None):
         diagnostic_path = root / 'diagnostics.json'
         write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
-        previous = ['channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        previous = ['intake.json', 'search-plan.json', 'channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
             if (root / name).is_file():
                 (root / name).replace(root / ('previous-' + name))
@@ -993,6 +1055,7 @@ def trial(root, *, key='', model=None, confirmed=None):
                     sources = feeds = result['sources']
                     write_json(root / 'collection.json', result)
                     report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
+                        failed_sources={k: v['error_type'] for k, v in sources.items() if v['error_type']},
                         with_items=sum(s['received'] > 0 for s in sources.values()),
                         errors=dict(Counter(s['error_type'] for s in sources.values() if s['error_type'])))
                     if not result['unique_revisions'] or not (key or direct):
@@ -1204,6 +1267,13 @@ def main():
         parser.error('Закройте каталог редакции от других пользователей (0700)')
     if args.action == 'trace':
         needle = (args.snapshot or '').casefold()
+        if (root / 'intake.json').exists():
+            for row in _load(root / 'intake.json'):
+                line = json.dumps(row, ensure_ascii=False)
+                if needle in line.casefold():
+                    print(line)
+            if not needle:
+                return
         pages = _load(root / 'sources.json')
         for item in _load(root / 'evidence.json').values():
             texts = [pages[r]['text'] for r in item['sources'] if r in pages]

@@ -2017,3 +2017,73 @@ def test_alkokula_brief():
     assert 'участники' in question('games', 'ModDB: лучшие модификации')
     assert 'называется' in question('github', 'Image resizer')
     assert 'подтверждено' in question('technology', 'Утечка в тестовой среде')
+
+
+@pytest.mark.asyncio
+async def test_intake_exact_card_to_dossier(desk, monkeypatch):
+    from collections import Counter
+    from news_prototype import editorial_worker as w, editorial_intake as intake, telegram_post
+    source = 'https://t.me/stopgamenews/42'
+    full = 'https://stopgame.ru/newsdata/321/moddb'
+    card = f'''<div class="tgme_widget_message" data-post="stopgamenews/42">
+        <div class="tgme_widget_message_text js-message_text">Лучшие модификации ModDB. Пользователи и редакция выбрали победителей по результатам голосования.
+        <a href="{full}?utm_source=telegram">Подробнее</a>
+        <div class="tgme_widget_message_reply"><a href="https://stopgame.ru/newsdata/666">reply</a></div></div></div>'''
+    links = []
+    title, text, _ = telegram_post.extract_post_info(card.encode(), 'stopgamenews/42', links=links)
+    assert links == [full + '?utm_source=telegram']
+    ref = w.editorial_store.record_publication(desk, dict(source_id='stopgame', title=text[:40],
+        url=source, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=source, resolved=source, declared=source, text=text, flags=[],
+                published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=dict(kind='telegram', author='stopgamenews', article_links=links))
+    page['digest'] = w._digest(page)
+    pages = {ref: page}
+    async def fetch(url, *, for_review, redirects):
+        assert url == full and for_review and not redirects
+        return dict(title='Лучшие модификации ModDB', summary='Игроки выбрали модификацию Маяк. ' * 10,
+                    resolved_url=url, metadata=dict(author='Автор', published_at=NOW.isoformat(),
+                    canonical=url, article_markup=True))
+    monkeypatch.setattr(intake.article_fetch, 'fetch_article', fetch)
+    counts = Counter()
+    await intake.follow(pages, w.automatic_decisions(desk, pages, {}), NOW, lambda: False, counts,
+                        lambda hit, r: w.register_hit(desk, pages, NOW, hit, [r], set()))
+    accepted = w.automatic_decisions(desk, pages, {})
+    assert len(accepted) == 2 and counts['direct_attempts'] == 1
+    groups = [dict(topic='games', reports=[dict(revision=ref, missing='Победители')])]
+    assert not w.needs_search(desk, groups, pages, {}, counts)
+    assert len(w.linked_dossiers(groups, pages, w.reviewed_documents(pages, accepted))[ref]) == 2
+    for bad in ['https://stopgame.ru.evil.org/newsdata/123', 'https://127.0.0.1/',
+                'https://stopgame.ru/download/setup', 'https://stopgame.ru/newsdata/1?token=secret']:
+        page['metadata']['article_links'] = [bad]
+        assert not list(intake.links(page))
+
+
+def test_project_distribution_rejected_before_writer(desk):
+    from news_prototype import editorial_worker as w
+    url = 'https://github.com/demo/project'
+    ref = w.editorial_store.record_publication(desk, dict(source_id='github_new', title='demo/project',
+        url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=url, flags=[], published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=dict(kind='github', author='demo', readme_sha='a'*40),
+                text='Unsigned Windows app. ' * 12)
+    page['digest'] = w._digest(page)
+    assert ref in w.automatic_decisions(desk, {ref: page}, {})
+    page['text'] += '<a href="https://&#x65;xample.org/">download</a> P&#97;ss&zwnj;word for archive: ...'
+    page['digest'] = w._digest(page)
+    reasons = {}
+    assert not w.automatic_decisions(desk, {ref: page}, {}, reasons=reasons)
+    assert reasons[ref] == 'suspicious_distribution'
+
+
+def test_individual_question_and_safe_search(desk):
+    from news_prototype import editorial_worker as w, editorial_selection as selection
+    ref = publish(desk, 'game', 'Видеоигра Steamgrator для Nintendo')
+    result = selection._assessment(dict(score=9, confidence=.9, tags=[], summary='Новинка для игроков',
+        reason='Запуск игр', question='Что работает на консоли?', missing='Совместимость',
+        search_query='Steamgrator Nintendo'))
+    assert result['question'] == 'Что работает на консоли?'
+    group = dict(topic='games', reports=[dict(result, revision=ref)])
+    assert list(w.search_plan(desk, [group], {ref: {}}, 1)) == ['Steamgrator Nintendo']
+    group['reports'][0]['search_query'] = 'Steamgrator secret'
+    assert 'secret' not in str(w.search_plan(desk, [group], {ref: {}}, 1))

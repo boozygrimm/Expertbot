@@ -94,7 +94,12 @@ def _assessment(data):
         if not isinstance(identity, list) or len(identity) != 3:
             raise BatchError('identity')
         identity = [_field(x, 120, 'identity').casefold() for x in identity]
-    return dict(score=data['score'], confidence=data['confidence'], identity=identity,
+    brief = {}
+    for key, limit in [('question', 200), ('missing', 140), ('search_query', 120)]:
+        value = data.get(key)
+        if isinstance(value, str) and 0 < len(value.strip()) <= limit and '://' not in value:
+            brief[key] = ' '.join(value.split())
+    return dict(**brief, score=data['score'], confidence=data['confidence'], identity=identity,
                 tags=[_field(t, 60, 'tags') for t in tags], summary=_field(data.get('summary'), 1000, 'summary'),
                 reason=_field(data.get('reason'), 500, 'reason'))
 
