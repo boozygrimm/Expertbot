@@ -88,7 +88,14 @@ def preview_app(path, owner, secret, *, tone_secret=None):
             raise web.HTTPNotFound() from None
         return web.Response(body=raw, content_type='application/json', headers={'Cache-Control': 'no-store'})
 
+    async def queue_report(request):
+        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
+            raise web.HTTPUnauthorized()
+        from news_prototype.editorial_cycle import queue_summary
+        return web.json_response(queue_summary(path.parent), headers={'Cache-Control': 'no-store'})
+
     app = web.Application()
+    app.router.add_get('/queue', queue_report, allow_head=False)
     app.router.add_get('/diagnostics', diagnostic_report, allow_head=False)
     app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
     if tone_secret is not None:
@@ -212,3 +219,66 @@ async def read_preview(base_url, secret, owner, day, slot):
                 if len(raw) > MAX_PACKET:
                     raise ValueError('Слишком большой ответ')
             return _validate_packet(json.loads(raw), owner, day, slot)
+
+
+def enable_story(app, root, secret, other_keys):
+    """Optional write capability separate from preview and preference credentials."""
+    import asyncio
+    from news_prototype import article_fetch
+    token = _auth(secret).encode()
+    if secret in other_keys:
+        raise ValueError('Нужен отдельный ключ ручного выпуска')
+    busy = asyncio.Lock()
+
+    async def draft(request):
+        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), token):
+            raise web.HTTPUnauthorized()
+        if busy.locked():
+            raise web.HTTPConflict()
+        try:
+            params = await request.json()
+            topic = params['topic']
+            url = article_fetch.validate_url(params['url'])
+            if topic not in editorial_preview.SECTIONS:
+                raise ValueError
+        except (article_fetch.ArticleError, KeyError, TypeError, ValueError):
+            raise web.HTTPBadRequest() from None
+        async with busy:
+            # Invoke only the pinned draft action; no shell or delivery arguments.
+            import sys
+            child = await asyncio.create_subprocess_exec(sys.executable, '-m', 'news_prototype.editorial_manual',
+                str(root), topic, url, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                env={**os.environ, 'NEWS_STORY_LOCK': '1'})
+            try:
+                body, _ = await asyncio.wait_for(child.communicate(), 480)
+            finally:
+                if child.returncode is None:
+                    child.kill()
+                    await child.wait()
+            if child.returncode or not body or len(body) > 24000:
+                raise web.HTTPUnprocessableEntity()
+            return web.json_response({'story':body.decode().strip()}, headers={'Cache-Control':'no-store'})
+    app.router.add_post('/story', draft)
+
+
+async def panel_story(topic, url):
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    headers = {'Authorization': _auth(os.getenv('NEWS_STORY_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=500), trust_env=False) as session:
+        async with session.post(base.rstrip('/')+'/story', headers=headers, json=dict(topic=topic, url=url),
+                                allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Черновик не получен')
+            return (await response.json())['story']
+
+
+async def panel_queue():
+    base = os.getenv('NEWS_EDITORIAL_URL', '')
+    _validate_host(base)
+    headers = {'Authorization': _auth(os.getenv('NEWS_EDITORIAL_READ_KEY'))}
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=False) as session:
+        async with session.get(base.rstrip('/')+'/queue', headers=headers, allow_redirects=False) as response:
+            if response.status != 200:
+                raise ValueError('Нет ответа очереди')
+            return (await response.json())['text'][:3500]

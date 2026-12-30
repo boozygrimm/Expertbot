@@ -151,13 +151,17 @@ def main():
     root = Path(sys.argv[1])
     from news_prototype import editorial_hourly as queue
     action = sys.argv[2]
+    manual = None
+    if action in ('story-preview', 'story-publish'):
+        manual = json.loads((root.parent / 'manual.json').read_text())
+        action = action.removeprefix('story-')
     if action in ('plan', 'queue', 'cancel', 'schedule'):
         return queue.manage(root, action, prepare)
     if action == 'tick':
         pending = queue.due(root, time.time())
         if not pending:
             return
-    if action == 'publish' and (root / 'hourly.json').exists():
+    if action == 'publish' and ((root / 'hourly.json').exists() or (root / 'automatic.json').exists()):
         sys.exit('Есть почасовая очередь. Проверьте ./news queue перед ./news cancel.')
     from news_prototype.editorial_env import read
     settings = read(root.parent)
@@ -170,10 +174,10 @@ def main():
             token = getpass.getpass('Токен бота локально (ввод скрыт, не сохраняется): ').strip()
     if not re.fullmatch(r'\d+:[A-Za-z0-9_-]{20,}', token):
         sys.exit('Неверный формат токена')
-    with requests.Session() as session, sqlite3.connect(':memory:' if sys.argv[2] == 'preview' else root / 'channel-delivery.db') as db:
+    with requests.Session() as session, sqlite3.connect(':memory:' if action == 'preview' else root / 'channel-delivery.db') as db:
         session.trust_env = False
         call = telegram(session, token)
-        if sys.argv[2] == 'preview':
+        if action == 'preview':
             uid = int(settings.get('NEWS_OWNER_ID', '0'))
             if uid <= 0:
                 sys.exit('Укажите NEWS_OWNER_ID через ./news setup')
@@ -182,13 +186,13 @@ def main():
                 sys.exit('Нужен личный чат владельца')
             with sqlite3.connect(':memory:') as preview_db:
                 preview_db.execute('CREATE TABLE posts(event TEXT PRIMARY KEY,status TEXT,message INTEGER)')
-                publish(root, preview_db, call, uid, lambda n: True)
+                publish(root, preview_db, call, uid, lambda n: True, plan=manual)
             return
         cid = bind(db, call)
         if action == 'tick':
             return queue.dispatch(root, *pending, lambda plan: publish(root, db, call, cid, bool, plan=plan), time.time)
-        if sys.argv[2] == 'publish':
-            publish(root, db, call, cid, lambda n: input(f'Опубликовать {n} постов? Введите {CHANNEL}: ').strip() == CHANNEL)
+        if action == 'publish':
+            publish(root, db, call, cid, lambda n: input(f'Опубликовать {n} постов? Введите {CHANNEL}: ').strip() == CHANNEL, plan=manual)
 
 
 if __name__ == '__main__':

@@ -241,7 +241,14 @@ class Scout:
                     if str(exc) == 'HTTP 429':
                         raise
                     self.fallback.append(key)
-                    return list(reddit_feed(await get(location.split('hot.json')[0] + 'hot/.rss'), since, now))
+                    base = location.split('hot.json')[0]
+                    try:
+                        feed = await get(base + '.rss')
+                    except owner_discovery.DiscoveryFetchError as err:
+                        if str(err) != 'HTTP 404':
+                            raise
+                        feed = await get(base + 'new/.rss')
+                    return list(reddit_feed(feed, since, now))
             except owner_discovery.DiscoveryFetchError as exc:
                 self.reddit_paused = str(exc) == 'HTTP 429'
                 raise

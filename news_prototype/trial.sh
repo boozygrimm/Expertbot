@@ -29,10 +29,23 @@ case "${1:-}" in
             systemctl --user stop expertbot-news-hourly.timer
         fi
         exit 0 ;;
+    auto-on|auto-off|auto-status)
+        [[ $# == 1 ]] || exit 2
+        exec "$py" -m news_prototype.editorial_cycle "$root/state" "$1" ;;
+    story-preview|story-publish)
+        [[ $# == 1 ]] || exit 2
+        exec "$py" -m news_prototype.editorial_publish "$root/state" "$1" ;;
+    story) shift; exec "$py" -m news_prototype.editorial_manual "$root/state" "$@" ;;
     tick) [[ $# == 1 ]] || exit 2
-        [[ -f $root/state/hourly.json && ! -e $root/state/PAUSE ]] || exit 0
-        exec "$py" -m news_prototype.editorial_publish "$root/state" tick ;;
+        [[ ! -e $root/state/PAUSE ]] || exit 0
+        if [[ -f $root/state/hourly.json ]]; then
+            "$py" -m news_prototype.editorial_publish "$root/state" tick
+        fi
+        if [[ -f $root/state/automatic.json ]]; then
+            exec "$py" -m news_prototype.editorial_cycle "$root/state" refill
+        fi ;;
     queue|cancel|plan|schedule)
+        if [[ -f $root/state/automatic.json && $1 != queue ]]; then echo 'Сначала ./news auto-off'; exit 1; fi
         [[ $# == 1 ]] || exit 2
         exec "$py" -m news_prototype.editorial_publish "$root/state" "$1" ;;
     exam) shift; exec "$py" -m news_prototype.editorial_exam "$root/state" "$@" ;;
@@ -86,7 +99,7 @@ if [[ ${1:-} == install ]]; then
     cp news_prototype/{*.py,trial.sh,alkokula.jpg} "$release/news_prototype/"
     chmod 700 "$release/news_prototype/trial.sh"
     (cd "$release" && "$py" -m news_prototype.editorial_worker check &&
-        "$py" -c 'from news_prototype import editorial_env, editorial_publish, editorial_art_test, editorial_art, editorial_hourly')
+        "$py" -c 'from news_prototype import editorial_env, editorial_publish, editorial_art_test, editorial_art, editorial_hourly, editorial_manual, editorial_cycle')
     if [[ -L $root/news ]]; then
         ln -s "$(readlink "$root/news")" "$release/previous"
         mv -Tf "$release/previous" "$root/previous"

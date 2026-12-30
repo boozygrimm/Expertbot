@@ -831,6 +831,11 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 writer=route.get('writer', int(config.get('gemini', {}).get('review_model') != 'lite'))) if direct else clients['openrouter']
             if action == 'shortlist':
                 blocked = channel_memory(root)[0] if 'channel' in config else ()
+                queue = root/'hourly.json'
+                if 'channel' in config and queue.is_file():
+                    current = _load(queue)
+                    if current.get('automatic') and current.get('day') == config['day']:
+                        blocked.update(s['item']['event'] for s in current['slots'])
                 decisions = {}
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model, blocked=blocked, owner=config.get('owner'),
                     assessments=config['assessments'], batch_size=route.get('pack', 5), resilient='channel' in config, reserve=config['channel'] if 'scout' in config else None, decisions=decisions)
@@ -1300,6 +1305,10 @@ def main():
         key = root / 'tone.key'
         app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'),
                           tone_secret=_secret(key) if key.exists() else None)
+        if (root/'story.key').exists():
+            from news_prototype.editorial_bridge import enable_story
+            enable_story(app, root, _secret(root/'story.key'),
+                         [_secret(root/'transport.key'), _secret(key) if key.exists() else None])
         web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
         return
     if args.action != 'status':

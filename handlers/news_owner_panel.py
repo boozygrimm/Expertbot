@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from aiogram import F, Router, types
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
+from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import ADMIN_ID
@@ -243,6 +244,8 @@ async def render_paper(message, args):
                 if key in editorial_scout.DEFAULTS:
                     continue
                 builder.button(text=f'{name} · {label(key)}', callback_data='news_panel:paper:' + key)
+            builder.button(text='🕒 Очередь газеты', callback_data='news_panel:paperqueue')
+            builder.button(text='✍️ Новость по ссылке', callback_data='news_panel:story')
             builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
             builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
             builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
@@ -403,6 +406,21 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
                 await state.clear()
             if parts[2:] in ([], ['file']):
                 await render_diagnostics(callback.message, len(parts) == 3)
+            return
+        if action == 'paperqueue':
+            from news_prototype.editorial_bridge import panel_queue
+            await callback.answer()
+            try:
+                text = await panel_queue()
+            except Exception:
+                text = 'Не удалось прочитать очередь. Проверьте соединение с редакцией.'
+            await callback.message.answer(text, parse_mode=None)
+            return
+        if action == 'story':
+            await callback.answer()
+            await callback.message.answer('Пришлите в личку /story games https://…\n'
+                'Рубрики: games — игры, science — наука, technology — технологии, github — проекты, ai — ИИ.\n'
+                'Только публичная ссылка. Получите черновик, без публикации.')
             return
         if action == 'paper':
             await callback.answer()
@@ -616,3 +634,23 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
             await callback.answer('Не удалось выполнить действие. Открой панель заново.', show_alert=True)
         except Exception as answer_error:
             logger.debug('Не удалось показать предупреждение: %s', type(answer_error).__name__)
+
+
+@router.message(Command('story'), F.chat.type == 'private', F.from_user.id == ADMIN_ID)
+async def owner_story(message: types.Message):
+    from news_prototype.editorial_bridge import panel_story
+    from news_prototype.editorial_preview import SECTIONS
+    if message.chat.id != ADMIN_ID or not message.from_user or message.from_user.id != ADMIN_ID:
+        return
+    fields = (message.text or '').split()
+    if len(fields) != 3 or fields[1] not in SECTIONS or not fields[2].startswith('https://'):
+        await message.answer('Пример: /story games https://… · science, technology, github, ai или games')
+        return
+    await message.answer('Читаю источник. В канал ничего не отправляю.')
+    try:
+        story = await panel_story(*fields[1:])
+    except Exception:
+        await message.answer('Черновик не получен. Проверьте ссылку и подключение редакции или повторите позже.')
+        return
+    for i in range(0, len(story), 2000):
+        await message.answer(story[i:i+2000], parse_mode=None, disable_web_page_preview=True)

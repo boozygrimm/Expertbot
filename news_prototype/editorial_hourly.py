@@ -71,6 +71,14 @@ def due(root, now):
     if not path.exists() or (root / 'PAUSE').exists():
         return None
     data = json.loads(path.read_text())
+    if data.get('automatic'):
+        permit = root / 'automatic.json'
+        if not permit.exists() or json.loads(permit.read_text()).get('channel') != '@alcocoola':
+            return None
+        cfg = settings(root)
+        local = datetime.fromtimestamp(now, ZONE)
+        if not cfg['start'] <= local.hour*60 + local.minute < cfg['evening']:
+            return None
     if now >= data['stop'] or now < data.get('next', 0):
         return None
     for slot in data['slots']:
