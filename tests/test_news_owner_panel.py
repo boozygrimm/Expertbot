@@ -240,6 +240,19 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
             await panel.news_panel_action(self.callback, self.state)
             self.assertEqual(read.await_count, 2)
 
+    async def test_scout_page_and_toggle(self):
+        from news_prototype.editorial_channel import DEFAULTS
+        with patch('news_prototype.editorial_worker.panel_paper', AsyncMock(return_value=DEFAULTS)) as remote:
+            self.callback.data = 'news_panel:paper:scout'
+            await panel.news_panel_action(self.callback, self.state)
+            self.assertIn('Разведка', self.message.edit_text.await_args.args[0])
+            self.callback.data = 'news_panel:paper:LocalLLaMA:0'
+            await panel.news_panel_action(self.callback, self.state)
+            remote.assert_awaited_with('LocalLLaMA', '0')
+            self.callback.data = 'news_panel:paper:comments:55'
+            await panel.news_panel_action(self.callback, self.state)
+            self.assertEqual(remote.await_count, 2)
+
     async def test_paper_owner_only(self):
         from news_prototype.editorial_channel import DEFAULTS
         with patch('news_prototype.editorial_worker.panel_paper', AsyncMock(return_value=DEFAULTS)) as remote:

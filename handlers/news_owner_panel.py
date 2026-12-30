@@ -20,7 +20,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import ADMIN_ID
 from database import db
 from handlers.owner_nav import add_nav, section_title
-from news_prototype import owner_daily, owner_discovery, owner_trial
+from news_prototype import owner_daily, owner_discovery, owner_trial, editorial_scout
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -158,6 +158,8 @@ async def render_diagnostics(message, download):
 
 
 PAPER_FIELDS = {
+    **{key: (name, (0, 1)) for key, name in editorial_scout.OPTIONS.items()},
+    'comments': ('💬 Комментариев', (0, 1, 3, 5)),
     'spacing': ('🕰 Интервал', (45, 50, 60, 75, 90, 120)),
     'jitter': ('🎲 Разброс', (0, 5, 10, 15, 20)),
     'start': ('🌤 Начало дня', (300, 360, 420, 450, 480, 540)),
@@ -170,6 +172,8 @@ PAPER_FIELDS = {
 
 
 def paper_label(field, value):
+    if field in editorial_scout.OPTIONS:
+        return 'Вкл' if value else 'Выкл'
     if field in ('start', 'morning', 'evening'):
         return f'{value//60:02}:{value%60:02}'
     if field == 'images':
@@ -182,8 +186,9 @@ def paper_label(field, value):
 async def render_paper(message, args):
     from news_prototype.editorial_worker import panel_paper
     from news_prototype.editorial_channel import validated
-    field = args[0] if args else None
-    if len(args) > 2 or (args and field not in PAPER_FIELDS):
+    browse = args == ['scout']
+    field = args[0] if args and not browse else None
+    if len(args) > 2 or (not browse and args and field not in PAPER_FIELDS):
         return
     if len(args) == 2 and args[1] not in map(str, PAPER_FIELDS[field][1]):
         return
@@ -202,6 +207,11 @@ async def render_paper(message, args):
                  f"\nПаузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
                  f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*5} новостей · Разбор: до {cfg['reviews']}"
                  '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
+        if browse or field in editorial_scout.DEFAULTS:
+            text = section_title('📡', 'Разведка', 'Новости', 'Газета')
+            text += (f"\n\nАктивных сообществ Reddit: {sum(cfg[k] for k in editorial_scout.COMMUNITIES)}"
+                     f"\nКомментариев на материал: {cfg['comments']}"
+                     "\n\nИзменения действуют со следующего сбора. Обсуждения не заменяют источники.")
         if field:
             text += '\n\n' + PAPER_FIELDS[field][0] + ' · ' + label(field)
             for value in PAPER_FIELDS[field][1]:
@@ -212,13 +222,25 @@ async def render_paper(message, args):
                 builder.button(text=('✓ ' if cfg[field] == value else '') + paper_label(field, value),
                                callback_data=f'news_panel:paper:{field}:{value}')
             builder.adjust(2 if field == 'images' else 3)
+        elif browse:
+            for key in editorial_scout.DEFAULTS:
+                name = PAPER_FIELDS[key][0]
+                mark = ('✓ ' if cfg[key] else '○ ') if key != 'comments' else ''
+                builder.button(text=mark + name, callback_data='news_panel:paper:' + key)
+            builder.adjust(2, 1, 1, 2, 2, 2, 1)
         else:
             for key, (name, _) in PAPER_FIELDS.items():
+                if key in editorial_scout.DEFAULTS:
+                    continue
                 builder.button(text=f'{name} · {label(key)}', callback_data='news_panel:paper:' + key)
             builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
             builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
-            builder.adjust(2, 2, 1, 1, 1, 1, 2)
-    add_nav(builder, back='news_panel:paper' if field else 'news_panel:settings', refresh='news_panel:paper')
+            builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
+            builder.adjust(2, 2, 1, 1, 1, 1, 2, 1)
+    back = 'news_panel:paper' if field or browse else 'news_panel:settings'
+    if field in editorial_scout.DEFAULTS:
+        back += ':scout'
+    add_nav(builder, back=back, refresh='news_panel:paper:scout' if browse else 'news_panel:paper')
     await edit_panel(message, text, builder.as_markup())
 
 

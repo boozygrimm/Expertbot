@@ -35,7 +35,7 @@ case "${1:-}" in
     queue|cancel|plan|schedule)
         [[ $# == 1 ]] || exit 2
         exec "$py" -m news_prototype.editorial_publish "$root/state" "$1" ;;
-    trace|find) exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state" --snapshot "${2:-}" ;;
+    scout|trace|find) exec "$py" -m news_prototype.editorial_worker "$1" --root "$root/state" --snapshot "${2:-}" ;;
     setup|keys|status) exec "$py" -m news_prototype.editorial_env "$root" "$1" ;;
 esac
 if [[ ${1:-} == art-test ]]; then

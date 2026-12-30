@@ -42,7 +42,8 @@ def _profile(row):
                 or general_editorial.sport_signal({'title': text})):
             return None
     url = urlsplit(row['url'])
-    if url.hostname == 'github.com' and 'github' in row['hints'].split(','):
+    if url.hostname == 'github.com' and ('github' in row['hints'].split(',')
+            or re.fullmatch(r'/[\w-]+/[\w.-]+', url.path)):
         return 'github'
     assessment = general_editorial.assess(row['title'] + ' ' + row['summary'])
     topics = assessment['topics'] if assessment['basis'] == 'headline' else row['hints'].split(',')
@@ -123,7 +124,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
               AND EXISTS (SELECT 1 FROM publication_sources ps
                           WHERE ps.revision=p.revision AND ps.source_id!='extra_search')
         )
-        SELECT r.*, coalesce(group_concat(DISTINCT s.topic_hint),'') AS hints
+        SELECT r.*, coalesce(group_concat(DISTINCT s.topic_hint),'') AS hints,
+               max(ps.source_id IN ('exploitex','ulta_games','trend_daily','trend_weekly')
+                   OR ps.source_id GLOB 'reddit_*') AS discovery
         FROM ranked r JOIN publication_sources ps USING(revision) LEFT JOIN source_status s USING(source_id)
         WHERE n=1 GROUP BY r.revision ORDER BY r.published_at DESC, r.revision
     ''', (*bounds, bounds[1])).fetchall()
@@ -131,6 +134,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
     groups = defaultdict(list)
     pending = defaultdict(deque)
     assessed = []
+    discoveries = defaultdict(deque)
     for row in rows:
         topic = _profile(row)
         if not topic:
@@ -144,7 +148,17 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             assessed.append((row, topic, _assessment(json.loads(cached[0]))))
             stats['cached'] += 1
         else:
-            pending[topic].append((row, key))
+            target = discoveries if row['discovery'] else pending
+            target[topic].append((row, key))
+    # Reserve a turn, not a score bonus, for finds buried below fresh headlines.
+    for topic, leads in discoveries.items():
+        regular = pending[topic]
+        merged = deque()
+        while regular or leads:
+            for bucket in (leads, regular, regular):
+                if bucket:
+                    merged.append(bucket.popleft())
+        pending[topic] = merged
     # Interleave profiles before spending a small call budget on the newest rows.
     queue = deque()
     while any(pending.values()):

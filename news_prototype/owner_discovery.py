@@ -60,6 +60,8 @@ class ChannelParser(HTMLParser):
                 body = True
             if tag == 'time' and attrs.get('datetime'):
                 self.current['date'] = attrs['datetime']
+            if body and tag == 'a' and (attrs.get('href') or '').startswith('https://'):
+                self.current.setdefault('links', []).append(attrs['href'])
             if body and tag == 'br':
                 self.current['parts'].append(' ')
         if tag not in VOID:

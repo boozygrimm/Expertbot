@@ -130,6 +130,8 @@ def summary(data):
     lines = ['📰 Диагностика · ' + stamp + ' НСК', states.get(data['result'], data['result']),
              f"Источники с материалами: {sources.get('with_items', '—')} / {sources.get('total', '—')}",
              f"Уникальных публикаций: {sources.get('unique', '—')}"]
+    if 'leads' in sources:
+        lines.append(f"Адресов из обсуждений и каналов: {sources['leads']} · Комментариев в досье: {preview.get('comments', 0)}")
     if 'shortlist' in data:
         lines.append(f"Отсеяно фильтрами: {data['shortlist'].get('filtered', 0)}")
     if 'candidates' in data:
@@ -208,3 +210,32 @@ def retain(root):
             (old / name).unlink()
         old.rmdir()
     return number
+
+
+def scout_summary(root):
+    """Funnel by exact URL, not a claim that different links are different events."""
+    def read(name, default):
+        path = root / (name + '.json')
+        return json.loads(path.read_text()) if path.exists() else default
+
+    sources = read('collection', {}).get('sources', {})
+    threads = read('leads', {})
+    selected = {row['url'] for group in read('selection', []) for row in group['reports']}
+    included = {url for event in read('evidence', {}).values() for url in event['sources'].values()}
+    discussion = read('discussion', {})
+    lines = ['Разведка · последний сбор', 'Получено / адресов в отборе / в выпуске']
+    for key, row in sources.items():
+        if not key.startswith(('trend_', 'watch_', 'reddit_', 'github:')) and key not in (
+                'exploitex', 'ulta_games', 'github_new', 'hacker_news'):
+            continue
+        urls = {url for url, by in threads.items() if key in by}
+        if row['error_type']:
+            label = 'недоступен: ' + row['error_type']
+        else:
+            label = f"{row['received']} / {len(urls & selected)} / {len(urls & included)}"
+        lines.append(f'{key}: {label}')
+    status = discussion.get('status', {})
+    lines.append(f"Обсуждений: {len(status)}, ошибок: {sum(isinstance(x, str) for x in status.values())}, "
+                 f"комментариев в досье: {sum(map(len, discussion.get('comments', {}).values()))}")
+    lines.append(f"Новых ссылок из обсуждений для проверки: {len(discussion.get('suggestions', []))}")
+    return '\n'.join(lines)

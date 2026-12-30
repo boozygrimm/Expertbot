@@ -12,7 +12,9 @@ from urllib.parse import urlsplit
 from news_prototype.editorial_layout import html_body, fit_photo
 from news_prototype.editorial_preview import SECTIONS
 
-DEFAULTS = dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15)
+from news_prototype import editorial_scout
+
+DEFAULTS = editorial_scout.DEFAULTS | dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15)
 
 
 def settings(root):
@@ -26,6 +28,7 @@ def validated(raw):
         raise ValueError('Неизвестные настройки канала')
     cfg = DEFAULTS | raw
     if (any(type(cfg[k]) is not int for k in DEFAULTS if k != 'images')
+            or any(cfg[k] not in (0, 1) for k in editorial_scout.OPTIONS) or not 0 <= cfg['comments'] <= 5
             or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] < 1440
             or not 0 <= cfg['jitter'] <= 30 or not 1 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
             or not 1 <= cfg['reviews'] <= 20 or cfg['images'] not in ('auto', 'original', 'art', 'off')):

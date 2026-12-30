@@ -120,7 +120,7 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None, cycl
     return await _collect_records(records, now=now, fetch=fetch, cycle=cycle)
 
 
-async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=None, errors=None):
+async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=None, errors=None, scout=None):
     """Only validated registry entries or the fixed legacy source list."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
@@ -151,6 +151,10 @@ async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=
             async def read_source(source):
                 source_id, name = source['id'], source['name']
                 location = source['location']
+                if scout is not None:
+                    rows = await scout.read(source, lambda url: get(session, url), since, now)
+                    if rows is not None:
+                        return owner_discovery._clean_feed(rows, now)
                 if source['kind'] == 'github':
                     start = since.strftime('%Y-%m-%dT%H:%M:%SZ')
                     params = urlencode({'q': f'created:>={start} fork:false archived:false is:public',
