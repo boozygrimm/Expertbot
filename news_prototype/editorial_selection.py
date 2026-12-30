@@ -10,21 +10,24 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from news_prototype import editorial_store, general_editorial
+from news_prototype import editorial_store, general_editorial, editorial_reserve
 
-INTEREST = ('В tags при необходимости добавь один тег web:release, web:study, web:test, web:origin или web:date '
+INTEREST = ('Редактор любознательного читателя, не деловой сводки. Семь баллов и выше, если есть хотя бы одна ясная причина рассказать. '
+            'Интересно знать, даже если никогда не воспользуешься. Не снижай за узкую аудиторию, отсутствие фундаментальности или масштаба. '
+            'В identity называй конкретный продукт, а не страну или «стартап». '
+            'В tags при необходимости добавь один тег web:release, web:study, web:test, web:origin или web:date '
             'или history:название (точное название из заголовка для предыстории). Если всё ясно, не добавляй. '
             'Достаточно одной сильной причины читать: польза, научное открытие, курьёз, приватность, '
             'необычное решение, влияние или юмор. В reason объясни конкретный интерес, а не достоверность. '
             'Перед тобой лишь анонсы: не утверждай, что документы изучены, факты проверены или проект зрелый. ')
 
 PROFILES = {
-    'github': 'README отражает слова автора, а не испытания. Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
+    'github': 'Ищи находки и занятные самоделки независимо от числа звёзд. README отражает слова автора, а не испытания. Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
               'Различай новый проект и релиз. Укажи задачу и кому полезен. Узкая аудитория не недостаток. Различай обнаружение, мониторинг и блокировку. Не запускай код.',
-    'science': 'Не давай медицинских советов и не выдавай опыт за лечение. Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
-    'technology': 'Необычный технологический курьёз интересен и без последствий для рынка. Отличай анонс и демонстрацию от релиза. Для краткого сообщения об утечке или взломе запроси web:origin для поиска уведомления компании.',
+    'science': 'Цени удивительные эксперименты и открытия, а не рядовые контракты и назначения. Не давай медицинских советов и не выдавай опыт за лечение. Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
+    'technology': 'Обрати внимание на полезные утилиты и неожиданные применения старых вещей. Необычный технологический курьёз интересен и без последствий для рынка. Отличай анонс и демонстрацию от релиза. Для краткого сообщения об утечке или взломе запроси web:origin для поиска уведомления компании.',
     'ai': 'Любопытные возможности моделей и агентов, локальный запуск, открытые веса, бесплатные API и квоты, голос, изображения, видео, необычные эксперименты и провалы. Отличай демонстрацию от доступного продукта. Бренд, рекорд теста и инвестиции сами по себе не повод.',
-    'games': 'Оцени глазами игрока. Ностальгия, необычная механика, мод, раздача или открытие теста могут быть интересны и узкой аудитории. Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
+    'games': 'Оцени глазами игрока. Плейтест любимой классики, кооператив для друзей и многолетняя фанатская работа достойны внимания сами по себе. Ностальгия, необычная механика, мод, раздача или открытие теста могут быть интересны и узкой аудитории. Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
 }
 ROUTES = {'space': 'science', 'nature': 'science', 'health': 'science',
           'internet': 'technology'}
@@ -117,17 +120,20 @@ def _assessment(data):
 
 
 def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None,
-              batch_size=1, stopped=None, owner=None, resilient=False, blocked=()):
+              batch_size=1, stopped=None, owner=None, resilient=False, blocked=(), shelf=1, decisions=None):
     """Budget counts calls, not rows. In batch mode evaluate takes a list of triples."""
     if type(batch_size) is not int or not 1 <= batch_size <= 5:
         raise ValueError('Размер пакета от 1 до 5')
     if now.utcoffset() is None or type(budget) is not int or budget < 0 or not 0 <= threshold <= 10:
         raise ValueError('Неверное окно, бюджет или порог')
-    if type(per_topic) is not int or type(limit) is not int or not 1 <= per_topic <= 20 or not 1 <= limit <= 20:
+    if type(per_topic) is not int or type(limit) is not int or not 1 <= per_topic <= 20 or not 1 <= limit <= 32:
         raise ValueError('Неверная квота')
     model = _text(model, 120)
     now = now.astimezone(timezone.utc)
     bounds = [(now - timedelta(days=1)).isoformat(timespec='microseconds'), now.isoformat(timespec='microseconds')]
+    if type(shelf) is not int or not 1 <= shelf <= 7:
+        raise ValueError('Неверный срок резерва')
+    oldest = (now - timedelta(days=shelf)).isoformat(timespec='microseconds')
     rows = db.execute('''
         WITH ranked AS (
             SELECT p.*, row_number() OVER (PARTITION BY url ORDER BY first_seen_at DESC, revision) AS n
@@ -139,19 +145,29 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
                max(ps.source_id IN ('exploitex','ulta_games','trend_daily','trend_weekly')
                    OR ps.source_id GLOB 'reddit_*') AS discovery
         FROM ranked r JOIN publication_sources ps USING(revision) LEFT JOIN source_status s USING(source_id)
-        WHERE n=1 GROUP BY r.revision ORDER BY r.published_at DESC, r.revision
-    ''', (*bounds, bounds[1])).fetchall()
+        WHERE n=1 GROUP BY r.revision
+        HAVING r.published_at>=? OR r.url GLOB 'https://github.com/*/*' OR max(ps.source_id IN ('github_new','trend_daily','trend_weekly','reddit_opensource','reddit_selfhosted'))
+        ORDER BY r.published_at DESC, r.revision
+    ''', (oldest, bounds[1], bounds[1], bounds[0])).fetchall()
     stats = Counter()
     groups = defaultdict(list)
     pending = defaultdict(deque)
     assessed = []
     discoveries = defaultdict(deque)
+    if decisions is None:
+        decisions = {}
+    holds = dict(db.execute('SELECT revision,reason FROM editorial_holds WHERE until_at>?', (now.timestamp(),)))
     for row in rows:
+        ref = row['revision']
+        decisions[ref] = holds.get(ref, 'filtered')
+        if ref in holds:
+            stats['held_' + holds[row['revision']]] += 1
+            continue
         topic = _profile(row)
         if not topic:
             stats['filtered'] += 1
             continue
-        ref = row['revision']
+        decisions[ref] = 'deferred'
         profile = hashlib.sha256((INTEREST + topic + PROFILES[topic]).encode()).hexdigest()
         key = (ref, profile, model)
         cached = db.execute('SELECT result FROM assessments WHERE revision=? AND profile=? AND model=?', key).fetchone()
@@ -161,15 +177,7 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         else:
             target = discoveries if row['discovery'] else pending
             target[topic].append((row, key))
-    # Reserve a turn, not a score bonus, for finds buried below fresh headlines.
-    for topic, leads in discoveries.items():
-        regular = pending[topic]
-        merged = deque()
-        while regular or leads:
-            for bucket in (leads, regular, regular):
-                if bucket:
-                    merged.append(bucket.popleft())
-        pending[topic] = merged
+    editorial_reserve.interleave(pending, discoveries)
     # Interleave profiles before spending a small call budget on the newest rows.
     queue = deque()
     while any(pending.values()):
@@ -185,6 +193,8 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
             stats['quota_blocked'] += len(queue)
             break
         batch = [queue.popleft() for _ in range(min(batch_size, len(queue)))]
+        for row, _, _ in batch:
+            decisions[row['revision']] = 'assessment_failed'
         inputs = [(dict(row), topic, PROFILES[topic]) for row, topic, _ in batch]
         stats['attempts'] += 1
         try:
@@ -221,25 +231,31 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
                 assessed.append((row, topic, result))
     for row, topic, result in assessed:
         ref = row['revision']
+        decisions[ref] = 'language_or_repetition'
         if not readable_summary(result['summary']):
             stats['language_or_repetition'] += 1
             continue
         identity = result['identity'] if result['confidence'] >= 0.8 else None
+        if identity:
+            identity = [editorial_reserve.identity(identity[0], row['url']), *identity[1:]]
         # Preserve pre-split channel IDs for stories previously filed under technology.
         group = ['technology' if topic == 'ai' else topic, _event_identity(identity, row['title']) or ref]
         if topic == 'github' or (topic == 'ai' and row['url'].startswith('https://github.com/')):
             # Even a confident model can label two different projects simply "v1".
             group = ['github', row['url']]
         event_id = hashlib.sha256(json.dumps(group, ensure_ascii=False).encode()).hexdigest()
+        decisions[ref] = 'ordered_reserve'
         groups[event_id].append(result | {'revision': ref, 'topic': topic, 'url': row['url']})
     candidates = []
     for event_id, reports in groups.items():
         if event_id in blocked:
+            decisions.update((r['revision'], 'channel_skipped') for r in reports)
             stats['channel_skipped'] += 1
             continue
         reports.sort(key=lambda x: (-x['score'], -x['confidence'], x['revision']))
         best = reports[0]
         if best['score'] < threshold:
+            decisions.update((r['revision'], 'below_threshold') for r in reports)
             stats['below_threshold'] += 1
             continue
         candidates.append(dict(event_id=event_id, topic=best['topic'], score=best['score'], reports=reports))
@@ -265,7 +281,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         if counts[topic] < per_topic:
             selected.append((rank[0], counts[topic], rank[1:], group))
             counts[topic] += 1
-    return [item[-1] for item in sorted(selected)[:limit]], stats
+    chosen = [item[-1] for item in sorted(selected)[:limit]]
+    decisions.update((r['revision'], 'selected') for group in chosen for r in group['reports'])
+    return chosen, stats
 
 
 def validate_documents(db, candidate, documents):
@@ -287,6 +305,10 @@ def validate_documents(db, candidate, documents):
         if doc['primary'] and origin != row['url']:
             raise ValueError('Для первоисточника нужна его собственная публикация')
         sources[ref] = (urlsplit(origin).hostname.removeprefix('www.'), text, doc['primary'])
+    for ref, doc in documents.items():
+        for original in doc.get('mirrors', ()):
+            if original in sources:
+                sources[original] = (sources[ref][0], *sources[original][1:])
     return sources
 
 

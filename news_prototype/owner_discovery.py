@@ -158,8 +158,8 @@ async def _fetch(session, url: str) -> bytes:
             data = bytearray()
             async for chunk in response.content.iter_chunked(16384):
                 data.extend(chunk)
-                if len(data) > MAX_BYTES:
-                    raise DiscoveryFetchError('лента больше двух мегабайт')
+                if len(data) > news_sources.feed_limit(url):
+                    raise DiscoveryFetchError('лента больше лимита')
             diagnostics.inspect_body(data)
             return bytes(data)
     raise DiscoveryFetchError('слишком много перенаправлений')

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
-from news_prototype.editorial_channel import settings, interval
+from news_prototype.editorial_channel import settings, interval, paced
 from news_prototype.editorial_worker import write_json
 
 ZONE = ZoneInfo('Asia/Novosibirsk')
@@ -17,6 +17,8 @@ def build(root, plan, now, prepare):
     at = max(midnight + timedelta(minutes=cfg['start']),
              now.replace(second=0, microsecond=0) + timedelta(minutes=1))
     stop = midnight + timedelta(minutes=cfg['evening'])
+    settings_cfg = cfg
+    cfg = paced(cfg, at.hour * 60 + at.minute, sum('index' not in i and not i['draft'] for i in plan['items']))
     events = set()
     slots = []
     for item in plan['items']:
@@ -31,7 +33,8 @@ def build(root, plan, now, prepare):
         print('Резерв' if reserve else at.strftime('%H:%M'), json.dumps(title, ensure_ascii=False))
         if not reserve:
             delay = max(30, interval(cfg, plan['day'], event))
-            slots.append(dict(due=int(at.timestamp()), item=item, delay=delay * 60))
+            minimum = max(30, interval(settings_cfg, plan['day'], event))
+            slots.append(dict(due=int(at.timestamp()), item=item, delay=minimum * 60))
             at += timedelta(minutes=delay)
     return dict(day=plan['day'], slots=slots, stop=int(stop.timestamp()), interval=cfg['spacing']*60)
 

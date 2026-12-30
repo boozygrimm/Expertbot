@@ -2058,6 +2058,18 @@ async def test_intake_exact_card_to_dossier(desk, monkeypatch):
     groups = [dict(topic='games', reports=[dict(revision=ref, missing='Победители')])]
     assert not w.needs_search(desk, groups, pages, {}, counts)
     assert len(w.linked_dossiers(groups, pages, w.reviewed_documents(pages, accepted))[ref]) == 2
+    groups[0]['event_id'] = 'test-stopgame'
+    class Editor:
+        model = 'fixture'
+        def __call__(self, stage, prompt, data):
+            number = next(n for n, d in data['documents'].items() if d['url'] == full)
+            return dict(headline='ModDB', body='Игроки выбрали модификацию Маяк.',
+                        claims={'ModDB winner': {number: ['supports', 1]}})
+    docs = w.reviewed_documents(pages, accepted)
+    result = w.editorial_preview.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Editor(),
+        prepared=groups, documents=docs, dossiers=w.linked_dossiers(groups, pages, docs), reviews=1)
+    assert result['posts'][0]['urls'] == [full]
+    assert result['review_trace']['test-stopgame']['writer'] == 'fixture'
     for bad in ['https://stopgame.ru.evil.org/newsdata/123', 'https://127.0.0.1/',
                 'https://stopgame.ru/download/setup', 'https://stopgame.ru/newsdata/1?token=secret']:
         page['metadata']['article_links'] = [bad]

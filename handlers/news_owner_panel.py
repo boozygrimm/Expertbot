@@ -168,11 +168,16 @@ PAPER_FIELDS = {
     'images': ('🎨 Иллюстрации', ('auto', 'original', 'art', 'off')),
     'batches': ('🗂 Пакеты отбора', (2, 4, 6, 8, 12, 16)),
     'reviews': ('✍️ Материалы на разбор', (3, 5, 8, 10, 12, 15, 20)),
+    'threshold': ('⭐ Порог', (6, 7, 8, 9)),
+    'shelf': ('🗃 Запас', (1, 2, 3, 5, 7)),
+    'spread': ('🕊 Разнести редкие посты', (0, 1)),
 }
 
 
 def paper_label(field, value):
-    if field in editorial_scout.OPTIONS:
+    if field == 'shelf':
+        return f'{value} дн.'
+    if field in editorial_scout.OPTIONS or field == 'spread':
         return 'Вкл' if value else 'Выкл'
     if field in ('start', 'morning', 'evening'):
         return f'{value//60:02}:{value%60:02}'
@@ -204,7 +209,7 @@ async def render_paper(message, args):
             return paper_label(key, cfg[key])
         spread = min(cfg['jitter'], cfg['spacing']//3)
         text += (f"\n\n🗓 День редакции · Новосибирск\n{label('start')} → {label('evening')}   ·   Утро {label('morning')}"
-                 f"\nПаузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
+                 f"\nБазовые паузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
                  f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*5} новостей · Разбор: до {cfg['reviews']}"
                  '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
         if browse or field in editorial_scout.DEFAULTS:
@@ -236,7 +241,7 @@ async def render_paper(message, args):
             builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
             builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
             builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
-            builder.adjust(2, 2, 1, 1, 1, 1, 2, 1)
+            builder.adjust(2, 2, 1, 1, 1, 1, 2, 1, 2, 1)
     back = 'news_panel:paper' if field or browse else 'news_panel:settings'
     if field in editorial_scout.DEFAULTS:
         back += ':scout'

@@ -63,7 +63,7 @@ def request(kind, *, source=None, url=None):
         row['error'] = failure(exc)
         if kind == 'feed':
             detail = {'перенаправление на другой хост': 'different_host', 'неподдерживаемое сжатие': 'compression',
-                      'лента больше двух мегабайт': 'oversize', 'Небезопасный формат ленты': 'unsafe_xml',
+                      'лента больше лимита': 'oversize', 'лента больше двух мегабайт': 'oversize', 'Небезопасный формат ленты': 'unsafe_xml',
                       'Не удалось прочитать ленту': 'invalid_xml', 'Неподдерживаемый формат ленты': 'feed_format',
                       'слишком много перенаправлений': 'redirect_limit'}.get(str(exc))
             if detail:

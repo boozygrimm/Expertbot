@@ -151,6 +151,10 @@ def open_store(path, *, max_bytes: int | None = None):
                 received INTEGER NOT NULL,
                 rejected INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS editorial_holds (
+                revision TEXT PRIMARY KEY REFERENCES publications(revision) ON DELETE CASCADE,
+                reason TEXT NOT NULL, until_at REAL NOT NULL
+            ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS assessments (
                 revision TEXT NOT NULL REFERENCES publications(revision) ON DELETE CASCADE,
                 profile TEXT NOT NULL,

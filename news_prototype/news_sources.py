@@ -103,10 +103,14 @@ def _text(item: ET.Element, *paths: str) -> str:
     return ''
 
 
+def feed_limit(url):
+    return 6_000_000 if url == 'https://www.pcgamer.com/feeds.xml' else MAX_BYTES
+
+
 def parse_feed(data: bytes, source_id: str, *, since: datetime, now: datetime,
                max_items: int = MAX_ITEMS, feeds: dict | None = None) -> list[dict]:
     feeds = FEEDS if feeds is None else feeds
-    if source_id not in feeds or len(data) > MAX_BYTES:
+    if source_id not in feeds or len(data) > feed_limit(feeds[source_id][1]):
         raise FeedError('Неизвестный или слишком большой источник')
     if since.tzinfo is None or now.tzinfo is None or since > now:
         raise ValueError('Нужен корректный интервал с часовым поясом')

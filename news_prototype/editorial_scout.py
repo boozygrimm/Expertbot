@@ -1,4 +1,5 @@
 """Trial discovery only. Leads point at originals; they are never evidence themselves."""
+import asyncio
 import json
 import re
 from datetime import datetime, timezone
@@ -183,12 +184,34 @@ def article_author(page, rows, policies):
         return meta['author']
 
 
+class RedditPaused(ValueError):
+    pass
+
+
 class Scout:
     """One collection cycle. Thread pointers stay out of revision hashes."""
     def __init__(self):
         self.threads = {}
         self.origins = {}
         self.fallback = []
+        self.reddit_lock = asyncio.Lock()
+        self.reddit_paused = False
+
+    async def community(self, key, location, get, since, now):
+        async with self.reddit_lock:
+            if self.reddit_paused:
+                raise RedditPaused('HTTP 429')
+            try:
+                try:
+                    return list(reddit(await get(location), since, now))
+                except (ValueError, KeyError, TypeError, aiohttp.ClientError) as exc:
+                    if str(exc) == 'HTTP 429':
+                        raise
+                    self.fallback.append(key)
+                    return list(reddit_feed(await get(location.split('hot.json')[0] + 'hot/.rss'), since, now))
+            except owner_discovery.DiscoveryFetchError as exc:
+                self.reddit_paused = str(exc) == 'HTTP 429'
+                raise
 
     async def read(self, source, get, since, now):
         key, location = source['id'], source['location']
@@ -199,13 +222,7 @@ class Scout:
         elif key.startswith('watch_'):
             items = activity(await get(location), since, now)
         elif key.startswith('reddit_'):
-            try:
-                items = list(reddit(await get(location), since, now))
-            except (ValueError, KeyError, TypeError, aiohttp.ClientError) as exc:
-                if '429' in str(exc):
-                    raise
-                self.fallback.append(key)
-                items = reddit_feed(await get(location.split('hot.json')[0] + 'hot.rss'), since, now)
+            items = await self.community(key, location, get, since, now)
         elif key == 'hacker_news':
             data = await get(location)
             # parse_feed rejects entities and doctypes before we read comment pointers.

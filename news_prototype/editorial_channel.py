@@ -14,7 +14,7 @@ from news_prototype.editorial_preview import SECTIONS
 
 from news_prototype import editorial_scout
 
-DEFAULTS = editorial_scout.DEFAULTS | dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15)
+DEFAULTS = editorial_scout.DEFAULTS | dict(start=420, morning=480, evening=1230, spacing=60, jitter=10, images='auto', batches=8, reviews=15, shelf=3, threshold=7, spread=1)
 
 
 def settings(root):
@@ -29,8 +29,9 @@ def validated(raw):
     cfg = DEFAULTS | raw
     if (any(type(cfg[k]) is not int for k in DEFAULTS if k != 'images')
             or any(cfg[k] not in (0, 1) for k in editorial_scout.OPTIONS) or not 0 <= cfg['comments'] <= 5
+            or cfg['spread'] not in (0, 1) or not 1 <= cfg['shelf'] <= 7 or not 6 <= cfg['threshold'] <= 9
             or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] < 1440
-            or not 0 <= cfg['jitter'] <= 30 or not 1 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
+            or not 0 <= cfg['jitter'] <= 30 or not 30 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
             or not 1 <= cfg['reviews'] <= 20 or cfg['images'] not in ('auto', 'original', 'art', 'off')):
         raise ValueError('Проверьте расписание и параметры канала')
     return cfg
@@ -43,9 +44,19 @@ def interval(cfg, day, event):
     return cfg['spacing'] + value % (2 * spread + 1) - spread
 
 
+def paced(cfg, minute, count):
+    """Spread a sparse edition, leaving a margin at closing. Zero jitter means fixed cadence."""
+    if not cfg['spread'] or not cfg['jitter'] or count < 2:
+        return cfg
+    room = cfg['evening'] - minute
+    spacing = (room - min(60, room // 6)) // (count - 1) - cfg['jitter']
+    return cfg | {'spacing': max(cfg['spacing'], spacing)}
+
+
 def schedule(posts, now, cfg):
     """Minutes of local day. Never backdate drafts or invent public message IDs."""
     minute = max(cfg['start'], now.hour * 60 + now.minute + 1)
+    cfg = paced(cfg, minute, len(posts))
     remaining = iter(posts)
     post = next(remaining, None)
     for end, title in [(cfg['morning'], 'Утренний выпуск'), (cfg['evening'], 'Вечерний выпуск')]:
@@ -53,7 +64,7 @@ def schedule(posts, now, cfg):
         while post and minute < end:
             yield dict(post, minute=minute)
             links.append((post['id'], post['headline']))
-            minute += interval(cfg, now.date(), post['event'])
+            minute += max(30, interval(cfg, now.date(), post['event']))
             post = next(remaining, None)
         if links:
             yield dict(minute=end, title=title, links=links)

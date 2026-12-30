@@ -22,7 +22,7 @@ from news_prototype import article_fetch, editorial_preview, editorial_store, ge
 from news_prototype.owner_discovery import canonical_url
 from news_prototype import general_sources, editorial_selection, editorial_intake
 
-from news_prototype import editorial_scout, editorial_comments
+from news_prototype import editorial_scout, editorial_comments, editorial_reserve
 from news_prototype.editorial_bridge import (packet, _validate_packet, read_tone, preview_app, panel_diagnostics,
     panel_paper, panel_tone, read_preview, write_json)
 
@@ -572,6 +572,10 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                              full_text=True, origin=url)
     for ref, decision in approved.items():
+        if pages[ref].get('direct'):
+            decision['mirrors'] = [other for other in pages[ref].get('related', []) if other in approved
+                and pages[other]['metadata'].get('kind') == 'telegram'
+                and pages[ref]['url'] in editorial_intake.links(pages[other])]
         reasons[ref] = 'primary' if decision['primary'] else 'secondary'
     return approved
 
@@ -588,6 +592,8 @@ def reviewed_documents(candidates, decisions):
         documents[ref] = dict(text=text, linked_url=page.get('linked_url'), url=page['url'], published_at=page['published_at'],
                               author=decision['author'], origin=decision['origin'],
                               full_text=True, primary=decision['primary'])
+        if decision.get('mirrors'):
+            documents[ref]['mirrors'] = decision['mirrors']
         if decision.get('original_date'):
             documents[ref]['original_date'] = decision['original_date']
         if page.get('metadata', {}).get('discovered'):
@@ -812,8 +818,11 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
             if action == 'shortlist':
                 blocked = channel_memory(root)[0] if 'channel' in config else ()
+                decisions = {}
                 groups, stats = editorial_preview.select_groups(db, now=now, model=model, blocked=blocked, owner=config.get('owner'),
-                    assessments=config['assessments'], batch_size=5, resilient='channel' in config)
+                    assessments=config['assessments'], batch_size=5, resilient='channel' in config, reserve=config['channel'] if 'scout' in config else None, decisions=decisions)
+                if 'scout' in config:
+                    write_json(root / 'desk.json', decisions)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
             day = date.fromisoformat(config['day'])
@@ -829,6 +838,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             docs = reviewed_documents(pages, decisions)
             scout = config.get('scout')
             if scout:
+                editorial_reserve.remember(db, reasons, now)
                 discussion = asyncio.run(editorial_comments.enrich(docs, scout.threads, config['channel']['comments'], paused))
                 write_json(root / 'discussion.json', dict(status=discussion, suggestions=editorial_comments.suggestions(docs), comments={
                     r: doc['discussion'] for r, doc in docs.items() if 'discussion' in doc}))
@@ -840,6 +850,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             cache = _load(cache_path) if cache_path.is_file() else {}
             blocked, history = channel_memory(root) if 'channel' in config else ((), ())
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
+                prepared=_load(root / 'selection.json') if scout else None,
                 tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
             if 'channel' in config:
                 intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
@@ -911,7 +922,7 @@ def trial(root, *, key='', model=None, confirmed=None):
         diagnostic_path = root / 'diagnostics.json'
         write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
-        previous = ['discussion.json', 'leads.json', 'intake.json', 'search-plan.json', 'channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        previous = ['desk.json', 'discussion.json', 'leads.json', 'intake.json', 'search-plan.json', 'channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
             if (root / name).is_file():
                 (root / name).replace(root / ('previous-' + name))
@@ -1181,9 +1192,11 @@ def main():
         if not 3 <= len(term) <= 100:
             parser.error('Укажите часть названия или домена (3-100 знаков)')
         with closing(sqlite3.connect((root / 'editorial.db').as_uri() + '?mode=ro', uri=True)) as db:
+            desk = _load(root / 'desk.json') if (root / 'desk.json').exists() else {}
+            db.create_function('stage', 1, lambda ref: desk.get(ref, 'archive'))
             db.create_function('fold', 1, str.casefold)
             rows = db.execute("""SELECT published_at,title,url,source_id,
-                EXISTS(SELECT 1 FROM assessments a WHERE a.revision=p.revision) AS assessed
+                EXISTS(SELECT 1 FROM assessments a WHERE a.revision=p.revision) AS assessed, stage(p.revision)
                 FROM publications p JOIN publication_sources USING(revision)
                 WHERE instr(fold(title || ' ' || summary || ' ' || url), ?) > 0
                 ORDER BY published_at DESC LIMIT 20""", (term.casefold(),)).fetchall()

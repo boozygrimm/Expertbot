@@ -14,7 +14,7 @@ import re
 from key_rotation import Rotation
 from news_prototype.editorial_layout import plain_dashes
 from news_prototype import alkokula_style as voice
-from news_prototype import article_fetch, editorial_selection as selection, editorial_store as store
+from news_prototype import article_fetch, editorial_reserve, editorial_selection as selection, editorial_store as store
 from news_prototype.owner_discovery import canonical_url
 
 SECTIONS = {'science': 'Наука', 'technology': 'Технологии', 'ai': 'Искусственный интеллект',
@@ -116,6 +116,20 @@ def _rate_limit(response, now):
         reason = 'minute_limit'
     elif 'rate-limited upstream' in message or 'rate limited upstream' in message:
         reason = 'upstream_limit'
+    retry = 60
+    details = error.get('details')
+    if isinstance(details, list):
+        for detail in details:
+            if not isinstance(detail, dict):
+                continue
+            violations = detail.get('violations')
+            for row in violations if isinstance(violations, list) else ():
+                if isinstance(row, dict):
+                    message += ' ' + str(row.get('quotaId', '')).lower()
+            delay = re.fullmatch(r'(\d{1,7})(?:\.\d+)?s', str(detail.get('retryDelay', '')))
+            if delay:
+                now_delay = int(delay[1]) + 1
+                retry = max(retry, now_delay)
     nested = meta.get('headers') if isinstance(meta, dict) else None
     if any(term in message for term in ('upstream', 'global', 'overloaded', 'service-wide', 'capacity')):
         reason = 'upstream_limit'
@@ -123,7 +137,7 @@ def _rate_limit(response, now):
                                           'in organization ', 'your account', 'your project',
                                           'free-models-per-day', 'perproject', 'peruser')):
         reason = 'account_limit'
-    return reason, _resume_at(now, getattr(response, 'headers', None), nested)
+    return reason, _resume_at(now, getattr(response, 'headers', None), nested, minimum=retry)
 
 
 def _resume_at(now, *sources, minimum=60):
@@ -260,6 +274,12 @@ class ProviderRoutes:
                                            if k in ('flash', 'gemini')) or None
             try:
                 result = client(stage, instruction, data)
+                if (name == 'groq' and stage == 'review' and result and 'openrouter' in self.clients
+                        and not self.clients['openrouter'].stopped and isinstance(data, dict) and 'documents' in data
+                        and not (isinstance(result.get('claims'), dict) and isinstance(result.get('body'), str)
+                                 and isinstance(result.get('headline'), str))):
+                    # A malformed envelope is not an editorial rejection ({} means decline).
+                    continue
                 self.writer = client.routes[0].model if isinstance(client, FreeRoutes) else client.model
                 return result
             except (RouteUnavailable, ProviderPaused):
@@ -420,7 +440,10 @@ class FreeModel:
                 self.stopped = True
                 if response.status_code == 429:
                     reason, until = _rate_limit(response, int(time.time()) + 1)
-                    self.stopped = reason != 'account_limit'
+                    independent = (self.provider == 'gemini' and self.limits is store.PROVIDER_LIMITS
+                                   and reason == 'rate_limit_unknown')
+                    self.stopped = reason != 'account_limit' and not independent
+                    sample['pause_scope'] = 'provider' if self.stopped else 'account'
                     pause_scope = self.provider if self.stopped else account
                     sample.update(reason=reason, resume_at=until)
                     with self.db:
@@ -666,6 +689,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     else:
         stats['review_cache_hits'] += 1
         result = cached
+    group['review_trace']['writer'] = cached.get('_writer', 'cache') if cached else getattr(model, 'writer', model.model)
     if not result:
         return None, ['insufficient_facts']
     if not isinstance(result, dict) or not isinstance(result.get('claims'), dict) or not result.get('headline'):
@@ -696,6 +720,13 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     excluded = {numbered[n] for n in unrelated}
     if excluded.intersection(r['revision'] for r in group['reports']):
         raise ValueError('Нельзя исключить исходную публикацию')
+    redundant = editorial_reserve.optional(docs, claims)
+    if redundant:
+        # Only exact, verified same-publisher links can stand in for the card.
+        anchors = [dict(revision=r) for r, doc in docs.items() if r not in excluded
+                   and redundant.intersection(doc.get('mirrors', ()))]
+        group = group | {'reports': group['reports'] + anchors}
+        excluded.update(redundant)
     docs = {ref: docs[ref] for ref in refs if ref not in excluded}
     refs = sorted(docs)
     report = selection.review_candidate(db, owner, group, documents=docs, claims=claims,
@@ -717,7 +748,9 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
             return None, ['quotation_mismatch']
     if selection.medical_claim(headline) and not any(selection.medical_claim(c) for c in fresh):
         return None, ['medical_evidence']
-    if not all(selection.readable_summary(t) for t in (headline, article, *fresh) if t):
+    # Product names and evidence keys need not contain Cyrillic.
+    if not re.search('[а-яё]{2}', article, re.I):
+        group['review_trace']['invalid_field'] = 'body_language'
         return None, ['language_or_repetition']
     # Reject fabricated amounts and version numbers even in the headline and context.
     def numbers(text):
@@ -767,7 +800,7 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     return story, []
 
 
-def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False, blocked=()):
+def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, resilient=False, blocked=(), reserve=None, decisions=None):
     def fields(row, topic):
         data = {k: row[k] for k in ('title', 'summary', 'published_at')}
         if topic == 'github':
@@ -795,7 +828,8 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, re
         return [response[key] for key in entries]
 
     return selection.shortlist(db, now=now, owner=owner, model=model.model, budget=assessments,
-        resilient=resilient, blocked=blocked, stopped=lambda: getattr(model, 'stopped', False) is True,
+        shelf=reserve['shelf'] if reserve else 1, threshold=reserve['threshold'] if reserve else 7,
+        decisions=decisions, per_topic=9 if reserve else 5, limit=30 if reserve else 20, resilient=resilient, blocked=blocked, stopped=lambda: getattr(model, 'stopped', False) is True,
         evaluate=evaluate if batch_size == 1 else evaluate_batch, batch_size=batch_size)
 
 
@@ -828,14 +862,19 @@ def preview(db, owner, **options):
 
 
 def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1, review_cache=None, tone='1', blocked=(), channel_history=()):
+            assessments=0, reviews=0, batch_size=1, review_cache=None, prepared=None, tone='1', blocked=(), channel_history=()):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
     style = writing_style(tone)
     dossiers = dossiers or {}
     documents = documents or {}
     if slot not in ('morning', 'evening') or type(day) is not date or type(reviews) is not int or reviews < 0:
         raise ValueError('Неверные параметры предпросмотра')
-    groups, stats = select_groups(db, now=now, owner=owner, model=model, assessments=assessments, batch_size=batch_size, blocked=blocked)
+    if prepared is None:
+        groups, stats = select_groups(db, now=now, owner=owner, model=model, assessments=assessments, batch_size=batch_size, blocked=blocked)
+    else:
+        from collections import Counter
+        groups = [g for g in prepared if g['event_id'] not in blocked]
+        stats = Counter()
     header = ('Утренняя' if slot == 'morning' else 'Вечерняя') + ' газета · ' + day.strftime('%d.%m.%Y')
     if draft:
         header = 'ПРЕДПРОСМОТР · ' + header
@@ -871,6 +910,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             skipped[key] = ['review_reference']
             continue
         except ValueError as exc:
+            group.setdefault('review_trace', {})['invalid_field'] = str(exc) if str(exc) in ('Неверная позиция', 'Неверная ссылка или позиция', 'Посторонняя ссылка или управляющий символ', 'Неверное текстовое поле', 'Повтор факта', 'Нет утверждений') else 'prose_or_evidence'
             skipped[key] = ['quotation_mismatch' if str(exc) == 'Цитата отсутствует в материале' else 'invalid_prose_or_evidence']
             continue
         except (TypeError, AttributeError, OSError, article_fetch.ArticleError):

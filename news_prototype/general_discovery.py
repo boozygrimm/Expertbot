@@ -50,7 +50,7 @@ FEEDS = {
     'decrypt': (*news_sources.FEEDS['decrypt'], 'crypto'),
     'nasa': ('NASA', 'https://www.nasa.gov/news-release/feed/', 'space'),
     'sciencedaily': ('ScienceDaily', 'https://www.sciencedaily.com/rss/all.xml', 'science'),
-    'nature': ('Nature', 'https://www.nature.com/nature.rss', 'science'),
+    'nature': ('Nature', 'https://feeds.nature.com/nature/rss/current', 'science'),
     'quanta': ('Quanta Magazine', 'https://www.quantamagazine.org/feed/', 'science'),
     # International editorial sources across regions and topics, not a claim of
     # uptime, complete texts, independent verification, or permission for media.
@@ -66,7 +66,7 @@ FEEDS = {
     'polygon': ('Polygon: игры', 'https://www.polygon.com/rss/gaming/index.xml', 'games'),
     'guardian_animals': ('The Guardian: животные', 'https://www.theguardian.com/world/animals/rss', 'animals'),
     'mongabay': ('Mongabay', 'https://news.mongabay.com/feed/', 'nature'),
-    'space_com': ('Space.com', 'https://www.space.com/feeds/all', 'space'),
+    'space_com': ('Space.com', 'https://www.space.com/feeds.xml', 'space'),
     'variety_film': ('Variety: кино', 'https://variety.com/v/film/feed/', 'cinema'),
     'billboard_music': ('Billboard: музыка', 'https://www.billboard.com/c/music/feed/', 'culture'),
     'positive_news': ('Positive News', 'https://www.positive.news/feed/', 'general'),

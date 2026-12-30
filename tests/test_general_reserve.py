@@ -1,0 +1,74 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import Mock
+
+import pytest
+import requests
+
+from key_rotation import Rotation
+from news_prototype import editorial_channel as channel, editorial_hourly as hourly
+from news_prototype import editorial_preview as preview, editorial_reserve as reserve
+from news_prototype import editorial_scout, editorial_selection, editorial_store, owner_discovery
+
+NOW = datetime(2026, 12, 30, 9, tzinfo=timezone.utc)
+
+
+def test_sparse_and_busy(tmp_path):
+    items = [dict(event=str(i), draft=False, headline='Заметка', id=i) for i in range(3)]
+    plan = dict(day=NOW.date().isoformat(), dry_run=True, items=items)
+    data = hourly.build(tmp_path, plan, NOW, lambda i: ('Заметка', None, None))
+    slots = data['slots']
+    assert len(slots) == 3 and slots[-1]['due'] - slots[0]['due'] > 8 * 3600
+    cfg = channel.settings(tmp_path)
+    times = [i['minute'] for i in channel.schedule(items, NOW, cfg) if 'event' in i]
+    assert times == [(s['due'] // 60) % 1440 for s in slots]
+    assert channel.paced(cfg, 420, 15) == cfg
+    assert not list(channel.schedule([], NOW, cfg))
+
+
+@pytest.mark.parametrize('error,attempts', [({}, 2), ({'message': 'global capacity'}, 1),
+    ({'details': [{'violations': [{'quotaId': 'RequestsPerProject'}]}]}, 2)])
+def test_quota_scope(monkeypatch, error, attempts):
+    limited = Mock(status_code=429, headers={})
+    limited.json.return_value = {'error': error}
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '{}'}]}}]}
+    post = Mock(side_effect=[limited, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    monkeypatch.setattr(preview.time, 'sleep', lambda _: None)
+    with editorial_store.open_store(':memory:') as db:
+        client = preview.FreeModel(db, provider='gemini', model=preview.FLASH, key=Rotation(['first', 'second']),
+            confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+        backup = Mock(stopped=False, model='backup', return_value={})
+        preview.ProviderRoutes({'flash': client, 'groq': backup})('review', '', {})
+        assert post.call_count == attempts
+        assert backup.called == (attempts == 1)
+        scope = db.execute('SELECT scope FROM provider_pauses').fetchone()[0]
+        assert (scope == 'gemini') == (attempts == 1)
+
+
+def test_hold_and_reserve():
+    with editorial_store.open_store(':memory:') as db:
+        ref = editorial_store.record_publication(db, dict(source_id='github_new', url='https://github.com/user/project',
+            title='Новый процессор', published_at=NOW.isoformat()), observed_at=NOW)
+        reserve.remember(db, {ref:'suspicious_distribution'}, NOW)
+        decisions = {}
+        for hours, expected in [(1, 'suspicious_distribution'), (30, 'deferred')]:
+            editorial_selection.shortlist(db, now=NOW + timedelta(hours=hours), model='test', evaluate=None,
+                                          decisions=decisions, shelf=3)
+            assert decisions[ref] == expected
+    assert reserve.optional({'a': {}, 'b': {'mirrors':['a']}, 'c': {}}, {'claim': {'b': 1}}) == {'a'}
+    assert reserve.optional({'a': {}, 'b': {}}, {'claim': {'b': 1}}) == set()
+
+
+@pytest.mark.asyncio
+async def test_shared_reddit_pause():
+    scout = editorial_scout.Scout()
+    calls = []
+    async def get(url):
+        calls.append(url)
+        raise owner_discovery.DiscoveryFetchError('HTTP 429')
+    with pytest.raises(owner_discovery.DiscoveryFetchError):
+        await scout.community('a', 'a', get, NOW, NOW)
+    with pytest.raises(editorial_scout.RedditPaused):
+        await scout.community('b', 'b', get, NOW, NOW)
+    assert calls == ['a']
