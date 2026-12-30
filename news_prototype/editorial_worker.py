@@ -1105,6 +1105,8 @@ def trial(root, *, key='', model=None, confirmed=None, ready_limit=None):
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()
             report['search'] = {k: v for k, v in search.items() if k in ('tavily', 'firecrawl', 'paused', 'resume_at')}
             for name, rotation in {**direct, 'openrouter': pool}.items():
+                if name == "openrouter" and not pool and "gemini" in direct:
+                    continue
                 attempts = [c for c in calls if c.get('provider') == name]
                 report[name] = dict(attempts=len(attempts), switches=sum(a['key_number'] != b['key_number'] for a,b in zip(attempts, attempts[1:])),
                     http_errors=sum(c['status'] != 200 for c in attempts),
@@ -1314,8 +1316,11 @@ def main():
                         if values else key_settings(args.key_dir))
             if args.multi and all(values.get(k) for k in CF):
                 os.environ['NEWS_ART_ROOT'] = str(root.resolve())
-            key = ','.join(settings.get('OPENROUTER_KEYS', []))
-            print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
+            if args.multi:
+                print("Ключей Gemini:", len(settings.get("GEMINI_KEYS", [])))
+            else:
+                key = ','.join(settings.get('OPENROUTER_KEYS', []))
+                print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
         elif sys.stdin.isatty():
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)

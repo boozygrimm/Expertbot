@@ -811,7 +811,7 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
         monkeypatch.setattr(editorial_preview, 'free_catalog', Mock(side_effect=ValueError()))
     report = worker.trial(tmp_path, key='trial-secret' if with_key else '', confirmed=extra)
     if extra:
-        assert report['gemini']['attempts'] == 1 and report['openrouter']['attempts'] == 0
+        assert report['gemini']['attempts'] == 1 and 'openrouter' not in report
         editorial_preview.free_catalog.assert_not_called()
         assert 'groq' not in report and report['gemini']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
