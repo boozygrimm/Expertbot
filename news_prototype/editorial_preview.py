@@ -730,6 +730,11 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         key = _prose(statement, 600)
         if key in claims:
             raise ValueError('Повтор факта')
+        # A single-document answer can omit the redundant document wrapper.
+        if len(numbered) == 1 and isinstance(citations, list) and len(citations) == 2:
+            citations = {'1': citations}
+        if not isinstance(citations, dict):
+            return None, ['citation_format']
         claims[key] = {numbered[n]: _citation(citation, passages[n]) for n, citation in citations.items()}
         for n in citations:
             stance, quote = claims[key][numbered[n]]
@@ -940,7 +945,10 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             group.setdefault('review_trace', {})['invalid_field'] = str(exc) if str(exc) in ('Неверная позиция', 'Неверная ссылка или позиция', 'Посторонняя ссылка или управляющий символ', 'Неверное текстовое поле', 'Повтор факта', 'Нет утверждений') else 'prose_or_evidence'
             skipped[key] = ['quotation_mismatch' if str(exc) == 'Цитата отсутствует в материале' else 'invalid_prose_or_evidence']
             continue
-        except (TypeError, AttributeError, OSError, article_fetch.ArticleError):
+        except (TypeError, AttributeError, OSError, article_fetch.ArticleError) as exc:
+            import traceback
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            group.setdefault('review_trace', {})['failure'] = f'{type(exc).__name__}:{frame.name}:{frame.lineno}'
             skipped[key] = ['review_failed']
             continue
         if problems:

@@ -14,6 +14,10 @@ from news_prototype import article_fetch, editorial_channel, editorial_cycle, ed
 from news_prototype import editorial_intake, editorial_preview as api, editorial_store, editorial_worker as worker
 
 
+class DraftError(ValueError):
+    """Only safe diagnostics, never raw provider responses."""
+
+
 async def read(url, now):
     url = article_fetch.validate_url(url)
     if worker._project_name(url.rstrip('/')):
@@ -45,7 +49,19 @@ def compose(model, now, topic, url, page, text, tone):
         result = api.preview(db, 1, now=now, day=now.date(), slot='morning', model=model, tone=tone,
                              prepared=[group], reviews=1, documents={ref:doc})
         if not result['posts']:
-            raise ValueError('Не удалось подготовить статью')
+            event = group['event_id']
+            reason = result['skipped'].get(event, ['unknown'])[0]
+            trace = result['review_trace'].get(event) or {}
+            label = {
+                'citation_format': 'Неверный формат привязки факта к источнику',
+                'review_reference': 'Неверный номер документа или фрагмента',
+                'review_api_error': 'Обе модели сейчас недоступны',
+                'insufficient_facts': 'Журналист не нашёл достаточно материала',
+                'unsupported_number': 'В тексте обнаружены неподтверждённые числа',
+                'review_failed': 'Сбой обработки ответа журналиста',
+            }.get(reason, 'Статья не прошла обработку')
+            detail = trace.get('failure') or trace.get('reference') or trace.get('invalid_field') or ''
+            raise DraftError(f'{label} ({reason}). Прочитано: {len(text)} знаков. {detail}')
         return result['posts'][0], {ref:page}
 
 
@@ -86,5 +102,7 @@ if __name__ == '__main__':
             lock = (root.parent/'bootstrap.lock').open('a')
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         print(create(root, sys.argv[2], sys.argv[3]))
+    except DraftError as exc:
+        sys.exit(f'Черновик не создан. {exc}')
     except Exception as exc:
         sys.exit(f'Новый черновик не создан ({type(exc).__name__}). Проверьте ссылку, PAUSE и доступность Gemini.')

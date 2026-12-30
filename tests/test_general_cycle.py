@@ -95,3 +95,17 @@ async def test_read_only_queue_has_no_attachments(tmp_path):
         result=await client.get('/queue',headers={'Authorization':'Bearer '+'a'*64})
         data=await result.json()
         assert '09:00 · Заголовок' in data['text'] and 'private' not in data['text']
+
+
+@pytest.mark.parametrize('citation', [['supports', 1], 'неверная форма'])
+def test_manual_single_document_citation(citation):
+    model = Mock(model='fixture', writer='fixture', stopped=False)
+    model.return_value = dict(headline='Сон', body='Участники осознали, что спят.',
+                              claims={'Участники осознали сон': citation})
+    args = (model, NOW, 'science', 'https://example.org/sleep', dict(title='Сны', metadata={}),
+            'Участники осознали сон. ' * 240, '1')
+    if isinstance(citation, list):
+        assert manual.compose(*args)[0]['headline'] == 'Сон'
+    else:
+        with pytest.raises(manual.DraftError, match='citation_format'):
+            manual.compose(*args)
