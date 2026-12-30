@@ -12,7 +12,12 @@ from urllib.parse import urlsplit
 
 from news_prototype import editorial_store, general_editorial, editorial_reserve
 
-INTEREST = ('Редактор любознательного читателя, не деловой сводки. Семь баллов и выше, если есть хотя бы одна ясная причина рассказать. '
+INTEREST = ('Сначала определи section по главному событию: science, technology, ai, github, games или skip. '
+            'Входной topic лишь подсказка. Политика, дипломатия, военные сводки, заявления о применении оружия, реклама и чужие темы - skip независимо от важности. '
+            'Если главное - само открытие или технология, а не конфликт, выбирай профиль по сути разработки. '
+            'Укажи hook: discovery (необычная находка), useful (конкретное удобство), play (возможность сыграть, мод, плейтест), '
+            'curiosity (любопытная деталь) или none (нет конкретной причины). Неизвестную лицензию вынеси в missing, не штрафуй за неё. '
+            'Редактор любознательного читателя, не деловой сводки. Семь баллов и выше, если есть хотя бы одна ясная причина рассказать. '
             'Интересно знать, даже если никогда не воспользуешься. Не снижай за узкую аудиторию, отсутствие фундаментальности или масштаба. '
             'В identity называй конкретный продукт, а не страну или «стартап». '
             'В tags при необходимости добавь один тег web:release, web:study, web:test, web:origin или web:date '
@@ -45,6 +50,8 @@ def _profile(row):
         if (general_editorial.assess(text)['defer_reason'] or general_editorial.political_signal({'title': text})
                 or general_editorial.sport_signal({'title': text})):
             return None
+    if re.search(r'(?i)\bперехват\w*\s+(?:\w+\s+){0,2}ракет\w*\s+над\b', row['title']):
+        return None
     url = urlsplit(row['url'])
     hints = row['hints'].split(',')
     title = row['title']
@@ -110,6 +117,12 @@ def _assessment(data):
             raise BatchError('identity')
         identity = [_field(x, 120, 'identity').casefold() for x in identity]
     brief = {}
+    for field, allowed in [('section', (*PROFILES, 'skip')),
+                           ('hook', ('discovery', 'useful', 'play', 'curiosity', 'none'))]:
+        if field in data:
+            if data[field] not in allowed:
+                raise BatchError(field)
+            brief[field] = data[field]
     for key, limit in [('question', 200), ('missing', 140), ('search_query', 120)]:
         value = data.get(key)
         if isinstance(value, str) and 0 < len(value.strip()) <= limit and '://' not in value:
@@ -231,6 +244,17 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
                 assessed.append((row, topic, result))
     for row, topic, result in assessed:
         ref = row['revision']
+        topic = result.get('section', topic)
+        if topic == 'skip' or re.search(r'(?i)^(?:политическ|геополитическ|дипломатическ)\w*\s+(?:важност|значимост)|^военная сводка', result['reason']):
+            decisions[ref] = 'off_topic'
+            stats['off_topic'] += 1
+            continue
+        # Preserve raw assessments in SQLite. A concrete reader benefit can clear
+        # the normal bar, but never override a stricter owner threshold.
+        if (result.get('hook', 'none') != 'none' and result['score'] in (5, 6)
+                and result['confidence'] >= 0.8 and result.get('section') in PROFILES):
+            result = result | {'raw_score': result['score'], 'score': 7}
+            stats['reader_interest'] += 1
         decisions[ref] = 'language_or_repetition'
         if not readable_summary(result['summary']):
             stats['language_or_repetition'] += 1

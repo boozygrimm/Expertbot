@@ -72,3 +72,21 @@ async def test_shared_reddit_pause():
     with pytest.raises(editorial_scout.RedditPaused):
         await scout.community('b', 'b', get, NOW, NOW)
     assert calls == ['a']
+
+
+def test_reader_interest_and_section_veto():
+    assert editorial_selection._profile(dict(title='Франция допустила перехват российских ракет над Украиной. Штаб космических сил.',
+        summary='', url='https://example.org/story', hints='general')) is None
+    with editorial_store.open_store(':memory:') as db:
+        for n in range(3):
+            editorial_store.record_publication(db, dict(source_id='wire', url=f'https://example.org/{n}',
+                title=f'Новый процессор {n}', published_at=NOW.isoformat()), observed_at=NOW)
+        def evaluate(row, *_):
+            index = int(row['url'][-1])
+            return dict(score=[9, 6, 5][index], section=['skip','games','technology'][index],
+                        hook=['none','play','none'][index], summary='Интересная новость', reason='Описание',
+                        tags=[], confidence=0.9)
+        groups, stats = editorial_selection.shortlist(db, now=NOW, model='test', evaluate=evaluate, budget=3)
+        assert stats['off_topic'] == stats['reader_interest'] == stats['below_threshold'] == 1
+        assert len(groups) == 1 and groups[0]['topic'] == 'games'
+        assert not editorial_selection.shortlist(db, now=NOW, model='test', evaluate=None, threshold=8)[0]

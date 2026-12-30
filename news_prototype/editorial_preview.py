@@ -56,7 +56,9 @@ def _batch_format(entries):
         return {'type': 'object', 'properties': fields, 'required': list(fields), 'additionalProperties': False}
 
     strings = {'type': 'array', 'items': {'type': 'string'}}
-    assessment = closed({'score': {'type': 'number'}, 'confidence': {'type': 'number'},
+    assessment = closed({'section': {'type': 'string', 'enum': [*selection.PROFILES, 'skip']},
+                         'hook': {'type': 'string', 'enum': ['discovery', 'useful', 'play', 'curiosity', 'none']},
+                         'score': {'type': 'number'}, 'confidence': {'type': 'number'},
                          **{k: {'type': 'string'} for k in ('question', 'missing', 'search_query')},
                          'tags': strings, 'summary': {'type': 'string'}, 'reason': {'type': 'string'},
                          'identity': {'anyOf': [strings, {'type': 'null'}]}})
@@ -815,7 +817,7 @@ def select_groups(db, *, now, model, assessments=0, batch_size=1, owner=None, re
         profiles = {topic: profile for _, topic, profile in inputs}
         prompt = (RULES + ASSESS + 'Оцени каждую запись отдельно. Верни объект, где ключи — номера записей '
                   'из entries, без обёртки entries. Все номера обязательны. Пример одной записи: '
-                  '{"1":{"score":6,"confidence":0.9,"tags":["наука"],"summary":"Суть события",'
+                  '{"1":{"section":"science","hook":"discovery","score":8,"confidence":0.9,"tags":["наука"],"summary":"Суть события",'
                   '"reason":"Причина оценки","question":"Что изменилось в проекте?","missing":"","search_query":"","identity":["subject","action","episode"]}}. '
                   'identity — массив ровно из трёх непустых строк или null, не объект. '
                   'Даже для отклонённых записей заполни summary и reason. Профили: ' +
