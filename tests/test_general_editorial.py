@@ -2193,3 +2193,15 @@ def test_ready_queue_stops_writer_not_editor(desk):
                            assessments=1, batch_size=5, reviews=15, ready_limit=1, documents=docs)
     assert result['stats']['validated'] == 2 and result['stats']['reviews'] == 1
     assert list(result['skipped'].values()) == [['reserve_full']]
+
+
+def test_shortlist_reuses_minimal_assessment_without_confidence(desk):
+    from news_prototype.editorial_selection import shortlist
+    publish(desk, 'one', 'Вышла видеоигра')
+    def evaluate(*args):
+        return dict(score=9, section='games', tags=['games'], reason='Релиз', summary='Вышла игра')
+    options = dict(now=NOW, model='fixture', evaluate=evaluate)
+    first, _ = shortlist(desk, **options, budget=1)
+    again, stats = shortlist(desk, **options, budget=0)
+    assert first and again == first
+    assert stats['cached'] == 1 and not stats['attempts']

@@ -104,7 +104,7 @@ def _assessment(data):
     if not isinstance(data, dict):
         raise BatchError('assessment_shape')
     for key, maximum in [('score', 10), ('confidence', 1)]:
-        if key == 'confidence' and key not in data:
+        if key == 'confidence' and data.get(key) is None:
             continue
         if type(data.get(key)) not in (int, float) or not 0 <= data[key] <= maximum:
             raise BatchError(key)
