@@ -826,7 +826,8 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
     report = worker.trial(tmp_path, key='trial-secret' if with_key else '', confirmed=extra)
     if extra:
         assert report['gemini']['attempts'] == 1 and report['openrouter']['attempts'] == 0
-        assert report['catalog_error'] and report['gemini']['reported_tokens'] == 77
+        editorial_preview.free_catalog.assert_not_called()
+        assert 'groq' not in report and report['gemini']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
     details = json.loads((tmp_path / 'diagnostics.json').read_text())
@@ -1346,8 +1347,13 @@ def test_saved_trial_without_prompt(tmp_path, monkeypatch, capsys, multi, fields
                                      '--key-dir', str(tmp_path)] + (['--multi'] if multi else []))
     run = Mock(return_value={'result': 'collection_only'})
     monkeypatch.setattr(worker, 'trial', run)
+    if multi and 'GEMINI_KEYS' not in fields:
+        with pytest.raises(SystemExit):
+            worker.main()
+        run.assert_not_called()
+        return
     worker.main()
-    expected = {field.split('_')[0].lower(): ['private'] for field in fields} if multi else {}
+    expected = {field.split('_')[0].lower(): ['private'] for field in fields if field != 'GROQ_KEYS'} if multi else {}
     run.assert_called_once_with(tmp_path.resolve(), key='', confirmed=expected)
     assert 'private' not in capsys.readouterr().out
 

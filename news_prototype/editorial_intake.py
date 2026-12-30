@@ -10,6 +10,7 @@ from news_prototype.owner_discovery import canonical_url
 
 # Exact publisher hosts and article paths only. No shorteners or download endpoints.
 PUBLISHERS = {
+    'nsmag': ('naked-science.ru', r'/article/[\w-]+/[\w-]+/?'),
     'stopgamenews': ('stopgame.ru', r'/newsdata/\d+(?:/[\w-]+)?/?'),
     'habr_com_news': ('habr.com', r'/ru/(?:companies/[\w-]+/)?(?:news|articles)/\d+/?'),
     'igromania': ('www.igromania.ru', r'/news/\d+/[\w-]+/?'),

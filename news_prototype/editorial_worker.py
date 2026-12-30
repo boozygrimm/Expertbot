@@ -911,6 +911,11 @@ def trial(root, *, key='', model=None, confirmed=None):
     """One isolated diagnostic. No credentials on disk or shared bot configuration."""
     from collections import Counter
     import time
+    if confirmed:
+        if not confirmed.get('gemini'):
+            raise ValueError('Для multi нужны ключи Gemini; резерв вне пары отключён')
+        key, model = '', None
+        confirmed = {k: v for k, v in confirmed.items() if k in ('gemini', 'tavily')}
     started = time.monotonic()
     now = datetime.now(ZoneInfo('Asia/Novosibirsk'))
     channel = editorial_channel.settings(root)
@@ -1274,7 +1279,9 @@ def main():
                 key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
         confirmed = {}
         if args.multi:
-            fields = dict(groq='GROQ_KEYS', gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
+            if not settings.get('GEMINI_KEYS'):
+                parser.error('Для multi нужны ключи Gemini')
+            fields = dict(gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
             confirmed = {name: settings[field] for name, field in fields.items() if settings.get(field)}
         result = trial(root, key=key, confirmed=confirmed)
         print(json.dumps(result, ensure_ascii=False, indent=2))
