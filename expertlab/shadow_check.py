@@ -1,8 +1,10 @@
-"""Studio preflight: no credentials sent, no valid article or publication request."""
-import os
+"""Authenticated studio preflight. Never return credentials or channel IDs."""
+import hmac
+import json
 import urllib.request
 import urllib.error
-import stat
+
+URL = 'https://expertbot-mgiw.onrender.com/paper-shadow'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -10,30 +12,39 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def studio_key(path):
+    if path.resolve()!=path:
+        raise ValueError('path')
+    with path.open() as stream:
+        value, = [line.split('=',1)[1].strip().strip('"\'') for line in stream
+                  if line.startswith('VIDEO_WORKER_KEY=')]
+    if len(value)<24:
+        raise ValueError('worker key')
+    return hmac.digest(value.encode(), b'Expertbot/paper-shadow/receipt/v1', 'sha256').hex()
+
+
 def shadow_check(root):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     result = {}
+    try:
+        key = studio_key(root.parent/'video-prototype/.env')
+    except (OSError, ValueError):
+        return {'studio_key':False}
     for path, data in (('ready', None), ('paper-shadow', b'{}')):
         try:
             request = urllib.request.Request('https://expertbot-mgiw.onrender.com/'+path, data=data,
                                              headers={'Content-Type':'application/json'})
+            if data:
+                request.add_header('Authorization','Bearer '+key)
             with opener.open(request, timeout=8) as response:
                 result[path] = response.status
+                if data and response.status==200:
+                    info = json.loads(response.read(1024))
+                    result['trial'] = info.get('trial') is True
+                    result['storage_match'] = info.get('channel')==storage_id()
         except urllib.error.HTTPError as exc:
             result[path] = exc.code
             exc.close()
-        except OSError:
+        except (OSError, ValueError):
             result[path] = 'unreachable'
-    result['studio_key'] = bool(read_key(root))
     return result
-
-
-def read_key(root):
-    key = root/'paper-shadow.key'
-    if key.exists():
-        info = key.lstat()
-        if info.st_uid==os.getuid() and info.st_mode==stat.S_IFREG|0o600 and info.st_size<=256:
-            value = key.read_bytes().strip()
-            if value.isascii() and len(value)>=32:
-                return value.decode()
-    return ''
