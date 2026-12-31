@@ -155,12 +155,12 @@ def studio_config(root):
     return ident,name,key
 
 
-def studio_request(ident,key,command=False):
+def studio_request(ident,key,command=False,*,program=None):
     conn = http.client.HTTPSConnection('api.instabox.sh',timeout=70)
     try:
         path = '/v1/machines/'+ident
-        body = json.dumps({'argv':['/usr/bin/python3','-I','-S','-c',STORAGE if command=='storage' else INVENTORY]}) if command else None
-        conn.request('POST' if command else 'GET',path+('/exec' if command else ''),body=body,
+        body = json.dumps({'argv':['/usr/bin/python3','-I','-S','-c',program or (STORAGE if command=='storage' else INVENTORY)]}) if command or program else None
+        conn.request('POST' if body else 'GET',path+('/exec' if body else ''),body=body,
                      headers={'X-API-Key':key,'Content-Type':'application/json'})
         response = conn.getresponse()
         if response.status != 200:

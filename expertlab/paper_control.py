@@ -23,6 +23,14 @@ def relay(packet):
         digest = paper_job.fingerprint(folder.parent)
         job = (folder/'paper_job.py').read_text()
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
+    elif re.fullmatch(r'stage:[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
+        remote = (folder/'paper_receiver.py').read_text()
+        remote += '\nSOURCE='+repr(remote)
+        transport = (folder/'studio.py').read_text()+'\n'+(folder/'paper_transport.py').read_text()
+        transport += f'\nprint(json.dumps(transfer({remote!r})))'
+        program = (folder/'paper_delivery.py').read_text()
+        expected = args[2] if len(args)==3 else ''
+        task = f'deliver({args[1]!r},{args[0]!r},{expected!r},{transport!r})'
     elif len(args)==3 and args[0]=='read' and re.fullmatch('[0-9]{1,20}',args[1]):
         task = f'read_result({args[1]!r},{int(args[2])!r})'
     else:
