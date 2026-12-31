@@ -96,6 +96,37 @@ def recall(db, query, limit=5):
     return [entry(db, r[0]) for r in rows]
 
 
+def remember(db, data):
+    # A missing endpoint must roll back the new memory too.
+    related = data.get('related', [])
+    if not isinstance(related, list) or not all(isinstance(k, str) for k in related):
+        raise ValueError('Ожидается список ID')
+    key = put(db, {k: v for k, v in data.items() if k != 'related'})
+    for other in related:
+        link(db, key, other)
+    return key
+
+
+def trail(db, query):
+    """Explicit links only. Direct hits first, then shortest paths up to two hops."""
+    hits = recall(db, query)
+    queue = [(row, [row['id']]) for row in hits]
+    seen = {row['id'] for row in hits}
+    index = 0
+    while index < len(queue):
+        row, path = queue[index]
+        index += 1
+        yield dict(memory=row, path=path, match='text' if len(path)==1 else 'link')
+        if len(path) == 3:
+            continue
+        for other in row['related']:
+            if len(queue) >= 12:
+                break
+            if other not in seen:
+                seen.add(other)
+                queue.append((entry(db, other), path + [other]))
+
+
 def forget(db, key):
     entry(db, key)
     db.execute('INSERT INTO excluded VALUES (?)', (key,))
@@ -215,19 +246,24 @@ def main():
         cmd.add_argument('id')
         if name == 'link':
             cmd.add_argument('other')
-    cmds.add_parser('recall').add_argument('query')
+    for name in ('recall', 'trail'):
+        cmds.add_parser(name).add_argument('query')
     args = parser.parse_args()
     action = args.action
     os.umask(0o077)
     with closing(connect(args.root)) as db, db:
         if action == 'remember':
-            emit(put(db, json.load(sys.stdin)))
+            key = remember(db, json.load(sys.stdin))
+            db.commit()
+            emit(key)
         elif action == 'replace':
             put(db, json.load(sys.stdin), args.id, edit=True)
         elif action == 'show':
             emit(entry(db, args.id))
-        elif action == 'recall':
-            for row in recall(db, args.query):
+        elif action in ('recall', 'trail'):
+            db.execute('BEGIN')
+            search = trail if action == 'trail' else recall
+            for row in search(db, args.query):
                 emit(row)
         elif action == 'link':
             link(db, args.id, args.other)
