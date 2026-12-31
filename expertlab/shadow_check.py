@@ -30,7 +30,7 @@ def shadow_check(root):
         key = studio_key(root.parent/'video-prototype/.env')
     except (OSError, ValueError):
         return {'studio_key':False}
-    for path, data in (('ready', None), ('paper-shadow', b'{}')):
+    for path, data in (('ready', None), ('paper-shadow', json.dumps({'probe':storage_id()}).encode())):
         try:
             request = urllib.request.Request('https://expertbot-mgiw.onrender.com/'+path, data=data,
                                              headers={'Content-Type':'application/json'})

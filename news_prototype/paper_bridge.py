@@ -14,16 +14,42 @@ def receipt_key(worker_key):
 
 def configuration():
     try:
-        channel = int(os.getenv('STORAGE_CHANNEL_ID', ''))
-        if channel<0:
+        raw = os.getenv('STORAGE_CHANNEL_ID', '').strip()
+        channel = int(raw) if raw else None
+        if channel is None or channel<0:
             return receipt_key(os.getenv('BENDER_WORKER_KEY', '')), channel
     except ValueError:
         return None
 
 
-def receiver(collection, key, channel):
+async def bind_storage(collection, candidate, get_chat):
+    from news_prototype.paper_shadow import KEY, mutate
+    if type(candidate)!=int or not -(2**52)<candidate<0:
+        raise ValueError('channel')
+    doc = await collection.find_one({'_id':KEY}, {'storage':1}) or {}
+    if doc.get('storage') not in (None, candidate):
+        raise ValueError('storage changed')
+    chat = await get_chat(candidate)
+    if (chat.id!=candidate or chat.type!='channel' or chat.username or chat.active_usernames
+            or chat.has_protected_content or ' '.join((chat.title or '').casefold().split())!='круги бендера'):
+        raise ValueError('storage identity')
+    if doc.get('storage')==candidate:
+        return candidate
+
+    def pin(current):
+        if current.get('storage') not in (None, candidate) or any(
+                item['channel']!=candidate for item in current['items']):
+            return False
+        current['storage'] = candidate
+        return True
+    if not await mutate(collection, pin):
+        raise ValueError('storage mismatch')
+    return candidate
+
+
+def receiver(collection, key, channel, get_chat=None):
     from aiohttp import web
-    if len(key)<32 or not key.isascii() or channel>=0:
+    if len(key)<32 or not key.isascii() or (channel is not None and channel>=0):
         raise ValueError('shadow configuration')
 
     async def receive(request):
@@ -34,16 +60,27 @@ def receiver(collection, key, channel):
             raise web.HTTPBadRequest()
         try:
             data = await request.json()
+            bound = channel
+            if isinstance(data, dict) and set(data)=={'probe'}:
+                if bound is not None and data['probe']!=bound:
+                    raise ValueError
+                bound = await bind_storage(collection, data['probe'], get_chat)
+                data = {}
+            if bound is None:
+                config = await collection.find_one({'_id':KEY}, {'storage':1}) or {}
+                bound = config.get('storage')
+                if bound is None:
+                    raise web.HTTPConflict()
             if data=={}:
                 doc = await collection.find_one({'_id':KEY}, {'trial':1}) or {}
-                return web.json_response({'trial':doc.get('trial') is True, 'channel':channel})
+                return web.json_response({'trial':doc.get('trial') is True, 'channel':bound})
             if not isinstance(data, dict) or set(data) not in (
                     {'event','version'}, {'event','version','channel','message','due','expires','topic','score'}):
                 raise ValueError
             if 'message' in data:
-                if data['channel']!=channel or data['message'] is None:
+                if data['channel']!=bound or data['message'] is None:
                     raise ValueError
-                data['channel'] = channel
+                data['channel'] = bound
             accepted = await revise(collection, now=int(time.time()), **data)
         except (ValueError, TypeError, OverflowError):
             raise web.HTTPBadRequest() from None

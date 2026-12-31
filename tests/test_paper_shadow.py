@@ -56,3 +56,19 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         doc = await self.c.find_one({'_id':KEY})
         self.assertEqual(doc['probe'], 'unconfirmed')
         self.assertEqual(doc['items'][0]['state'], 'expired')
+
+    async def test_pin_verified_storage_without_enabling_trial(self):
+        from types import SimpleNamespace
+        from news_prototype.paper_bridge import bind_storage
+        await control(self.c, 'studio')
+        chat = SimpleNamespace(id=-321, type='channel', title='Круги Бендера', username='public',
+                               active_usernames=[], has_protected_content=False)
+        get_chat = AsyncMock(return_value=chat)
+        with self.assertRaises(ValueError):
+            await bind_storage(self.c, -321, get_chat)
+        chat.username = None
+        self.assertEqual(await bind_storage(self.c, -321, get_chat), -321)
+        chat.id = -322
+        with self.assertRaises(ValueError):
+            await bind_storage(self.c, -322, get_chat)
+        self.assertFalse(await self.put(1))
