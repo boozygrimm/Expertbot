@@ -48,6 +48,11 @@ def report(number, expected=None, probe=False):
         raise ValueError('SHA запуска не совпадает с ожидаемым')
     result = run['conclusion'] or run['status']
     print(f"#{number} {sha} | {result}")
+    notebook = run.get('path') == '.github/workflows/expertlab-verify.yml'
+    if notebook and (run.get('head_branch') != 'main' or run.get('event') != 'workflow_dispatch'):
+        raise ValueError('Неожиданный источник проверки журнала')
+    kind = 'notebook' if notebook else 'hosted'
+    name = 'ExpertLab / verify' if notebook else 'ExpertLab / probe'
     verified = False
     for attempt in range(1, run['run_attempt'] + 1):
         print(f'Попытка {attempt}')
@@ -56,7 +61,7 @@ def report(number, expected=None, probe=False):
             if state == 'skipped':
                 continue
             print(f"  {state}: {text(job['name'])}")
-            is_probe = job['name'] == 'ExpertLab / probe' and state == 'success'
+            is_probe = job['name'] == name and state == 'success'
             is_status = run.get('path') == '.github/workflows/expertlab-status.yml' and state == 'success'
             if not (is_probe or is_status) and state not in ('failure', 'timed_out', 'cancelled'):
                 continue
@@ -64,9 +69,9 @@ def report(number, expected=None, probe=False):
             for item in pages(f'check-runs/{check}/annotations'):
                 print('    |', text(item['message']))
                 if (is_probe and attempt == run['run_attempt'] and item['annotation_level'] == 'notice'
-                        and item['message'] == f'expertlab-v1 hosted {sha} {number} {attempt}'):
+                        and item['message'] == f'expertlab-v1 {kind} {sha} {number} {attempt}'):
                     verified = True
-    if probe and not verified:
+    if (probe or notebook) and not verified:
         raise ValueError('Нет подтверждения ExpertLab для последней попытки')
     return 0 if result == 'success' else 1
 
