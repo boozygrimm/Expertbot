@@ -39,7 +39,7 @@ def trial(out):
             posts = p.preview(db,1,now=now,day=now.date(),slot='morning',model=client(p.FLASH),prepared=games,documents=docs,dossiers=extras,reviews=1)['posts']
             if posts:
                 (out/'1.txt').write_text(posts[0]['story'])
-        return dict(stage='done',correct_lead_and_groups=check,remaining=len(merged),pages=len(posts),calls=dict(Counter(i['stage'] for i in meter)))
+        return dict(stage='done',correct_lead_and_groups=check,remaining=len(merged),kept=[int(g["event_id"][0])+1 for g in merged],pages=len(posts),calls=dict(Counter(i['stage'] for i in meter)))
 
 
 out = Path(sys.argv[1])
