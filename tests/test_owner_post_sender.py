@@ -252,7 +252,7 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(panel, 'db', self.fake_db):
             text, markup = await panel.home_content()
-        self.assertIn('Сообщение в чат', text)
+        self.assertNotIn('Сообщение в чат', text)
         buttons = [b for row in markup.inline_keyboard for b in row]
         self.assertTrue(any(b.callback_data == 'ovideo:open' and 'Сообщение в чат' in b.text for b in buttons))
         self.assertFalse(any(b.callback_data == 'opost:open' for b in buttons))

@@ -41,11 +41,11 @@ async def home_content():
     await owner_preferences.migrate(db.settings)
     unread = await db.db.user_feedback.count_documents({'reviewed': {'$ne': True}})
     from handlers.news_owner_panel import paper_summary
-    summary = await paper_summary()
+    summary = await paper_summary(db.db)
     text = '🎛 Пульт владельца\n\n🦈 Алкокула · ' + summary
     feedback = f'💬 Отзывы · {unread}' if unread else '💬 Отзывы'
     return text, compact_menu([
-        [('📰 Новости', 'owner_panel:news'), ('✉️ Написать в чат', 'ovideo:open')],
+        [('📰 Новости', 'owner_panel:news'), ('✉️ Сообщение в чат', 'ovideo:open')],
         [('🎮 RAID', 'owner_panel:raid_stats'), ('❄️ Снежки', 'snowball_owner:home')],
         [('👥 Группы', 'owner_panel:group_menu'), ('🎨 Медиа', 'owner_panel:media')],
         [(feedback, 'fb_owner:home'), ('📊 Статус', 'owner_panel:status')],

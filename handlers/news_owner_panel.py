@@ -64,9 +64,9 @@ def stock_lines(doc, now, detail=False):
     return '\n'.join(lines)
 
 
-async def paper_summary():
+async def paper_summary(database):
     from news_prototype.paper_shadow import KEY
-    doc = await db.db.paper_shadow.find_one({'_id':KEY}) or {}
+    doc = await database.paper_shadow.find_one({'_id':KEY}) or {}
     return stock_lines(doc, datetime.now(timezone.utc).timestamp())
 
 
@@ -74,7 +74,7 @@ async def panel_content():
     await owner_trial.migrate_panel_defaults(db.db)
     drafts = await owner_trial.drafts_enabled(db.db)
     daily = await owner_daily.enabled(db.db)
-    text = '📰 Новости\n\n🦈 Алкокула · ' + await paper_summary()
+    text = '📰 Новости\n\n🦈 Алкокула · ' + await paper_summary(db.db)
     rss = '🟢' if daily else '⚪'
     scripts = '🟢' if drafts else '⚪'
     return text, compact_menu([
