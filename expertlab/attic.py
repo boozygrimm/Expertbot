@@ -1,0 +1,195 @@
+"""Private, offline memory. JSON in/out; no model, network or shell."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import uuid
+
+
+FIELDS = ('source', 'episode', 'quote', 'reflection', 'question')
+SCHEMA = '''
+CREATE TABLE IF NOT EXISTS memories (
+ seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL, recorded TEXT NOT NULL, source TEXT NOT NULL, episode TEXT NOT NULL,
+ quote TEXT NOT NULL, reflection TEXT NOT NULL, question TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS excluded (id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS links (
+ a TEXT REFERENCES memories(id) ON DELETE CASCADE, b TEXT REFERENCES memories(id) ON DELETE CASCADE,
+ PRIMARY KEY(a,b), CHECK(a<b));
+CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(body, tokenize='unicode61');
+'''
+
+
+def connect(root):
+    directory = root / '.attic'
+    if directory.is_symlink():
+        raise ValueError('Ссылка вместо каталога памяти')
+    directory.mkdir(mode=0o700, exist_ok=True)
+    path = directory / 'memory.sqlite'
+    if path.is_symlink() or directory.stat().st_mode & 0o077:
+        raise ValueError('Нужен закрытый каталог .attic без ссылок')
+    path.touch(mode=0o600, exist_ok=True)
+    if path.stat().st_mode & 0o077:
+        raise ValueError('Нужны права 0600 для базы')
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.execute('PRAGMA foreign_keys=ON')
+    db.execute('PRAGMA secure_delete=ON')
+    db.executescript(SCHEMA)
+    return db
+
+
+def words(text):
+    return re.findall(r'[^\W_]+', text.casefold().replace('ё', 'е'))
+
+
+def put(db, data, key=None, recorded=None, edit=False):
+    if not isinstance(data, dict) or data.keys() - set(FIELDS):
+        raise ValueError('Неизвестные поля записи')
+    values = [data.get(f, '') for f in FIELDS]
+    if not all(isinstance(v, str) for v in values) or not values[0].strip() or not any(v.strip() for v in values[1:]):
+        raise ValueError('Нужны источник и хотя бы одно текстовое поле')
+    if key is None:
+        key = uuid.uuid4().hex
+        recorded = datetime.now(timezone.utc).isoformat()
+    if not re.fullmatch('[a-f0-9]{32}', key):
+        raise ValueError('Неверный ID')
+    if edit:
+        old = db.execute('SELECT rowid FROM memories WHERE id=?', (key,)).fetchone()
+        if not old:
+            raise ValueError('Нет такой записи')
+        rowid = old[0]
+        db.execute('UPDATE memories SET source=?,episode=?,quote=?,reflection=?,question=? WHERE id=?', (*values,key))
+        db.execute('DELETE FROM words WHERE rowid=?', (rowid,))
+    else:
+        datetime.fromisoformat(recorded)
+        rowid = db.execute('INSERT INTO memories(id,recorded,source,episode,quote,reflection,question) VALUES (?,?,?,?,?,?,?)', (key, recorded, *values)).lastrowid
+    db.execute('INSERT INTO words(rowid,body) VALUES(?,?)', (rowid, ' '.join(words(' '.join(values)))))
+    return key
+
+
+def link(db, a, b):
+    db.execute('INSERT INTO links VALUES (?,?) ON CONFLICT DO NOTHING', sorted((a,b)))
+
+
+def entry(db, key):
+    row = db.execute('SELECT id,recorded,source,episode,quote,reflection,question FROM memories WHERE id=?', (key,)).fetchone()
+    if row is None:
+        raise ValueError('Нет такой записи')
+    related = db.execute('SELECT b FROM links WHERE a=? UNION SELECT a FROM links WHERE b=?', (key,key))
+    return dict(row, related=[r[0] for r in related])
+
+
+def recall(db, query, limit=5):
+    # Prefix matching for inflected words; never interpret user input as FTS syntax.
+    terms = list(dict.fromkeys(words(query)))
+    if not terms:
+        raise ValueError('Нужны слова для поиска')
+    match = ' OR '.join('"'+t+'"*' for t in terms)
+    rows = db.execute('''SELECT m.id FROM words JOIN memories m ON m.rowid=words.rowid
+                         WHERE words MATCH ? ORDER BY rank, recorded DESC, m.id LIMIT ?''', (match, limit))
+    return [entry(db, r[0]) for r in rows]
+
+
+def forget(db, key):
+    if uuid.UUID(entry(db, key)['id']).version == 5:
+        db.execute('INSERT INTO excluded VALUES (?)', (key,))
+    db.execute('DELETE FROM words WHERE rowid=(SELECT rowid FROM memories WHERE id=?)', (key,))
+    db.execute('DELETE FROM memories WHERE id=?', (key,))
+    db.execute("INSERT INTO words(words) VALUES('optimize')")
+
+
+def sync(db, root):
+    folder = root/'research'
+    if not folder.is_dir() or folder.is_symlink():
+        raise ValueError('Нет каталога журнала')
+    count = 0
+    for path in sorted(folder.glob('*.json')):
+        if not path.is_file() or path.is_symlink():
+            raise ValueError('Нужен обычный файл журнала')
+        item = json.loads(path.read_text(encoding='utf8'))
+        if item['id'] != path.stem:
+            raise ValueError('ID журнала не совпадает')
+        key = uuid.uuid5(uuid.NAMESPACE_URL, 'expertlab:workshop:'+item['id']).hex
+        if db.execute('SELECT 1 FROM memories WHERE id=? UNION SELECT 1 FROM excluded WHERE id=?',(key,key)).fetchone():
+            continue
+        put(db, dict(source='workshop:'+item['id'], question=item['question'],
+                     episode=f"{item['project']} {item['sha']} {item['outcome']}: {item['finding']}",
+                     reflection=item['next_step']), key, item['recorded'])
+        count += 1
+    return count
+
+
+def restore(db, lines):
+    if db.execute('SELECT 1 FROM memories UNION SELECT 1 FROM excluded LIMIT 1').fetchone():
+        raise ValueError('Восстановление только в пустую базу')
+    edges = []
+    for line in lines:
+        data = json.loads(line)
+        if set(data) == {'excluded'} and re.fullmatch('[a-f0-9]{32}', data['excluded']):
+            db.execute('INSERT INTO excluded VALUES (?)', (data['excluded'],))
+            continue
+        key = data.pop('id')
+        related = data.pop('related')
+        if not isinstance(related, list):
+            raise ValueError('Неверный список связей')
+        edges.extend((key, other) for other in related)
+        recorded = data.pop('recorded')
+        put(db, data, key, recorded)
+    for pair in edges:
+        link(db, *pair)
+
+
+def emit(value):
+    print(json.dumps(value, ensure_ascii=False))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, required=True)
+    cmds = parser.add_subparsers(dest='action', required=True)
+    for name in ('remember','sync','export','restore'):
+        cmds.add_parser(name)
+    for name in ('show','replace','forget','link'):
+        cmd = cmds.add_parser(name)
+        cmd.add_argument('id')
+        if name == 'link':
+            cmd.add_argument('other')
+    cmds.add_parser('recall').add_argument('query')
+    args = parser.parse_args()
+    action = args.action
+    os.umask(0o077)
+    with closing(connect(args.root)) as db, db:
+        if action == 'remember':
+            emit(put(db, json.load(sys.stdin)))
+        elif action == 'replace':
+            put(db, json.load(sys.stdin), args.id, edit=True)
+        elif action == 'show':
+            emit(entry(db, args.id))
+        elif action == 'recall':
+            for row in recall(db, args.query):
+                emit(row)
+        elif action == 'link':
+            link(db, args.id, args.other)
+        elif action == 'forget':
+            forget(db, args.id)
+        elif action == 'sync':
+            emit({'added': sync(db, args.root)})
+        elif action == 'export':
+            for row in db.execute('SELECT id FROM memories ORDER BY recorded,id'):
+                emit(entry(db, row[0]))
+            for row in db.execute('SELECT id FROM excluded ORDER BY id'):
+                emit({'excluded': row[0]})
+        elif action == 'restore':
+            restore(db, sys.stdin)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
+        sys.exit(f'Чердак: {exc}')

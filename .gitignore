@@ -32,3 +32,7 @@ design/**/*.gif
 # напрямую (assets/*.webp) и пересобирает их из assets/*.png — им нужно быть в git.
 !design/mockups/picnic/placement_tool/assets/*.png
 !design/mockups/picnic/placement_tool/assets/*.webp
+
+# ExpertLab local memory and private transfers
+.attic/
+*.attic.jsonl
