@@ -32,6 +32,7 @@ class Artist:
     def __init__(self, root):
         self.enabled = os.getenv('NEWS_ART_ROOT') == str(root.resolve())
         self.folder = root.parent / 'illustrations' / 'events'
+        self.reason = 'not_configured'
         self.calls = 0
         self.root = root.parent
 
@@ -52,18 +53,24 @@ class Artist:
     async def draw(self, post):
         if not self.enabled:
             return ''
+        self.reason = 'cached'
         digest = sha256(post['event'].encode()).hexdigest()
         target = self.folder / (digest + '.jpg')
         if target.exists():
             return base64.b64encode(target.read_bytes()).decode('ascii')
         scene = post.get('scene')
         if not isinstance(scene, str) or not 12 <= len(scene.strip()) <= 600 or '://' in scene:
+            self.reason = 'invalid_scene' if scene else 'missing_scene'
             return ''
         # Charge before I/O, including timeouts. Reserve ~90% of Free for other consumers.
         day = self.folder / datetime.now(timezone.utc).date().isoformat()
         day.mkdir(mode=0o700, parents=True, exist_ok=True)
         attempt = day / digest
-        if attempt.exists() or len(list(day.iterdir())) >= 9:
+        if attempt.exists():
+            self.reason = 'already_attempted'
+            return ''
+        if len(list(day.iterdir())) >= 9:
+            self.reason = 'daily_limit'
             return ''
         role = int(digest[:8], 16) % 10
         reference = AVATAR.read_bytes() if role < 3 else None
@@ -73,13 +80,16 @@ class Artist:
                        'Adapt his outfit to the setting. Keep the main action visible.')
         credentials, pause = self.select_account(day)
         if not credentials:
+            self.reason = 'no_available_account'
             return ''
         attempt.touch(exist_ok=False)
+        self.reason = 'generated'
         self.calls += 1
         try:
             raw = await image_providers.fetch_cloudflare(prompt, reference=reference, credentials=credentials)
         except image_providers.ImageProviderError as exc:
             if str(exc).startswith(('HTTP 429 category=http_availability ', 'HTTP 401 category=http_availability ')):
+                self.reason = 'http_'+str(exc).split()[1]
                 pause.touch()
                 print('Cloudflare: пауза аккаунта до следующих суток UTC, без повтора рисунка.')
                 return ''

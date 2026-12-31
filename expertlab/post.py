@@ -62,7 +62,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['trail','show','remember','studio','storage','paper','resume'])
+    parser.add_argument('action',choices=['trail','show','remember','studio','storage','paper','rollback','resume'])
     parser.add_argument('operation',nargs='?')
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
@@ -77,6 +77,8 @@ def main():
         data = args.operation
         if not re.fullmatch(r'prepare|multi|study|heroes|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
+    elif args.action=='rollback':
+        data = 'preprod1'
     elif args.action in ('studio','storage'):
         data = 'storage' if args.action=='storage' else 'inventory'
         args.action = 'studio'

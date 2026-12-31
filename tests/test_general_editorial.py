@@ -1950,6 +1950,7 @@ async def test_artist_budget_and_cache(tmp_path, monkeypatch):
     for i in range(8):
         assert await artist.draw(dict(post, event=str(i)))
     assert not await artist.draw(dict(post, event='last'))
+    assert artist.reason == 'daily_limit'
     assert fetch.await_count == 9
     assert [c.kwargs['credentials'][1] for c in fetch.await_args_list[:3]] == ['first', 'second', 'first']
 
