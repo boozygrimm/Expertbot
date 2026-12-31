@@ -25,10 +25,17 @@ def relay(packet):
         if args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
-    elif args in (['install'],['start-alcocoola'],['duty'],['pause'],['shadow-check'],['mirror']):
+    elif args in (['install'],['start-alcocoola'],['duty'],['pause'],['shadow-check'],['mirror'],['courier']):
         digest = paper_job.fingerprint(folder.parent)
         remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
-        if args==['mirror']:
+        if args==['courier']:
+            shared = (folder/'warehouse.py').read_text()+'\n'+(folder/'shadow_check.py').read_text()
+            files = {name:(folder.parent/'news_prototype'/name).read_text()
+                     for name in ('paper_bridge.py','paper_handoff.py')}
+            files['courier.py'] = shared+'\n'+(folder/'courier.py').read_text()
+            remote = shared+'\n'+(folder/'courier_install.py').read_text()
+            remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),{files!r},{sha!r})))"
+        elif args==['mirror']:
             remote = mirror_source(folder)
         elif args==['shadow-check']:
             remote += '\n'+(folder/'warehouse.py').read_text()
@@ -73,7 +80,7 @@ import hashlib
     else:
         raise ValueError('invalid operation')
     code = program + f'\nos.umask(0o077)\nprint(json.dumps({task},ensure_ascii=False))'
-    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','pause','shadow-check','mirror'))
+    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','pause','shadow-check','mirror','courier'))
     encoded = letter.encrypt(item['reply'],dict(request=hashlib.sha256(packet.encode()).hexdigest(),
                                                rows=[json.loads(output)]))
     letter.publish('reply',encoded)

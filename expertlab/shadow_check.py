@@ -12,7 +12,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def studio_key(path):
+def studio_key(path, purpose=b'Expertbot/paper-shadow/receipt/v1'):
     if path.resolve()!=path:
         raise ValueError('path')
     with path.open() as stream:
@@ -20,7 +20,7 @@ def studio_key(path):
                   if line.startswith('VIDEO_WORKER_KEY=')]
     if len(value)<24:
         raise ValueError('worker key')
-    return hmac.digest(value.encode(), b'Expertbot/paper-shadow/receipt/v1', 'sha256').hex()
+    return hmac.digest(value.encode(), purpose, 'sha256').hex()
 
 
 def shadow_check(root):

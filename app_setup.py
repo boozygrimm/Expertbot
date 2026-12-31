@@ -371,6 +371,8 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
     credentials = configuration()
     if credentials:
         app.router.add_post('/paper-shadow', receiver(db.db.paper_shadow, *credentials, get_chat=bot.get_chat))
+        from news_prototype.paper_dispatch import endpoint
+        app.router.add_post("/paper-delivery", endpoint(db.db.paper_shadow, os.environ["BENDER_WORKER_KEY"]))
     register_snowball_routes(app, db)
     runner = web.AppRunner(app)
     await runner.setup()
