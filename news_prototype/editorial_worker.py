@@ -22,7 +22,7 @@ from news_prototype import article_fetch, editorial_preview, editorial_store, ge
 from news_prototype.owner_discovery import canonical_url
 from news_prototype import general_sources, editorial_selection, editorial_intake
 
-from news_prototype import editorial_scout, editorial_comments, editorial_reserve
+from news_prototype import editorial_scout, editorial_comments, editorial_reserve, editorial_meeting
 from news_prototype.editorial_bridge import (packet, _validate_packet, read_tone, preview_app, panel_diagnostics,
     panel_paper, panel_tone, read_preview, write_json)
 
@@ -722,7 +722,7 @@ def _limits(value):
     return {int(k): v for k, v in value.items()}
 
 
-def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None, direct=None, search=None):
+def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None, direct=None, search=None, meeting_keys=None):
     """Paths and limits are local operator settings, never provided by HTTP."""
     path = root / 'editorial.db'
     def paused():
@@ -888,9 +888,41 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             cache_path = root / 'review-cache.json'
             cache = _load(cache_path) if cache_path.is_file() else {}
             blocked, history = channel_memory(root) if 'channel' in config else ((), ())
+            prepared = _load(root / 'selection.json') if scout else None
+            folded = {}
+            # Reader trial only. Never rewrite an active queue or change automatic refill.
+            if prepared and config.get('ready_limit') is None and meeting_keys is not None and 'gemini' in clients:
+                memory = []
+                queue = root/'hourly.json'
+                if queue.is_file():
+                    current = _load(queue)
+                    if current.get('automatic') and current.get('day') == config['day']:
+                        for slot_data in current['slots']:
+                            item = slot_data['item']
+                            blocks = item.get('rich_message',{}).get('blocks',[])
+                            if blocks:
+                                memory.append(dict(status='queued',headline=blocks[0]['text'][:180]))
+                memory.extend(dict(status='sent',day=h['day'],headline=h['headline'][:180]) for h in history[:40])
+                memory = [dict(h,id=i) for i,h in enumerate(memory,1)]
+                prepared = [g for g in prepared if g['event_id'] not in blocked]
+                planner = editorial_preview.FreeModel(db, key=meeting_keys, model=gemini['model'],
+                    limits=limits, provider='gemini', confirmed=True, gemini=gemini)
+                planner.paused, planner.meter = paused, meter
+                try:
+                    prepared, extras, folded = editorial_meeting.meeting(db,prepared, docs, extras, memory,
+                        planner, editorial_preview.RULES, lambda g, d: editorial_preview.source_problem(db, g, d))
+                except (ValueError, TypeError, KeyError, OSError):
+                    # No partial plan on provider errors, conflicting groups or invalid indices.
+                    reasons_meeting = 'fallback'
+                else:
+                    reasons_meeting = 'ok'
+            else:
+                reasons_meeting = 'off'
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
-                prepared=_load(root / 'selection.json') if scout else None, ready_limit=config.get('ready_limit'),
+                prepared=prepared, ready_limit=config.get('ready_limit'),
                 tone=read_tone(root), batch_size=route.get('pack', 5), reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            result['skipped'].update(folded)
+            result['stats']['meeting_'+reasons_meeting] = 1
             if 'channel' in config:
                 intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
                 rows = []
@@ -1027,7 +1059,8 @@ def trial(root, *, key='', model=None, confirmed=None, ready_limit=None):
                 print('→', action, flush=True)
                 phase_start = time.monotonic()
                 result = run_job(action, root, settings, network=True, trial_key=pool,
-                                 meter=report['model_calls'], direct={'gemini': writer} if writer and action == 'preview' else direct, search=search)
+                                 meter=report['model_calls'], direct={'gemini': writer} if writer and action == 'preview' else direct, search=search,
+                                 meeting_keys=direct.get('gemini') if action == 'preview' else None)
                 report.setdefault('stage_seconds', {})[action] = round(time.monotonic() - phase_start, 2)
                 if action == 'collect':
                     sources = feeds = result['sources']

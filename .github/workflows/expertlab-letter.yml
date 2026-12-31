@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       letter:
-        description: CMS base64 only; empty for public address
+        description: CMS or fixed paper job; empty for public address
         required: false
         type: string
 permissions:
@@ -22,7 +22,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: expertlab
+          sparse-checkout: |
+            expertlab
+            handlers
+            news_prototype
       - name: Handle encrypted notebook request or initialize public address
         env:
           LETTER: ${{ inputs.letter }}

@@ -1,5 +1,6 @@
 """One-shot client for non-sensitive ExpertLab project notes. Never redispatch on failure."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,12 @@ def send(home, action, data):
     sha = report.get('commits/main')['sha']
     cert = Path(__file__).with_name('letter-public.pem').read_text(encoding='ascii')
     msg = dict(action=action,data=data,reply=letter.identity(home),sent=int(time.time()),nonce=os.urandom(16).hex())
-    packet = letter.encrypt(cert,msg)
+    if action=='paper':
+        # No secrets here: only a fixed operation, expected revision and public reply certificate.
+        payload = dict(operation=data,sha=sha,reply=msg['reply'])
+        packet = 'paper:'+base64.b64encode(json.dumps(payload).encode()).decode()
+    else:
+        packet = letter.encrypt(cert,msg)
     if len(packet)>8192:
         raise ValueError('oversized letter')
     (home/'request').write_text(packet)
@@ -56,7 +62,8 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['trail','show','remember','studio','storage','resume'])
+    parser.add_argument('action',choices=['trail','show','remember','studio','storage','paper','resume'])
+    parser.add_argument('operation',nargs='?')
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
     if args.action == 'resume':
@@ -66,7 +73,11 @@ def main():
         return
     if args.home:
         parser.error('--home only for resume')
-    if args.action in ('studio','storage'):
+    if args.action == 'paper':
+        data = args.operation
+        if not re.fullmatch(r'prepare|multi|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
+            parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
+    elif args.action in ('studio','storage'):
         data = 'storage' if args.action=='storage' else 'inventory'
         args.action = 'studio'
     else:

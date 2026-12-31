@@ -378,7 +378,7 @@ class FreeModel:
 
     def _request(self, stage, instruction, data, key_number, key, account, plain):
         import requests
-        output = {'assess': 600, 'batch': 3000, 'review': 2500}[stage]
+        output = {'assess': 600, 'batch': 3000, 'meeting': 1800, 'review': 2500}[stage]
         if stage == 'batch' and len(data.get('entries', {})) > 5:
             output = 600 * len(data['entries'])
         if self.model == FLASH and stage == 'review':
@@ -601,6 +601,8 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     # Prefer the original article over its own Telegram teaser.
     mirrors = {m for doc in docs.values() for m in doc.get('mirrors', ())}
     refs = sorted(docs, key=lambda r: (r in mirrors, r))
+    if 'lead_refs' in group:
+        refs.sort(key=lambda r: (r in group['background'], r not in group['lead_refs']))
     numbered = {str(i): ref for i, ref in enumerate(refs, 1)}
     fields = ('url', 'author', 'published_at', 'text', 'primary', 'origin')
     data = {'documents': {i: {k: docs[ref][k] for k in fields} for i, ref in numbered.items()},
@@ -648,6 +650,17 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         'не подменяй назначение продукта эффектной демонстрацией. '
         'Используй только подтверждённый документами контекст. Если есть только анонс без сути, '
         'верни {}. Отсутствие деталей в досье не означает, что авторы их скрыли или не опубликовали.')
+    if 'lead_refs' in group:
+        for number, ref in numbered.items():
+            data['documents'][number]['role'] = ('background' if ref in group['background'] else
+                                                 'lead' if ref in group['lead_refs'] else 'context')
+        prompt += (' Повод - lead. Напиши одну историю, объедини детали без повторов. '
+                   'background - только предыстория. Даты, условия участия и требования бери для текущего '
+                   'события, не переноси их со старых этапов. Дата обнаружения не дата события.')
+    if group.get('followup'):
+        data['prior_headline'] = group['followup']
+        prompt += (' В центре - что нового. prior_headline нужен только для ориентации, не источник фактов. '
+                   'Не называй материал из очереди уже опубликованным.')
     comments = [c for ref in refs for c in docs[ref].get('discussion', [])]
     if comments:
         data['discussion'] = comments[:5]

@@ -2205,3 +2205,56 @@ def test_shortlist_reuses_minimal_assessment_without_confidence(desk):
     again, stats = shortlist(desk, **options, budget=0)
     assert first and again == first
     assert stats['cached'] == 1 and not stats['attempts']
+
+
+@pytest.mark.asyncio
+async def test_meeting_heroes_one_article_with_background(desk, tmp_path, monkeypatch):
+    from news_prototype import editorial_preview as paper, editorial_meeting as meeting, editorial_store
+    from unittest.mock import Mock
+    groups, docs = [], {}
+    for n, (url, title) in enumerate([
+        ('https://store.steampowered.com/app/3809850/', 'Heroes of Might and Magic III Remake'),
+        ('https://t.me/rozetked/28450', 'Герои III: второй сетевой тест 23–24 января'),
+        ('https://ixbt.games/news/old', 'Регистрация на тестирование 15 октября')]):
+        ref = editorial_store.record_publication(desk,dict(source_id='wire', url=url,title=title,
+                                                 published_at=NOW.isoformat()),observed_at=NOW)
+        docs[ref] = dict(url=url,origin=url,author='Источник',text=title,primary=True,full_text=True,
+                         published_at=NOW.isoformat(timespec='microseconds'))
+        groups.append(dict(event_id=str(n)*64,topic='games',score=8,reports=[dict(revision=ref,summary=title)]))
+    steam, news, old = docs
+    planner = Mock(return_value={'stories':[dict(lead=2,background=[1])]})
+    groups, extras, skipped = meeting.meeting(desk,groups[:2],docs,{steam:{steam:docs[steam],old:docs[old]}},
+        [],planner,paper.RULES,lambda g,d:paper.source_problem(desk,g,d))
+    assert len(skipped)==1 and len(groups)==1 and planner.call_count==1
+    writer = Mock(model='fixture',writer='fixture',stopped=False,
+                  return_value=dict(headline='Ещё один ход',body='Второй сетевой тест пройдёт 23–24 января.'))
+    result = paper.preview(desk,123,now=NOW,day=NOW.date(),slot='morning',model=writer,
+                           prepared=groups,documents=docs,dossiers=extras,reviews=3)
+    assert len(result['posts']) == writer.call_count == 1
+    assert result['posts'][0]['refs'][0] == news
+    assert set(result['posts'][0]['refs']) == set(docs)
+    brief = writer.call_args.args[2]
+    assert 'второй сетевой тест' in brief['assignment']['occasion']
+    assert [d['role'] for d in brief['documents'].values()] == ['lead','background','background']
+
+    from news_prototype import editorial_channel as channel
+    from unittest.mock import AsyncMock
+    picture = AsyncMock(return_value=('', 'none'))
+    monkeypatch.setattr(channel, 'picture', picture)
+    await channel.render(tmp_path, result['posts'], {}, NOW, channel.DEFAULTS | {'images':'off'}, lambda: False)
+    picture.assert_awaited_once()
+
+
+def test_meeting_independent_updates_and_conflicts():
+    from news_prototype.editorial_meeting import plan
+    groups = [dict(event_id=str(i),reports=[dict(revision=str(i))]) for i in range(3)]
+    memory = [dict(status='queued',headline='Тест'),dict(status='sent',headline='Анонс')]
+    def run(answer):
+        return plan(groups,[{str(i):{}} for i in range(3)],memory,answer,lambda g,d:None)
+    assert run({}) == ({},{},{})
+    changes,_,skip = run(dict(repeat=[[1,1]],update=[[2,2]]))
+    assert changes[1]['followup']==memory[1] and skip=={0:'already_covered'}
+    for invalid in [dict(stories=[dict(lead=1,same=[2]),dict(lead=2,same=[3])]),
+                    dict(repeat=[[1,0]]),dict(update=[[True,2]]),dict(stories=[dict(lead=3,background=[4])])]:
+        with pytest.raises(ValueError):
+            run(invalid)

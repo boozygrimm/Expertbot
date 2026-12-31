@@ -215,7 +215,12 @@ def main():
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
     if args.action == 'relay':
-        relay(os.environ['LETTER'])
+        raw = os.environ['LETTER']
+        if raw.startswith('paper:'):
+            from paper_control import relay as paper_relay
+            paper_relay(raw)
+        else:
+            relay(raw)
         return
     if not args.run or not args.home or not re.fullmatch('[0-9a-f]{40}',args.sha or ''):
         parser.error('need --home --run --sha')
