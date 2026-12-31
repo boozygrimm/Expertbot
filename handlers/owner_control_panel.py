@@ -173,7 +173,7 @@ COMMAND_GROUPS = (
 def commands_content():
     """Show the reserved text commands without dumping them into the chat."""
     lines = ['⌨️ Все команды', 'Пульт › Справка › Все команды', '',
-             'Управление доставкой: Новости → Доставка.', '']
+             'Управление доставкой: Новости → Расписание и пауза.', '']
     for title, entries in COMMAND_GROUPS:
         lines.append(f'— {title}')
         for command, purpose in entries:

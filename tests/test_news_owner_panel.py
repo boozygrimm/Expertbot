@@ -206,13 +206,13 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
                 'collection': {'news_panel:list', 'news_panel:discover', 'news_panel:on'},
                 'scripts': {'news_panel:drafts', 'owner_tools:prepare', 'owner_tools:trial'},
                 'editions': {'nb:daily', 'nb:choose', 'nb:list', 'newsact:choose', 'news_panel:programs'},
-                'settings': {'news_panel:paper', 'news_panel:tone', 'news_panel:modeon', 'owner_tools:trial_status', 'legacynews:home'},
+                'settings': {'news_panel:modeon', 'owner_tools:trial_status', 'legacynews:home'},
             }
             for section, actions in expected.items():
                 self.callback.data = 'news_panel:' + section
                 await panel.news_panel_action(self.callback, self.state)
                 markup = self.message.edit_text.await_args.kwargs['reply_markup']
-                self.assertEqual(buttons(markup), actions | {'news_panel:home', 'owner_panel:close',
+                self.assertEqual(buttons(markup), actions | {'news_panel:production', 'owner_panel:close',
                                                              'news_panel:' + section})
             collect.assert_not_awaited(); poll.assert_not_awaited()
             self.assertEqual(await self.db.news_owner_drafts.count_documents({}), 0)
@@ -280,8 +280,11 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
     async def test_news_home_distinguishes_the_two_collections(self):
         text, markup = await panel.panel_content()
         buttons = {b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data}
-        self.assertIn('gnews:home', buttons)
-        self.assertIn('news_panel:collection', buttons)
+        self.assertNotIn('gnews:home', buttons)
+        self.assertIn('news_panel:production', buttons)
+        _, submenu = await panel.production_content()
+        sub = {b.callback_data for row in submenu.inline_keyboard for b in row}
+        self.assertTrue({'gnews:home', 'news_panel:collection', 'news_panel:scripts', 'news_panel:home'} <= sub)
         self.assertIn('news_panel:delivery', buttons)
         self.assertIn('Алкокула', text)
         self.assertLessEqual(len(markup.inline_keyboard), 5)

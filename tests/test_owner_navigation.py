@@ -120,7 +120,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         for section in ('collection', 'scripts', 'editions', 'settings'):
             text, markup = await news_owner_panel.section_content(section)
             with self.subTest(section=section):
-                self.assertIn('news_panel:home', callbacks(markup))
+                self.assertIn('news_panel:production', callbacks(markup))
                 self.assertIn(CLOSE_CALLBACK, callbacks(markup))
                 self.assertIn('news_panel:' + section, callbacks(markup))
                 self.assertIn('Пульт › Новости', text)

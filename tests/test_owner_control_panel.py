@@ -37,7 +37,7 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
         ):
             msg = SimpleNamespace(chat=SimpleNamespace(type=kind, id=chat), from_user=SimpleNamespace(id=sender))
             text = ex_logic.help_for(msg)
-            self.assertEqual('Новости → Доставка' in text, private)
+            self.assertEqual('Новости → Расписание и пауза' in text, private)
             self.assertIn('/raid_top', text)
             self.assertLessEqual(len(text.encode('utf-16-le'))//2, 4096)
 
