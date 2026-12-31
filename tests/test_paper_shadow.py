@@ -3,12 +3,23 @@ import unittest
 from unittest.mock import AsyncMock
 
 from tests._testmongo import make_test_db
-from news_prototype.paper_shadow import KEY, revise, tick
+from news_prototype.paper_shadow import KEY, revise, tick, control
 
 
 class Shadow(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
+    async def asyncSetUp(self):
         self.c = make_test_db().paper_shadow
+        self.assertFalse(await self.put(1))
+        await control(self.c, 'trial')
+
+    async def test_studio_blocks_both_paths(self):
+        await self.put(1)
+        await control(self.c, 'studio')
+        self.assertFalse(await tick(self.c, 10))
+        self.assertFalse(await self.put(2))
+        self.assertFalse(await control(self.c, 'wake'))
+        with self.assertRaises(ValueError):
+            await control(self.c, 'publish')
 
     async def put(self, n, version=1, event=None):
         return await revise(self.c, event or str(n), version, now=1, channel=-321,
@@ -34,6 +45,7 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('event', await tick(self.c, 10))
 
     async def test_wake_budget(self):
+        await control(self.c, 'wake')
         wake = AsyncMock(side_effect=TimeoutError)
         self.assertFalse(await tick(self.c, 1, wake))
         await self.put(1)

@@ -24,6 +24,20 @@ async def mutate(collection, change):
     raise RuntimeError('shadow contention')
 
 
+async def control(collection, action):
+    if action not in ('studio', 'trial', 'wake', 'quiet'):
+        raise ValueError('unsupported mode')
+    def update(doc):
+        if action in ('studio', 'trial'):
+            doc.update(trial=action=='trial', wake=False)
+        elif doc.get('trial') is True:
+            doc['wake'] = action=='wake'
+        else:
+            return False
+        return True
+    return await mutate(collection, update)
+
+
 async def revise(collection, event, version, *, now, channel=None, message=None,
                  due=None, expires=None, file_id=None, topic=None, score=None):
     """Omitting the entire reference withdraws an existing ready version."""
@@ -40,6 +54,8 @@ async def revise(collection, event, version, *, now, channel=None, message=None,
         raise ValueError('warehouse reference/window')
 
     def update(doc):
+        if doc.get('trial') is not True:
+            return False
         items = doc['items']
         old = next((i for i in items if i['event']==event), None)
         if old and old['version']==version:
@@ -73,7 +89,7 @@ async def revise(collection, event, version, *, now, channel=None, message=None,
 
 async def tick(collection, now, wake=None):
     def advance(doc):
-        if not doc['items']:
+        if doc.get('trial') is not True or not doc['items']:
             return False
         ready = []
         expired = False
@@ -96,12 +112,13 @@ async def tick(collection, now, wake=None):
         if len(ready)<2 and now>=doc.get('retry', 0) and doc.get('wake_attempts', 0)<2:
             doc['wake_attempts'] = doc.get('wake_attempts', 0)+1
             doc['retry'] = now + 135*60
-            doc['probe'] = 'pending' if wake else 'simulated'
+            doc['probe'] = 'pending' if wake and doc.get('wake') else 'simulated'
+            decision['wake'] = doc['probe']=='pending'
             decision['refill'] = 3-len(ready)
         return decision or expired
 
     result = await mutate(collection, advance)
-    if wake and isinstance(result, dict) and 'refill' in result:
+    if wake and isinstance(result, dict) and result.get('wake'):
         try:
             await wake(timeout=55)
             status = 'reachable'
@@ -115,7 +132,10 @@ async def tick(collection, now, wake=None):
 async def scheduled():
     from database import db
     wake = None
-    if os.getenv('PAPER_SHADOW_HEALTH')=='1':
+    settings = await db.db.paper_shadow.find_one({'_id':KEY, 'trial':True}, {'wake':1})
+    if not settings:
+        return
+    if settings.get('wake') and os.getenv('BENDER_WORKER_URL') and os.getenv('BENDER_WORKER_KEY'):
         from news_prototype.news_worker_client import NewsWorkerClient
         wake = NewsWorkerClient(os.environ['BENDER_WORKER_URL'], os.environ['BENDER_WORKER_KEY']).capabilities
     result = await tick(db.db.paper_shadow, int(time.time()), wake)

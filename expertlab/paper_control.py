@@ -29,6 +29,7 @@ def relay(packet):
         digest = paper_job.fingerprint(folder.parent)
         remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
         if args==['shadow-check']:
+            remote += '\n'+(folder/'warehouse.py').read_text()
             remote += '\n'+(folder/'shadow_check.py').read_text()
             remote += "\nprint(json.dumps(shadow_check(Path('/data/expertbot-news-trial'))))"
         elif args==['install']:

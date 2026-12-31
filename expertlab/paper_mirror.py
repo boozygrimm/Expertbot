@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import re
 import sqlite3
 import time
 
@@ -24,16 +23,18 @@ def main():
         parser.error('Specify one event')
     root = Path('/data/expertbot-news-trial')
     state = root/'state'
-    key = os.getenv('PAPER_SHADOW_KEY')
-    if not key:
-        from expertlab.shadow_check import read_key
-        key = read_key(root)
-    url = os.getenv('PAPER_SHADOW_URL') or 'https://expertbot-mgiw.onrender.com/paper-shadow'
-    if len(key)<32 or not re.fullmatch(r'https://[a-zA-Z0-9.-]+/paper-shadow', url):
-        raise ValueError('configuration')
+    from expertlab.shadow_check import studio_key, URL
+    key = studio_key(root.parent/'video-prototype/.env')
+    url = URL
     os.umask(0o077)
     with requests.Session() as session:
         session.trust_env = False
+
+        channel = storage_id()
+        probe = session.post(url, json={}, headers={'Authorization':'Bearer '+key},
+                             allow_redirects=False, timeout=15)
+        if probe.status_code!=200 or probe.json()!=dict(trial=True, channel=channel):
+            raise ValueError('trial disabled or storage mismatch')
 
         def notify(data):
             response = session.post(url, json=data, headers={'Authorization':'Bearer '+key},
@@ -47,7 +48,6 @@ def main():
             return
         env = editorial_env.read(root)
         call = pub.telegram(session, env['TELEGRAM_TOKEN'])
-        channel = storage_id()
 
         def upload(item):
             _, rich, files = pub.prepare(item)

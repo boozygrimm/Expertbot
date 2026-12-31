@@ -53,6 +53,7 @@ async def panel_content():
     builder.button(text='📡 Crypto Sensei и RSS', callback_data='news_panel:collection')
     builder.button(text='📝 Сценарии', callback_data='news_panel:scripts')
     builder.button(text='🎞 Вестники и выпуски', callback_data='news_panel:editions')
+    builder.button(text='📦 Доставка газеты', callback_data='news_panel:delivery')
     builder.button(text='📊 Диагностика газеты', callback_data='news_panel:diagnostics')
     builder.button(text='⚙️ Настройки новостей', callback_data='news_panel:settings')
     builder.adjust(1)
@@ -305,6 +306,37 @@ async def edit_panel(message, text, markup):
             raise
 
 
+async def delivery_panel(message, args):
+    from news_prototype.paper_bridge import configuration
+    from news_prototype.paper_shadow import KEY, control
+    collection = db.db.paper_shadow
+    available = bool(configuration())
+    if len(args)==1 and (args[0]=='studio' or available and args[0] in ('trial','wake','quiet')):
+        await control(collection, args[0])
+    doc = await collection.find_one({'_id':KEY}) or {}
+    trial = doc.get('trial') is True
+    ready = sum(i['state']=='ready' for i in doc.get('items', []))
+    mode = 'Испытание' if trial else 'Студия'
+    text = (f'📦 Доставка газеты · {mode}\n\nПубликует только студия. '
+            f'Испытание принимает квитанции без публикации.\nВ теневой очереди: {ready}/3.\n'
+            'Склад как отправитель пока заблокирован.')
+    builder = InlineKeyboardBuilder()
+    if trial:
+        builder.button(text='Вернуться в режим студии', callback_data='news_panel:delivery:studio')
+        if available:
+            if doc.get('wake'):
+                builder.button(text='Отключить пробуждение', callback_data='news_panel:delivery:quiet')
+            else:
+                builder.button(text='Разрешить пробуждение', callback_data='news_panel:delivery:wake')
+    elif available:
+        builder.button(text='Начать испытание', callback_data='news_panel:delivery:trial')
+    if not available:
+        text += '\nПроверьте ключ видеоворкера и STORAGE_CHANNEL_ID на Render.'
+    builder.adjust(1)
+    add_nav(builder, back='news_panel:home', back_label='‹ Новости', refresh='news_panel:delivery')
+    await edit_panel(message, text, builder.as_markup())
+
+
 async def render_home(message):
     text, markup = await panel_content()
     await edit_panel(message, text, markup)
@@ -400,6 +432,12 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
     if state and action in ('home', 'new', 'close', 'list', 'drafts', 'programs', 'discover', 'collection', 'scripts', 'editions', 'settings'):
         await state.clear()
     try:
+        if action == 'delivery':
+            await callback.answer()
+            if state:
+                await state.clear()
+            await delivery_panel(callback.message, parts[2:])
+            return
         if action == 'diagnostics':
             await callback.answer()
             if state:

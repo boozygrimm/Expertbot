@@ -2,7 +2,23 @@
 import hashlib
 import hmac
 import json
+import os
 import time
+
+
+def receipt_key(worker_key):
+    if len(worker_key)<24:
+        raise ValueError('worker key')
+    return hmac.digest(worker_key.encode(), b'Expertbot/paper-shadow/receipt/v1', 'sha256').hex()
+
+
+def configuration():
+    try:
+        channel = int(os.getenv('STORAGE_CHANNEL_ID', ''))
+        if channel<0:
+            return receipt_key(os.getenv('BENDER_WORKER_KEY', '')), channel
+    except ValueError:
+        return None
 
 
 def receiver(collection, key, channel):
@@ -11,13 +27,16 @@ def receiver(collection, key, channel):
         raise ValueError('shadow configuration')
 
     async def receive(request):
-        from news_prototype.paper_shadow import revise
+        from news_prototype.paper_shadow import revise, KEY
         if not hmac.compare_digest(request.headers.get('Authorization','').encode(), ('Bearer '+key).encode()):
             raise web.HTTPUnauthorized()
         if not request.content_length or request.content_length>4096 or request.headers.get('Content-Encoding'):
             raise web.HTTPBadRequest()
         try:
             data = await request.json()
+            if data=={}:
+                doc = await collection.find_one({'_id':KEY}, {'trial':1}) or {}
+                return web.json_response({'trial':doc.get('trial') is True, 'channel':channel})
             if not isinstance(data, dict) or set(data) not in (
                     {'event','version'}, {'event','version','channel','message','due','expires','topic','score'}):
                 raise ValueError

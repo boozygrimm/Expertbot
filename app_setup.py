@@ -303,9 +303,8 @@ def create_scheduler() -> AsyncIOScheduler:
     scheduler.add_job(update_raid_daily_leaderboard, 'interval', minutes=15, max_instances=1,
                       coalesce=True, next_run_time=get_msk_now())
     # Each stage is opt-in; no news publication or group forwarding is added.
-    if os.getenv("PAPER_SHADOW") == "1":
-        from news_prototype.paper_shadow import scheduled
-        scheduler.add_job(scheduled, "interval", minutes=1, max_instances=1, coalesce=True)
+    from news_prototype.paper_shadow import scheduled
+    scheduler.add_job(scheduled, "interval", minutes=1, max_instances=1, coalesce=True)
     scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)
     # Jobs stay registered so the owner can switch collection on without a restart.
     scheduler.add_job(collect_general_news, 'interval', minutes=30, max_instances=1,
@@ -368,10 +367,10 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
     )
     # «Снежки»: отдельные маршруты /api/snowball/*; при SNOWBALL_ENABLED=0
     # сервис не создаётся (маршруты отвечают 503 и ничего не читают).
-    if os.getenv('PAPER_SHADOW')=='1' and os.getenv('PAPER_SHADOW_KEY'):
-        from news_prototype.paper_bridge import receiver
-        app.router.add_post('/paper-shadow', receiver(db.db.paper_shadow, os.environ['PAPER_SHADOW_KEY'],
-                                                        int(os.environ['STORAGE_CHANNEL_ID'])))
+    from news_prototype.paper_bridge import configuration, receiver
+    credentials = configuration()
+    if credentials:
+        app.router.add_post('/paper-shadow', receiver(db.db.paper_shadow, *credentials))
     register_snowball_routes(app, db)
     runner = web.AppRunner(app)
     await runner.setup()
