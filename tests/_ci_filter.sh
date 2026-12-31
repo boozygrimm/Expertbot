@@ -128,7 +128,7 @@ fi
 # DOC_ONLY выше шире этого паттерна (любой .md на любом пути) и имеет приоритет.
 if [ "$DOC_ONLY" = "true" ]; then
   echo "python_core=false" >> "$GITHUB_OUTPUT"
-elif [ -n "$FILES" ] && grep -qvE '^(expertlab/|\.github/workflows/expertlab(-status|-verify)?\.yml$|\.gitignore$|miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.[mM][dD]$|docs/|tests/README\.[mM][dD]$)' <<< "$FILES"; then
+elif [ -n "$FILES" ] && grep -qvE '^(expertlab/|\.github/workflows/expertlab(-[a-z0-9-]+)?\.yml$|\.gitignore$|miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.[mM][dD]$|docs/|tests/README\.[mM][dD]$)' <<< "$FILES"; then
   echo "python_core=true" >> "$GITHUB_OUTPUT"
 else
   echo "python_core=false" >> "$GITHUB_OUTPUT"
