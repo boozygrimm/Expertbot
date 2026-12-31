@@ -88,3 +88,19 @@ class Studio(unittest.TestCase):
         rows['other'][0]='secret'
         with self.assertRaises(ValueError):
             studio.storage_report(result)
+
+    def test_voice_and_cross_group_links(self):
+        voice = self.root/'teratts-test/hf/blobs'
+        voice.mkdir(parents=True)
+        (voice/'opaque').write_bytes(b'weight')
+        (voice/'pointer').symlink_to('opaque')
+        video = self.root/'video-prototype'
+        video.mkdir()
+        (video/'shared').hardlink_to(voice/'opaque')
+        (voice/'model.onnx').write_bytes(b'test')
+        raw = subprocess.check_output([sys.executable,'-I','-S','-c',studio.STORAGE.replace('/data',str(self.root))])
+        result = studio.storage_report(json.loads(raw))
+        self.assertNotIn(b'opaque',raw)
+        self.assertEqual(result['stats']['shared'],1)
+        self.assertEqual(result['stats']['voice_links'],1)
+        self.assertGreaterEqual(result['totals']['voice']['weights'][1],4)
