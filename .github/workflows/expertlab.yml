@@ -35,3 +35,7 @@ jobs:
           python3 -m unittest discover -s expertlab
           python3 -I -S expertlab/beacon.py | GITHUB_SHA="$EXPECTED" python3 -I expertlab/verify_vm.py --hosted
           echo "::notice title=ExpertLab::expertlab-v1 hosted $EXPECTED $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"
+      - name: Exercise public multipart fixture on manual probes only
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          PYTHONPATH=expertlab python3 -c "import base64,letter; letter.publish('fixture',base64.b64encode(bytes(range(240))*150).decode())"

@@ -78,3 +78,16 @@ class Exchange(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 send(saved)
             self.assertFalse(roundtrip(make('trail','маяк')))
+
+    def test_split_notices(self):
+        data = base64.b64encode(bytes(range(240))*150).decode()
+        with patch('builtins.print') as log, patch.dict(os.environ,GITHUB_SHA='x',GITHUB_RUN_ID='8',GITHUB_RUN_ATTEMPT='1'):
+            letter.publish('reply',data)
+        items = [dict(annotation_level='notice',message=' '.join(map(str,c.args)).split('::')[-1])
+                 for c in log.call_args_list]
+        self.assertTrue(all(len(item['message'])<4096 for item in items))
+        stamp = 'reply x 8 1'
+        self.assertEqual(letter.assemble(reversed(items),stamp),data)
+        for bad in (items[1:],items+items[:1],[*items[:-1],dict(items[-1],message=items[-1]['message'][:-4])]):
+            with self.assertRaises(ValueError):
+                letter.assemble(bad,stamp)
