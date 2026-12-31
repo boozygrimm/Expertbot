@@ -81,3 +81,25 @@ class AtticTest(unittest.TestCase):
         self.cli('forget',b)
         self.cli('merge',data=packet,ok=False)
         self.assertFalse(self.cli('recall','one'))
+
+    def test_associations_across_processes(self):
+        def add(text, *ids):
+            data = dict(source='fixture', episode=text, related=ids)
+            return json.loads(self.cli('remember', data=json.dumps(data)))
+
+        a = add('Маяк')
+        b = add('Прилив', a)
+        c = add('Расписание', b)
+        d = add('Пересадка', c)
+        self.cli('link', b, d)
+        add('Остановка', c)
+        self.assertEqual(json.loads(self.cli('recall','маяк'))['id'],a)
+        rows = [json.loads(line) for line in self.cli('trail','маяк').splitlines()]
+        self.assertEqual([row['match'] for row in rows],['text','link','link','link'])
+        self.assertEqual({r['memory']['id'] for r in rows},{a,b,c,d})
+        self.assertIn([a,b,c],[row['path'] for row in rows])
+        self.cli('forget', b)
+        self.assertEqual(json.loads(self.cli('trail','маяк'))['path'],[a])
+        self.cli('remember', data=json.dumps(dict(source='fixture', episode='Ошибка', related=[a,b])),ok=False)
+        self.assertFalse(self.cli('recall','Ошибка'))
+        self.assertFalse(json.loads(self.cli('show',a))['related'])
