@@ -437,6 +437,21 @@ class GitRoutingTests(unittest.TestCase):
                 self.assertEqual(outputs['python_scheduler_smoke'], 'true')
                 self.assertEqual(outputs['miniapp'], 'false')
 
+    def test_actual_ci_filter_expertlab_independent_and_mixed(self):
+        for path in ('expertlab/attic.py', 'expertlab/CONNECT.md', 'SESSION_NOTES.md',
+                     '.gitignore', '.github/workflows/expertlab.yml',
+                     '.github/workflows/expertlab-status.yml', '.github/workflows/expertlab-verify.yml'):
+            self.put(path, '# lab\n')
+        head = self.commit(self.raid_head)
+        for event, key in (('pull_request', 'base'), ('push', 'before')):
+            outputs, _ = self.run_filter(head, event=event, **{key: self.raid_head})
+            for job in ('python_core', 'python_studio', 'miniapp', 'snowball_miniapp'):
+                self.assertEqual(outputs[job], 'false', (event, job))
+        self.put('handlers/social_rp/__init__.py', '# bot\n')
+        mixed = self.commit(head)
+        outputs, _ = self.run_filter(mixed, event='pull_request', base=self.raid_head)
+        self.assertEqual(outputs['python_core'], 'true')
+
     def test_actual_ci_filter_doc_only_runs_only_documentation(self):
         self.put('design/mockups/february/HANDOFF.md', '# handoff\n')
         self.put('miniapp_preview/event_template/README.md', '# template\n')

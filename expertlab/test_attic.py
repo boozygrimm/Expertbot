@@ -1,0 +1,83 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class AtticTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def cli(self, *args, data='', ok=True):
+        result = subprocess.run([sys.executable, Path(__file__).with_name('attic.py'),
+                                 '--root', self.root, *args], input=data, text=True, capture_output=True)
+        self.assertEqual(result.returncode == 0, ok, result.stderr)
+        return result.stdout
+
+    def test_cycle(self):
+        a = json.loads(self.cli('remember', data='{"source":"A","quote":"Ёжики","reflection":"лес"}'))
+        b = json.loads(self.cli('remember', data='{"source":"B","question":"Зачем?"}'))
+        self.cli('link', a,b)
+        self.cli('link', b,a)
+        row = json.loads(self.cli('recall', 'ЕЖИК*"'))
+        self.assertEqual(row['quote'], 'Ёжики')
+        self.assertEqual(row['related'], [b])
+        archive = self.cli('export')
+        self.cli('restore', data=archive,ok=False)
+        self.root /= 'copy'
+        self.root.mkdir()
+        self.cli('restore', data=archive+'broken',ok=False)
+        self.assertFalse(self.cli('export'))
+        self.cli('restore', data=archive)
+        self.assertEqual(archive, self.cli('export'))
+        self.cli('replace',a,data='{"source":"A","episode":"исправлено"}')
+        self.assertFalse(self.cli('recall','лес'))
+        self.assertEqual(json.loads(self.cli('recall','исправ'))['related'],[b])
+        self.cli('forget',a)
+        self.assertEqual(json.loads(self.cli('show',b))['related'],[])
+        self.assertFalse(self.cli('recall','исправ'))
+
+    def test_journal(self):
+        subprocess.run([sys.executable,Path(__file__).with_name('workshop.py'),'--root',self.root,
+                        'record','--sha','a'*40,'--project','trial','--outcome','inconclusive',
+                        '--question','Почему?','--finding','Дубль','--next-step','Повторить'],
+                       capture_output=True,check=True)
+        self.assertEqual(json.loads(self.cli('sync'))['added'],1)
+        self.assertEqual(json.loads(self.cli('sync'))['added'],0)
+        self.cli('forget',json.loads(self.cli('recall','дубль'))['id'])
+        self.assertEqual(json.loads(self.cli('sync'))['added'],0)
+        self.assertNotIn('Дубль',self.cli('export'))
+
+    def test_private(self):
+        self.cli('remember',data='{"source":"only"}',ok=False)
+        self.assertEqual((self.root/'.attic/memory.sqlite').stat().st_mode & 0o777,0o600)
+        (self.root/'.attic').chmod(0o755)
+        self.cli('export',ok=False)
+
+    def test_delivery(self):
+        a = json.loads(self.cli('remember', data='{"source":"a","quote":"one"}'))
+        b = json.loads(self.cli('remember', data='{"source":"b","quote":"two"}'))
+        self.cli('link',a,b)
+        packet = self.cli('pack')
+        self.root /= 'remote'
+        self.root.mkdir()
+        self.cli('remember',data='{"source":"local","question":"why"}')
+        original = self.cli('export')
+        self.cli('merge',data=packet.replace('one','bad'),ok=False)
+        self.assertEqual(json.loads(self.cli('inspect',data=packet)),{'added':2,'links':1})
+        self.assertEqual(original,self.cli('export'))
+        self.cli('merge',data=packet)
+        self.assertEqual(json.loads(self.cli('merge',data=packet)),{'added':0,'links':0})
+        self.assertEqual(len(self.cli('export').splitlines()),3)
+        self.cli('replace',b,data='{"source":"local","quote":"new"}')
+        edited = self.cli('export')
+        self.cli('merge',data=packet,ok=False)
+        self.assertEqual(edited,self.cli('export'))
+        self.cli('forget',a)
+        self.cli('forget',b)
+        self.cli('merge',data=packet,ok=False)
+        self.assertFalse(self.cli('recall','one'))

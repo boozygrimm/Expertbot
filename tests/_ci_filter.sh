@@ -124,11 +124,11 @@ else
   echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
 fi
 
-# Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем на чисто фронтовых/Android/doc-only изменениях.
+# ExpertLab проверяется отдельно. Любой другой неизвестный путь по-прежнему включает ядро.
 # DOC_ONLY выше шире этого паттерна (любой .md на любом пути) и имеет приоритет.
 if [ "$DOC_ONLY" = "true" ]; then
   echo "python_core=false" >> "$GITHUB_OUTPUT"
-elif [ -n "$FILES" ] && grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.[mM][dD]$|docs/|tests/README\.[mM][dD]$)' <<< "$FILES"; then
+elif [ -n "$FILES" ] && grep -qvE '^(expertlab/|\.github/workflows/expertlab(-status|-verify)?\.yml$|\.gitignore$|miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.[mM][dD]$|docs/|tests/README\.[mM][dD]$)' <<< "$FILES"; then
   echo "python_core=true" >> "$GITHUB_OUTPUT"
 else
   echo "python_core=false" >> "$GITHUB_OUTPUT"
