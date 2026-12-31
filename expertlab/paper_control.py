@@ -25,15 +25,19 @@ def relay(packet):
         if args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
-    elif args==['install']:
+    elif args in (['install'],['start-alcocoola'],['duty'],['pause']):
         digest = paper_job.fingerprint(folder.parent)
         remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
-        remote += f"\nprint(json.dumps(install(Path('/data/expertbot-news-trial'),{sha!r},{digest!r})))"
+        if args==['install']:
+            remote += f"\nprint(json.dumps(install(Path('/data/expertbot-news-trial'),{sha!r},{digest!r})))"
+        else:
+            remote += '\n'+(folder/'news_duty.py').read_text()
+            remote += f"\nprint(json.dumps(duty(Path('/data/expertbot-news-trial'),{args[0]!r},{digest!r})))"
         program = (folder/'studio.py').read_text()+"""
-def release(source):
+def release(source,requires_backup):
     root = Path('/data/expertlab')
     archive = root/'backups/news-preprod1.cms'
-    if hashlib.sha256(archive.read_bytes()).hexdigest()!='e58919a396632f25ee5387bc7f79b1e7f98b813674d7ef09b75c2e7142bda283':
+    if requires_backup and hashlib.sha256(archive.read_bytes()).hexdigest()!='e58919a396632f25ee5387bc7f79b1e7f98b813674d7ef09b75c2e7142bda283':
         return dict(error='backup')
     ident,name,key = studio_config(root)
     machine = studio_request(ident,key)
@@ -45,7 +49,7 @@ def release(source):
     return dict(stage=json.loads(reply['stdout']))
 import hashlib
 """
-        task = f'release({remote!r})'
+        task = f"release({remote!r},{args[0] in ('install','start-alcocoola')})"
     elif re.fullmatch(r'(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
         remote = (folder/'paper_receiver.py').read_text()
         remote += '\nSOURCE='+repr(remote)
@@ -59,7 +63,7 @@ import hashlib
     else:
         raise ValueError('invalid operation')
     code = program + f'\nos.umask(0o077)\nprint(json.dumps({task},ensure_ascii=False))'
-    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args!=['install'])
+    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','pause'))
     encoded = letter.encrypt(item['reply'],dict(request=hashlib.sha256(packet.encode()).hexdigest(),
                                                rows=[json.loads(output)]))
     letter.publish('reply',encoded)

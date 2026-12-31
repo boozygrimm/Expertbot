@@ -1,0 +1,40 @@
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import news_duty as duty
+
+
+class Launch(unittest.TestCase):
+    def test_permission_and_duplicates(self):
+        with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ),patch.object(duty,'fingerprint',create=True,return_value='ok'):
+            root = Path(tmp).resolve()
+            state = root/'state'
+            state.mkdir()
+            (root/'news').symlink_to(root/'release/trial.sh')
+            with sqlite3.connect(state/'channel-delivery.db') as db:
+                db.execute('CREATE TABLE posts(status TEXT,message INTEGER)')
+                db.execute("INSERT INTO posts VALUES ('sent',30)")
+            actions = []
+            def run(command,*args,answer=''):
+                if command=='systemctl':
+                    return SimpleNamespace(stdout='active' if 'timer-on' in actions else 'inactive')
+                actions.append(args[0])
+                if args[0]=='channel':
+                    (state/'channel.json').write_text(args[1])
+                if args[0]=='auto-on':
+                    self.assertEqual(answer,'@alcocoola\n')
+                    (state/'automatic.json').write_text(json.dumps(dict(channel=answer.strip())))
+                return SimpleNamespace(returncode=0)
+            with patch.object(duty,'command',side_effect=run):
+                self.assertEqual(duty.duty(root,'duty','ok')['last'],30)
+                self.assertFalse(actions)
+                self.assertTrue(duty.duty(root,'start-alcocoola','ok')['automatic'])
+                self.assertEqual(duty.duty(root,'start-alcocoola','ok')['blocked'],'not_idle')
+                self.assertTrue(duty.duty(root,'pause','ok')['paused'])
+                self.assertEqual(actions,['channel-check','channel','timer-on','auto-on'])

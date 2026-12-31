@@ -75,7 +75,7 @@ def main():
         parser.error('--home only for resume')
     if args.action == 'paper':
         data = args.operation
-        if not re.fullmatch(r'prepare|multi|study|heroes|install|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
+        if not re.fullmatch(r'prepare|multi|study|heroes|install|duty|pause|start-alcocoola|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
     elif args.action=='rollback':
         data = 'preprod1'
