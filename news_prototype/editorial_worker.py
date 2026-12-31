@@ -54,8 +54,25 @@ async def _github_json(session, path):
         return result
 
 
+def project_files(tree):
+    # Root listing only: evidence of project contents, never proof that software works.
+    if tree.get('truncated') or not isinstance(tree.get('tree'),list):
+        return False
+    for entry in tree['tree']:
+        if not isinstance(entry,dict):
+            continue
+        name = str(entry.get('path','')).lower()
+        if not name or name.startswith(('.', 'readme', 'license', 'changelog', 'contributing')):
+            continue
+        if entry.get('type')=='tree' and name not in ('assets','images','screenshots','badges'):
+            return True
+        if entry.get('type')=='blob' and re.search(r'\.(py|js|tsx?|jsx|rs|go|cpp|cc|c|cs|java|kt|rb|sh|ps1|php|swift|html|vue|dart|lua|ipynb|zig|ex|sql|scala|r|jl|svelte|mjs|bat|h|hpp)$',name):
+            return True
+    return False
+
+
 async def project_document(row, *, lead=False):
-    """Verify the exact public project and README. Never retrieve a tree or run code."""
+    """Verify the exact public project and README. Inspect filenames only, never download binaries or run code."""
     import base64
     from news_prototype.general_discovery import _new_projects
     repo = row['url'].removeprefix('https://github.com/')
@@ -75,6 +92,9 @@ async def project_document(row, *, lead=False):
         if lead:
             row = dict(row) | {k: items[0][k] for k in ('title', 'summary')}
         readme = await _github_json(session, repo + '/readme')
+        tree = await _github_json(session, repo + '/git/trees/HEAD')
+        if not project_files(tree):
+            raise ValueError('Нет материалов проекта помимо оформления')
     if readme['type'] != 'file' or readme['encoding'] != 'base64':
         raise ValueError('Недоступен README')
     data = base64.b64decode(''.join(readme['content'].split()), validate=True)
@@ -891,7 +911,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             prepared = _load(root / 'selection.json') if scout else None
             folded = {}
             # Reader trial only. Never rewrite an active queue or change automatic refill.
-            if prepared and config.get('ready_limit') is None and meeting_keys is not None and 'gemini' in clients:
+            translation_stats = {}
+            if prepared and meeting_keys is not None and 'gemini' in clients:
                 memory = []
                 queue = root/'hourly.json'
                 if queue.is_file():
@@ -908,6 +929,24 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                 planner = editorial_preview.FreeModel(db, key=meeting_keys, model=gemini['model'],
                     limits=limits, provider='gemini', confirmed=True, gemini=gemini)
                 planner.paused, planner.meter = paused, meter
+                from news_prototype import editorial_translation
+                translations = root/'translations.json'
+                try:
+                    saved = _load(translations) if translations.is_file() else {}
+                    if not isinstance(saved,dict) or not all(isinstance(v,str) for v in saved.values()):
+                        saved = {}
+                except (OSError,ValueError):
+                    saved = {}
+                copies = {}
+                for group in prepared:
+                    bundle = editorial_meeting.dossier(group,docs,extras)
+                    if not editorial_preview.source_problem(db,group,bundle):
+                        copies.update(bundle)
+                translation_stats = editorial_translation.translate(copies.values(),planner,saved)
+                try:
+                    write_json(translations,dict(list(saved.items())[-300:]))
+                except OSError:
+                    translation_stats['translation_save_error'] = 1
                 try:
                     prepared, extras, folded = editorial_meeting.meeting(db,prepared, docs, extras, memory,
                         planner, editorial_preview.RULES, lambda g, d: editorial_preview.source_problem(db, g, d))
@@ -921,6 +960,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
                 prepared=prepared, ready_limit=config.get('ready_limit'),
                 tone=read_tone(root), batch_size=route.get('pack', 5), reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            result['stats'].update(translation_stats)
             result['skipped'].update(folded)
             result['stats']['meeting_'+reasons_meeting] = 1
             if 'channel' in config:

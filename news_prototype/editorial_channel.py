@@ -32,7 +32,7 @@ def validated(raw):
             or any(cfg[k] not in (0, 1) for k in editorial_scout.OPTIONS) or not 0 <= cfg['comments'] <= 5
             or cfg['editor'] not in (0, 1) or cfg['writer'] not in (0, 1) or cfg['pack'] not in (5, 10, 15)
             or cfg['spread'] not in (0, 1) or not 1 <= cfg['shelf'] <= 7 or not 6 <= cfg['threshold'] <= 9
-            or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] < 1440
+            or not 0 <= cfg['start'] < cfg['morning'] < cfg['evening'] <= 1440
             or not 0 <= cfg['jitter'] <= 30 or not 30 <= cfg['spacing'] <= 360 or not 1 <= cfg['batches'] <= 16
             or not 1 <= cfg['reviews'] <= 20 or cfg['images'] not in ('auto', 'original', 'art', 'off')):
         raise ValueError('Проверьте расписание и параметры канала')

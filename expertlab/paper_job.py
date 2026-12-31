@@ -80,7 +80,7 @@ def job(root, sha, expected, run, mode):
         if mode=='prepare':
             save(dict(stage='ready'))
             return
-        if mode=='study':
+        if mode in ('study','heroes'):
             subprocess.run([py,'-I','-c',STUDY,output],cwd=code,timeout=950,check=True)
             return
         stage = 'multi'

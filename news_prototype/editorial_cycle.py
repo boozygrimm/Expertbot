@@ -40,7 +40,7 @@ def refill(root, now, collect, clock):
         raise SystemExit('Проверьте незавершённую отправку')
     day = now.date().isoformat()
     if data.get('day') != day:
-        data = dict(automatic=True, day=day, slots=[], interval=cfg['spacing']*60)
+        data = dict(automatic=True, day=day, slots=[], interval=cfg['spacing']*60, next=data.get('next',0))
     slots = data['slots']
     waiting = [s for s in slots if not s.get('state')]
     if len(waiting) >= 3 or any(s['due'] <= now.timestamp() for s in waiting):
@@ -72,8 +72,9 @@ def refill(root, now, collect, clock):
     if waiting:
         due = max(due, waiting[-1]['due'] + waiting[-1]['delay'])
     seen = {s['item']['event'] for s in slots} | worker.channel_memory(root)[0]
+    initial = len(slots)
     for item in plan['items']:
-        if due >= data['stop']:
+        if len(slots)-initial >= limit or due >= data['stop']:
             break
         if 'index' in item or item['draft'] or item['event'] in seen:
             continue
