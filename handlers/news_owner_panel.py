@@ -20,7 +20,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import ADMIN_ID
 from database import db
-from handlers.owner_nav import add_nav, section_title
+from handlers.owner_nav import add_nav, section_title, compact_menu
 from news_prototype import owner_daily, owner_discovery, owner_trial, editorial_scout
 
 router = Router()
@@ -39,26 +39,50 @@ def daily_button():
     return builder.as_markup()
 
 
+def stock_lines(doc, now, detail=False):
+    if not doc.get('trial') and not doc.get('batch'):
+        return 'студия'
+    items = doc.get('items', [])
+    ready = sorted((i for i in items if i['state']=='ready' and i['expires']>now), key=lambda i:i['due'])
+    def local(timestamp):
+        return datetime.fromtimestamp(timestamp, timezone(timedelta(hours=7))).strftime('%H:%M')
+    mode = 'склад' if doc.get('batch') else 'испытание'
+    lines = [f'{mode} · {len(ready)}/3']
+    if any(i['state']=='unknown' for i in items):
+        lines.append('🔴 Нужна сверка отправки')
+    if ready:
+        times = [local(i['due']) for i in ready]
+        lines.append('🕒 ' + ('  ·  '.join(times) if detail else times[0]) + ' НСК')
+    if detail:
+        processed = [i for i in items if i['state']=='would_send']
+        if processed:
+            last = max(processed, key=lambda i:i['at'])
+            lines.append(f"Последняя имитация · №{last['message']} в {local(last['at'])}")
+        expired = sum(i['state']=='expired' or i['state']=='ready' and i['expires']<=now for i in items)
+        if expired:
+            lines.append(f'🟠 Просрочено · {expired}')
+    return '\n'.join(lines)
+
+
+async def paper_summary(database):
+    from news_prototype.paper_shadow import KEY
+    doc = await database.paper_shadow.find_one({'_id':KEY}) or {}
+    return stock_lines(doc, datetime.now(timezone.utc).timestamp())
+
+
 async def panel_content():
     await owner_trial.migrate_panel_defaults(db.db)
-    drafts_active = await owner_trial.drafts_enabled(db.db)
-    active = await owner_daily.enabled(db.db)
-    text = (section_title('📰', 'Новости', 'Пульт') + '\n\n'
-            f'Сценарии · {"включены" if drafts_active else "выключены"}\n'
-            f'Crypto Sensei и RSS · сбор {"включён" if active else "выключен"}\n\n'
-            'Общая подборка и Crypto Sensei с RSS — отдельные сборы. '
-            'Сбор сам по себе не запускает сценарии, рендер или публикацию.')
-    builder = InlineKeyboardBuilder()
-    builder.button(text='🌍 Общая подборка', callback_data='gnews:home')
-    builder.button(text='📡 Crypto Sensei и RSS', callback_data='news_panel:collection')
-    builder.button(text='📝 Сценарии', callback_data='news_panel:scripts')
-    builder.button(text='🎞 Вестники и выпуски', callback_data='news_panel:editions')
-    builder.button(text='📦 Доставка газеты', callback_data='news_panel:delivery')
-    builder.button(text='📊 Диагностика газеты', callback_data='news_panel:diagnostics')
-    builder.button(text='⚙️ Настройки новостей', callback_data='news_panel:settings')
-    builder.adjust(1)
-    add_nav(builder, back='owner_panel:home', back_label='‹ Пульт', refresh='news_panel:home')
-    return text, builder.as_markup()
+    drafts = await owner_trial.drafts_enabled(db.db)
+    daily = await owner_daily.enabled(db.db)
+    text = '📰 Новости\n\n🦈 Алкокула · ' + await paper_summary(db.db)
+    rss = '🟢' if daily else '⚪'
+    scripts = '🟢' if drafts else '⚪'
+    return text, compact_menu([
+        [('📦 Доставка', 'news_panel:delivery'), ('🦈 Редакция', 'news_panel:paper')],
+        [('🌍 Подборка', 'gnews:home'), (rss + ' Sensei и RSS', 'news_panel:collection')],
+        [(scripts + ' Сценарии', 'news_panel:scripts'), ('🎞 Выпуски', 'news_panel:editions')],
+        [('📊 Диагностика', 'news_panel:diagnostics'), ('⚙ Настройки', 'news_panel:settings')],
+    ], 'news_panel:home', 'owner_panel:home')
 
 
 async def collection_status():
@@ -99,8 +123,8 @@ async def section_content(section):
             ('⏸ Выключить сбор' if active else '▶️ Включить сбор', 'news_panel:off' if active else 'news_panel:on'),
         ]
     elif section == 'scripts':
-        text = (section_title('📝', 'Сценарии', 'Пульт', 'Новости') + '\n\n'
-                'Подготовка, просмотр и свой сценарий. Рендер запускается только после отдельного подтверждения.')
+        ready = await db.db.news_owner_drafts.count_documents({'owner_id':ADMIN_ID, 'stage':'draft_ready'})
+        text = f'Пульт › Новости › Сценарии\n\nК проверке · {ready}'
         buttons = [
             ('📄 Черновики', 'news_panel:drafts'),
             ('🔗 Подготовить по ссылкам', 'owner_tools:prepare'),
@@ -315,26 +339,23 @@ async def delivery_panel(message, args):
         await control(collection, args[0])
     doc = await collection.find_one({'_id':KEY}) or {}
     trial = doc.get('trial') is True
-    ready = sum(i['state']=='ready' for i in doc.get('items', []))
-    mode = 'Испытание' if trial else 'Студия'
-    text = (f'📦 Доставка газеты · {mode}\n\nПубликует только студия. '
-            f'Испытание принимает квитанции без публикации.\nВ теневой очереди: {ready}/3.\n'
-            'Склад как отправитель пока заблокирован.')
-    builder = InlineKeyboardBuilder()
-    if trial:
-        builder.button(text='Вернуться в режим студии', callback_data='news_panel:delivery:studio')
+    summary = stock_lines(doc, datetime.now(timezone.utc).timestamp(), detail=True)
+    text = '📦 Доставка · ' + summary + '\n\nПубликует студия.'
+    rows = []
+    if doc.get('batch'):
+        text = '📦 Доставка · ' + summary + '\n\nПубликует Эксперт.'
+    elif trial:
+        text += '\nRender проверяет расписание без отправки.'
         if available:
-            if doc.get('wake'):
-                builder.button(text='Отключить пробуждение', callback_data='news_panel:delivery:quiet')
-            else:
-                builder.button(text='Разрешить пробуждение', callback_data='news_panel:delivery:wake')
+            wake = doc.get('wake')
+            rows.append([('🟢 Пробуждение · отключить' if wake else '⚪ Пробуждение · включить',
+                          'news_panel:delivery:' + ('quiet' if wake else 'wake'))])
+        rows.append([('Завершить испытание', 'news_panel:delivery:studio')])
     elif available:
-        builder.button(text='Начать испытание', callback_data='news_panel:delivery:trial')
+        rows.append([('Начать испытание', 'news_panel:delivery:trial')])
     if not available:
-        text += '\nПроверьте ключ видеоворкера и STORAGE_CHANNEL_ID на Render.'
-    builder.adjust(1)
-    add_nav(builder, back='news_panel:home', back_label='‹ Новости', refresh='news_panel:delivery')
-    await edit_panel(message, text, builder.as_markup())
+        text += '\n🟠 Нет связи с настройками склада.'
+    await edit_panel(message, text, compact_menu(rows, 'news_panel:delivery', 'news_panel:home'))
 
 
 async def render_home(message):

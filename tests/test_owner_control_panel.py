@@ -109,9 +109,13 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
             await panel.open_owner_panel(self.message)
         text = self.message.answer.await_args.args[0]
         self.assertIn('Пульт владельца', text)
+        self.assertLessEqual(len(text.splitlines()), 4)
+        self.assertNotIn('Сбор новостей', text)
+        await self.action('media')
+        text = self.message.edit_text.await_args.args[0]
         self.assertIn('Cloudflare + OVHcloud', text)
         self.assertIn('включены', text)
-        self.assertIn('во всех чатах', text)
+        self.assertIn('для всех чатов', text)
         with patch.dict(os.environ, {'IMAGE_PROVIDER_MODE':'', 'SEARCH_IMAGES':'',
                                      'NEWS_OWNER_DAILY_ENABLED':'0', 'NEWS_OWNER_DRAFT_ENABLED':'0',
                                      'NEWS_OWNER_TRIAL_ENABLED':'0'}):
@@ -264,7 +268,7 @@ class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
     async def test_main_sections_and_backward_compatibility(self):
         markup = (await panel.home_content())[1]
         # Every private screen ends with refresh + close, so the panel must too.
-        self.assertEqual([len(row) for row in markup.inline_keyboard], [2, 2, 2, 1, 2, 1, 1])
+        self.assertEqual([len(row) for row in markup.inline_keyboard], [2, 2, 2, 2, 1, 2])
         self.assertEqual([b.callback_data for b in markup.inline_keyboard[1]],
                          ['owner_panel:raid_stats', 'snowball_owner:home'])
         self.assertEqual(callbacks(markup), {'owner_panel:news', 'ovideo:open', 'owner_panel:group_menu',

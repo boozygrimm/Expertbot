@@ -72,3 +72,48 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await bind_storage(self.c, -322, get_chat)
         self.assertFalse(await self.put(1))
+
+    async def test_three_actual_slots_with_virtual_clock(self):
+        slots = [(199,1798744013),(200,1798747373),(201,1798750373)]
+        for message, due in slots:
+            self.assertTrue(await revise(self.c, str(message), 1, now=1798741649,
+                                         channel=-321, message=message, due=due, expires=due+3000))
+        for message, due in slots:
+            await tick(self.c, due-1)
+            result = await tick(self.c, due+7)
+            self.assertEqual(result['event'], str(message))
+            self.assertFalse(await tick(self.c, due+8))
+        doc = await self.c.find_one({'_id':KEY})
+        self.assertEqual([i['state'] for i in doc['items']], ['would_send']*3)
+
+    async def reserve_batch(self):
+        from news_prototype.paper_dispatch import manifest, take_over
+        await self.put(1)
+        await self.put(2)
+        rows = manifest((await self.c.find_one({'_id':KEY}))['items'])
+        self.assertFalse(await take_over(self.c, rows, 2))
+        await self.c.update_one({'_id':KEY}, {'$set':{'storage':-321}})
+        self.assertFalse(await take_over(self.c, rows[:1], 2))
+        self.assertTrue(await take_over(self.c, rows, 2))
+        self.assertFalse(await control(self.c, 'trial'))
+
+    async def test_copy_once_across_restart(self):
+        from news_prototype.paper_dispatch import dispatch
+        from types import SimpleNamespace
+        await self.reserve_batch()
+        copy = AsyncMock(return_value=SimpleNamespace(message_id=35))
+        self.assertFalse(await dispatch(self.c, 9, copy))
+        results = await asyncio.gather(*(dispatch(self.c, 10, copy) for _ in range(3)))
+        self.assertEqual(results.count('sent'), 1)
+        copy.assert_awaited_once_with(chat_id='@alcocoola', from_chat_id=-321,
+                                      message_id=1, disable_notification=True)
+        self.assertFalse(await dispatch(self.c, 11, copy))
+        self.assertEqual(await dispatch(self.c, 3010, copy), 'sent')
+
+    async def test_uncertain_copy_stops_batch(self):
+        from news_prototype.paper_dispatch import dispatch
+        await self.reserve_batch()
+        copy = AsyncMock(side_effect=TimeoutError)
+        self.assertEqual(await dispatch(self.c, 10, copy), 'unknown')
+        self.assertFalse(await dispatch(self.c, 3010, copy))
+        copy.assert_awaited_once()

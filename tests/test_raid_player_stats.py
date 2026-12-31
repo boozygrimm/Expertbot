@@ -286,7 +286,7 @@ async def test_owner_button_opens_refreshes_navigates_and_clears_input():
     state = SimpleNamespace(clear=AsyncMock(), get_data=AsyncMock(return_value={}))
     with patch.object(panel, 'db', db):
         home, markup = await panel.home_content()
-        assert 'Статистика RAID' in home
+        assert any('RAID' in b.text for row in markup.inline_keyboard for b in row)
         assert 'owner_panel:raid_stats' in callbacks(markup)
         await panel.control_action(callback, state)
         text = message.edit_text.await_args.args[0]

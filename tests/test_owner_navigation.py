@@ -101,19 +101,20 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
     async def test_screens_name_their_position_in_the_path(self):
         self.callback.data = 'owner_panel:media'
         await panel.control_action(self.callback, self.state)
-        self.assertIn('Пульт › Картинки и поиск', self.message.edit_text.await_args.args[0])
+        self.assertIn('🎨 Картинки и поиск', self.message.edit_text.await_args.args[0])
 
     async def test_home_reports_counts_and_points_at_every_section(self):
         await self.db.news_owner_drafts.insert_one({'owner_id': panel.ADMIN_ID, 'stage': 'draft_ready'})
         with patch.object(panel.owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
             text, markup = await panel.home_content()
-        self.assertIn('готово к проверке: 1', text)
+        self.assertNotIn('проверке', text)
+        self.assertIn('К проверке · 1', (await news_owner_panel.section_content('scripts'))[0])
         self.assertTrue({'owner_panel:news',
                          'ovideo:open', 'owner_panel:status', 'owner_panel:group_menu',
                          'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats',
                          'snowball_owner:home'} <= callbacks(markup))
-        self.assertIn('❌ Закрыть', labels(markup))
-        self.assertIn('🔄 Обновить', labels(markup))
+        self.assertIn('× Закрыть', labels(markup))
+        self.assertIn('↻ Обновить', labels(markup))
 
     async def test_news_screens_keep_a_way_back_to_the_panel(self):
         for section in ('collection', 'scripts', 'editions', 'settings'):

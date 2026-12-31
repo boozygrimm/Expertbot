@@ -28,6 +28,8 @@ async def control(collection, action):
     if action not in ('studio', 'trial', 'wake', 'quiet'):
         raise ValueError('unsupported mode')
     def update(doc):
+        if doc.get('batch'):
+            return False
         if action in ('studio', 'trial'):
             doc.update(trial=action=='trial', wake=False)
         elif doc.get('trial') is True:
@@ -132,8 +134,12 @@ async def tick(collection, now, wake=None):
 async def scheduled():
     from database import db
     wake = None
-    settings = await db.db.paper_shadow.find_one({'_id':KEY, 'trial':True}, {'wake':1})
-    if not settings:
+    settings = await db.db.paper_shadow.find_one({'_id':KEY}, {'trial':1, 'batch':1, 'wake':1})
+    if settings and settings.get('batch'):
+        from bot_instance import bot
+        from news_prototype.paper_dispatch import dispatch
+        return await dispatch(db.db.paper_shadow, int(time.time()), bot.copy_message)
+    if not settings or not settings.get('trial'):
         return
     if settings.get('wake') and os.getenv('BENDER_WORKER_URL') and os.getenv('BENDER_WORKER_KEY'):
         from news_prototype.news_worker_client import NewsWorkerClient
