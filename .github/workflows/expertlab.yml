@@ -38,4 +38,4 @@ jobs:
       - name: Exercise public multipart fixture on manual probes only
         if: github.event_name == 'workflow_dispatch'
         run: |
-          PYTHONPATH=expertlab python3 -c "import base64,letter; letter.publish('fixture',base64.b64encode(bytes(range(240))*150).decode())"
+          PYTHONPATH=expertlab python3 -c "import base64,letter; letter.publish('fixture',base64.b64encode(bytes(range(190))*150).decode())"

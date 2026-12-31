@@ -80,7 +80,7 @@ class Exchange(unittest.TestCase):
             self.assertFalse(roundtrip(make('trail','маяк')))
 
     def test_split_notices(self):
-        data = base64.b64encode(bytes(range(240))*150).decode()
+        data = base64.b64encode(bytes(range(190))*150).decode()
         with patch('builtins.print') as log, patch.dict(os.environ,GITHUB_SHA='x',GITHUB_RUN_ID='8',GITHUB_RUN_ATTEMPT='1'):
             letter.publish('reply',data)
         items = [dict(annotation_level='notice',message=' '.join(map(str,c.args)).split('::')[-1])
