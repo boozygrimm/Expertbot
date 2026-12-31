@@ -87,7 +87,9 @@ def report(number, expected=None, probe=False, png=None):
         raise ValueError('Нет подтверждения ExpertLab для последней попытки')
     if png and result == 'success':
         from verify_vm import decode, SHA256
-        card, = cards
+        if len(cards) != 1:
+            raise ValueError("Нет единственной квитанции PNG для ожидаемой ревизии")
+        card = cards[0]
         before, after, encoded = card.split(' ')
         if (before,after) not in ([('running','running'),('suspended','running')] if notebook else [('na','na')]):
             raise ValueError('Неверное состояние')
