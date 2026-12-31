@@ -99,6 +99,7 @@ def job(root, sha, expected, run, mode):
         for i,text in enumerate(posts,1):
             (output/f'{i}.txt').write_text(text)
         save(dict(stage='done',result=report['result'],pages=len(posts),
+                  missing_images=report.get('preview',{}).get('channel',{}).get('missing_images',{}),
                   seconds=report.get('seconds'),gemini=report.get('gemini',{}),
                   stats=report.get('preview',{}).get('stats',{}),skipped=report.get('skipped',{})))
     except Exception as exc:

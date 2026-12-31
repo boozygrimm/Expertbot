@@ -139,15 +139,24 @@ async def render(root, posts, pages, now, cfg, paused):
             html.append('</nav>')
             continue
         counts['drafts'] += int(at is None)
-        image, kind = await picture(item, pages, 'off' if paused() else cfg['images'])
+        stopped = paused()
+        image, kind = await picture(item, pages, 'off' if stopped else cfg['images'])
+        reason = 'paused' if stopped else ('images_off' if cfg['images']=='off' else 'no_original')
         if image in seen:
+            reason = 'duplicate'
             image, kind = '', 'none'
         if not image and cfg['images'] in ('auto', 'art') and not paused():
             try:
                 art = await artist.draw(item)
+                reason = 'duplicate' if art else artist.reason
                 if art and art not in seen:
                     image, kind = art, 'art'
             except Exception as exc:
+                reason = 'art_error'
+                category = re.match(r'HTTP [1-5]\d\d category=(flagged|forbidden|availability|http_availability|unknown_rejection) ',str(exc))
+                if category:
+                    reason = category[1]
+                artist.reason = 'disabled_after_error'
                 artist.enabled = False
                 counts['art_error'] = type(exc).__name__
                 status = re.match(r'HTTP ([1-5]\d\d)\b', str(exc))
@@ -155,6 +164,9 @@ async def render(root, posts, pages, now, cfg, paused):
                     counts['art_http'] = int(status[1])
         if image:
             seen.add(image)
+        else:
+            counts.setdefault('missing_images',{})[str(item['id'])] = reason
+            entry['image_reason'] = reason
         counts['flux_attempts'] = artist.calls
         attachment = f"photo{item['id']}" if image else None
         entry.update(id=item['id'], writer=item['writer'], event=item['event'], topic=item['topic'], image=kind,
