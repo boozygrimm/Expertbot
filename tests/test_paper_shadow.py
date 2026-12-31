@@ -117,3 +117,47 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await dispatch(self.c, 10, copy), 'unknown')
         self.assertFalse(await dispatch(self.c, 3010, copy))
         copy.assert_awaited_once()
+
+    async def test_two_ledgers_and_lost_handoff_ack(self):
+        import json
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from news_prototype.paper_handoff import reserve, reconcile
+        from news_prototype.paper_dispatch import take_over, dispatch
+        from news_prototype.paper_bridge import stage
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as folder, sqlite3.connect(':memory:') as db, sqlite3.connect(':memory:') as archive:
+            root = Path(folder)
+            db.executescript('CREATE TABLE posts(event PRIMARY KEY,status,message);'
+                             'CREATE TABLE headlines(event PRIMARY KEY,day,topic,title);')
+            slots = [dict(item=dict(event=str(n),draft=False,topic='science'),due=n*3100,delay=3100)
+                     for n in (1,2)]
+            (root/'hourly.json').write_text(json.dumps(dict(automatic=True,day='day',slots=slots,stop=9999)))
+            (root/'automatic.json').write_text(json.dumps(dict(channel='@alcocoola')))
+            await self.c.update_one({'_id':KEY},{'$set':{'storage':-321}})
+            receipts = []
+            for n, slot in enumerate(slots,1):
+                upload = Mock(return_value=dict(chat=dict(id=-321),message_id=n))
+                stage(archive, slot, 1, -321, upload, receipts.append, now=1)
+                await revise(self.c, now=1, **receipts[-1])
+            prepare = lambda item: ('title', None, None)
+            with self.assertRaises(ValueError):
+                reserve(root, db, archive, [receipts[0], receipts[1]|dict(due=99)], 2, prepare)
+            self.assertFalse(db.execute('SELECT * FROM posts').fetchall())
+            with self.assertRaises(ValueError):
+                reserve(root, db, archive, [receipts[0]|dict(message=999), receipts[1]], 2, prepare)
+            batch = reserve(root, db, archive, receipts, 2, prepare)
+            self.assertTrue(await take_over(self.c, batch, 3))
+            self.assertFalse(await take_over(self.c, batch, 4))
+            with self.assertRaises(ValueError):
+                reserve(root, db, archive, receipts, 4, prepare)
+            self.assertEqual(db.execute("SELECT count(*) FROM posts WHERE status!='rejected'").fetchone()[0],2)
+            copy = AsyncMock(return_value=SimpleNamespace(message_id=35))
+            self.assertEqual(await dispatch(self.c, 3100, copy), 'sent')
+            item = (await self.c.find_one({'_id':KEY}))['items'][0]
+            self.assertFalse(reconcile(db, item|dict(version=2)))
+            self.assertTrue(reconcile(db, item))
+            self.assertFalse(reconcile(db, item))
+            self.assertEqual(db.execute("SELECT message FROM posts WHERE status='sent'").fetchone()[0],35)

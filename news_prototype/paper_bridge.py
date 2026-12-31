@@ -108,9 +108,14 @@ def stage(db, slot, version, channel, upload, notify, *, now, minimum=None):
     db.execute('''CREATE TABLE IF NOT EXISTS staged(event TEXT, version INTEGER, digest TEXT,
                   message INTEGER, PRIMARY KEY(event,version))''')
     args = (data['event'],version)
-    with db:
-        new = db.execute('INSERT OR IGNORE INTO staged VALUES(?,?,?,NULL)', (*args,digest)).rowcount
-    saved, message = db.execute('SELECT digest,message FROM staged WHERE event=? AND version=?',args).fetchone()
+    new = False
+    if upload is not None:
+        with db:
+            new = db.execute('INSERT OR IGNORE INTO staged VALUES(?,?,?,NULL)', (*args,digest)).rowcount
+    record = db.execute('SELECT digest,message FROM staged WHERE event=? AND version=?',args).fetchone()
+    if not record:
+        return 'missing'
+    saved, message = record
     if saved!=digest:
         return 'conflict'
     if new:
