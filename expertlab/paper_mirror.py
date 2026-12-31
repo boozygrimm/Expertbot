@@ -38,12 +38,14 @@ def run(check, storage_id, stage, studio_key, URL):
         probe = session.post(url, json={'probe':channel}, headers={'Authorization':'Bearer '+key},
                              allow_redirects=False, timeout=15)
         if probe.status_code!=200 or probe.json()!=dict(trial=True, channel=channel):
+            print(json.dumps(dict(error='probe_'+str(probe.status_code))))
             raise ValueError('trial disabled or storage mismatch')
 
         def notify(data):
             response = session.post(url, json=data, headers={'Authorization':'Bearer '+key},
                                     allow_redirects=False, timeout=15)
             if response.status_code!=200 or response.json()!=dict(event=data['event'], version=data['version']):
+                print(json.dumps(dict(error='receipt_'+str(response.status_code))))
                 raise ValueError('receipt')
             if 'message' in data:
                 print(json.dumps(dict(message=data['message'], due=data['due'], version=data['version'])))

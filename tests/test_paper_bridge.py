@@ -52,3 +52,18 @@ class Bridge(unittest.IsolatedAsyncioTestCase):
                 revise.assert_not_called()
                 self.assertEqual((await client.post('/', json=data, headers=headers)).status, 200)
                 self.assertEqual(revise.call_args.kwargs['score'], 8)
+
+    async def test_mongo_channel_roundtrip(self):
+        from bson.int64 import Int64
+        collection = AsyncMock()
+        collection.find_one.return_value = {'storage': Int64(-1001234567890)}
+        app = web.Application()
+        key = 'x'*32
+        app.router.add_post('/', receiver(collection, key, None))
+        self.send()
+        data = self.notify.call_args.args[0] | dict(channel=-1001234567890)
+        async with TestClient(TestServer(app)) as client:
+            with patch('news_prototype.paper_shadow.revise', new_callable=AsyncMock) as revise:
+                response = await client.post('/', json=data, headers={'Authorization':'Bearer '+key})
+                self.assertEqual(response.status, 200)
+                self.assertIs(type(revise.call_args.kwargs['channel']), int)
