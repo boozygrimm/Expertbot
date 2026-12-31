@@ -15,6 +15,45 @@ import zlib
 ROOT = Path('/data/expertbot-news-trial')
 
 
+def personal(plan, digest):
+    import requests
+    import time
+    from news_prototype import editorial_publish as pub, editorial_env
+    texts = plan['experiment']
+    if len(texts)!=14 or not all(t.startswith('Проба ') and len(t.encode('utf-16-le'))<=8192 for t in texts):
+        raise ValueError('experiment')
+    settings = editorial_env.read(ROOT)
+    uid = int(settings.get('NEWS_OWNER_ID','0'))
+    if uid<=0:
+        return dict(error='no_owner')
+    with requests.Session() as session, sqlite3.connect(ROOT/'lab-private.db') as db:
+        session.trust_env = False
+        call = pub.telegram(session,settings['TELEGRAM_TOKEN'])
+        chat = call('getChat',dict(chat_id=uid))
+        if chat['type']!='private' or chat['id']!=uid:
+            raise ValueError('recipient')
+        db.execute('CREATE TABLE IF NOT EXISTS deliveries (digest TEXT, n INTEGER, mid INTEGER, PRIMARY KEY(digest,n))')
+        ids = []
+        for n,text in enumerate(texts):
+            with db:
+                new = db.execute('INSERT OR IGNORE INTO deliveries VALUES (?,?,NULL)',(digest,n)).rowcount
+            if not new:
+                mid, = db.execute('SELECT mid FROM deliveries WHERE digest=? AND n=?',(digest,n)).fetchone()
+                if not mid:
+                    return dict(error='unknown',sent=len(ids))
+            else:
+                if n:
+                    time.sleep(1.1)
+                msg = call('sendMessage',dict(chat_id=uid,text=text,disable_notification='true',disable_web_page_preview='true'))
+                if msg['chat']['id']!=uid:
+                    raise ValueError('receipt')
+                mid = msg['message_id']
+                with db:
+                    db.execute('UPDATE deliveries SET mid=? WHERE digest=? AND n=?',(mid,digest,n))
+            ids.append(mid)
+        return dict(sent=len(ids),private=True)
+
+
 def receiver(action, digest, offset, chunk):
     os.umask(0o077)
     path = ROOT/('lab-'+digest+'.b64')
@@ -29,6 +68,8 @@ def receiver(action, digest, offset, chunk):
     if hashlib.sha256(raw).hexdigest()!=digest:
         return dict(error='digest')
     plan = json.loads(raw)
+    if action=='private':
+        return personal(plan,digest)
     items = [item for item in plan['items'] if 'index' not in item]
     from news_prototype import editorial_publish as pub, editorial_env
     import requests
@@ -55,7 +96,7 @@ def receiver(action, digest, offset, chunk):
 
 def entry(action,digest,offset,chunk):
     try:
-        if action in ('stage','send','status'):
+        if action in ('stage','send','status','private'):
             release = (ROOT/'news').resolve().parent.parent
             script = 'import sys;sys.path.insert(0,'+repr(str(release))+')\n'+SOURCE
             result = subprocess.run([ROOT/'venv/bin/python','-I','-c',script+f'\nexecute({action!r},{digest!r},0,"")'],capture_output=True)

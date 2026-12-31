@@ -39,3 +39,11 @@ class Delivery(unittest.TestCase):
             (folder/'1.txt').write_text('Other')
             with self.assertRaises(ValueError):
                 lab.package(root,'123')
+
+    def test_blind(self):
+        import language_trial,random
+        variants = {k:dict(headline='h',body='t') for k in ('a','b','c','d')}
+        texts,key = language_trial.blind([variants]*3+[dict(list(variants.items())[:2])],random.Random(7))
+        self.assertEqual(len(key),14)
+        self.assertTrue(all(t.startswith('Проба ') for t in texts))
+        self.assertEqual(set(key[:4]),set(variants))

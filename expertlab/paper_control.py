@@ -19,11 +19,13 @@ def relay(packet):
     if item['sha']!=sha or not re.fullmatch('[0-9a-f]{40}',sha):
         raise ValueError('revision changed')
     program = (folder/'paper_lab.py').read_text()
-    if args in (['prepare'],['multi']):
+    if args in (['prepare'],['multi'],['study']):
         digest = paper_job.fingerprint(folder.parent)
         job = (folder/'paper_job.py').read_text()
+        if args==['study']:
+            job = 'STUDY='+repr((folder/'language_trial.py').read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
-    elif re.fullmatch(r'stage:[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
+    elif re.fullmatch(r'(?:private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
         remote = (folder/'paper_receiver.py').read_text()
         remote += '\nSOURCE='+repr(remote)
         transport = (folder/'studio.py').read_text()+'\n'+(folder/'paper_transport.py').read_text()
