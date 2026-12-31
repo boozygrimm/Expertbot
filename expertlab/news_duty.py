@@ -1,0 +1,72 @@
+"""Fixed newspaper start, emergency pause and read-only receipts. Run on studio as user."""
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import time
+from contextlib import closing
+
+UNIT = 'expertbot-news-hourly'
+WINDOW = dict(start=0,evening=1440,spacing=60,jitter=10)
+CHANNEL = '@alcocoola'
+
+
+def load(path):
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def command(*args,answer=''):
+    return subprocess.run(args,input=answer,capture_output=True,text=True,timeout=35)
+
+
+def timer():
+    result = command('systemctl','--user','is-active',UNIT+'.timer')
+    return result.stdout.strip() if result.stdout.strip() in ('active','inactive','failed','activating') else 'unknown'
+
+
+def status(state):
+    permit = load(state/'automatic.json')
+    slots = load(state/'hourly.json').get('slots',[])
+    cfg = load(state/'channel.json')
+    trial = load(state/'trial.json')
+    waiting = [s for s in slots if not s.get('state')]
+    with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
+        sent,last = db.execute("SELECT count(*),max(message) FROM posts WHERE status='sent'").fetchone()
+        unknown = db.execute("SELECT count(*) FROM posts WHERE status='unknown'").fetchone()[0]
+    return dict(timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
+                settings={k:cfg.get(k) for k in WINDOW},result=permit.get('result'),retry=permit.get('retry'),
+                waiting=len(waiting),due=waiting[0]['due'] if waiting else None,now=int(time.time()),
+                started=sum(s.get('state')=='started' for s in slots),sent=sent,last=last,unknown=unknown,
+                queue_sent=sum(s.get('state')=='sent' for s in slots),trial=trial.get('result'),
+                error=trial.get('error'),stage=trial.get('stage'),panel_keys=all((state/key).is_file() for key in ('transport.key','tone.key')),
+                service=command('systemctl','--user','is-active',UNIT+'.service').stdout.strip()[:20])
+
+
+def duty(root,action,expected):
+    os.umask(0o077)
+    os.environ['XDG_RUNTIME_DIR'] = f'/run/user/{os.getuid()}'
+    os.environ['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path='+os.environ['XDG_RUNTIME_DIR']+'/bus'
+    state = root/'state'
+    news = root/'news'
+    if action=='pause':
+        (state/'PAUSE').touch(mode=0o600,exist_ok=True)
+    before = status(state)
+    if action!='start-alcocoola':
+        return before
+    if before['automatic'] or before['paused'] or before['unknown'] or before['started'] or (state/'hourly.json').exists() or (state/'automatic.json').exists():
+        return dict(before,blocked='not_idle')
+    if not news.is_symlink() or not news.resolve().is_relative_to(root) or fingerprint(news.resolve().parent.parent)!=expected:
+        return dict(before,blocked='release')
+    if before['timer'] not in ('inactive','active'):
+        return dict(before,blocked='timer_unavailable')
+    for op,args in [('channel-check',()),('channel',(json.dumps(WINDOW),))]:
+        if command(news,op,*args).returncode:
+            return dict(before,blocked=op)
+    if before['timer']!='active' and command(news,'timer-on').returncode:
+        return dict(status(state),blocked='timer-on')
+    if timer()!='active' or any(load(state/'channel.json').get(k)!=v for k,v in WINDOW.items()):
+        return dict(status(state),blocked='preflight')
+    if command(news,'auto-on',answer=CHANNEL+'\n').returncode:
+        return dict(status(state),blocked='auto-on')
+    return status(state)
