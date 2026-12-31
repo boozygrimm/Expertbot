@@ -80,7 +80,7 @@ def receiver(collection, key, channel, get_chat=None):
             if 'message' in data:
                 if data['channel']!=bound or data['message'] is None:
                     raise ValueError
-                data['channel'] = bound
+                data['channel'] = int(bound)  # Mongo returns BSON Int64 for Telegram channel IDs
             accepted = await revise(collection, now=int(time.time()), **data)
         except (ValueError, TypeError, OverflowError):
             raise web.HTTPBadRequest() from None
