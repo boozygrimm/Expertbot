@@ -78,7 +78,9 @@ def main():
         if not re.fullmatch(r'prepare|multi|study|heroes|warehouse|install|shadow-check|courier|mirror|duty|pause|start-alcocoola|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
     elif args.action=='rollback':
-        data = 'preprod1'
+        data = args.operation or 'preprod1'
+        if data not in ('preprod1','courier1'):
+            parser.error('rollback preprod1 | courier1')
     elif args.action in ('studio','storage'):
         data = 'storage' if args.action=='storage' else 'inventory'
         args.action = 'studio'
