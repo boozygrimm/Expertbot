@@ -68,7 +68,7 @@ def request(method, ident, key, data=None):
         conn.close()
 
 
-def execute(ident, key, program):
+def execute(ident, key, program, *, paper=False):
     if not re.fullmatch(r'm_[a-z2-7]{26}', ident) or not key:
         raise SystemExit('Invalid environment configuration')
     machine = request('GET', ident, key)
@@ -77,7 +77,10 @@ def execute(ident, key, program):
     if machine.get('state') not in ('running', 'suspended'):
         raise SystemExit('Machine unavailable')
     argv = ['/usr/bin/python3', '-I', '-S', '-c', program]
-    if machine.get('guestUser') == 'user':
+    if paper:
+        if machine.get('guestUser') != 'user':
+            raise SystemExit('Expected Docker host user')
+    elif machine.get('guestUser') == 'user':
         argv = ['/usr/bin/sudo', '-n', '-u', 'expertlab', '--'] + argv
     elif machine.get('guestUser') != 'expertlab':
         raise SystemExit('Unknown guest user')
