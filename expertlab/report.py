@@ -40,7 +40,7 @@ def text(value):
     return ' '.join(''.join(c if c.isprintable() else ' ' for c in value).split())[:400]
 
 
-def report(number, expected=None, probe=False):
+def report(number, expected=None, probe=False, png=None):
     path = f'actions/runs/{number}'
     run = get(path)
     sha = run['head_sha']
@@ -53,6 +53,12 @@ def report(number, expected=None, probe=False):
         raise ValueError('Неожиданный источник проверки журнала')
     kind = 'notebook' if notebook else 'hosted'
     name = 'ExpertLab / verify' if notebook else 'ExpertLab / probe'
+    cards = []
+    if png:
+        if not expected or not re.fullmatch('[a-f0-9]{40}', expected):
+            raise ValueError('PNG требует полный SHA')
+        if not notebook and run.get('path') != '.github/workflows/expertlab.yml':
+            raise ValueError('Неизвестный workflow')
     verified = False
     for attempt in range(1, run['run_attempt'] + 1):
         print(f'Попытка {attempt}')
@@ -67,12 +73,30 @@ def report(number, expected=None, probe=False):
                 continue
             check = int(job['check_run_url'].rsplit('/', 1)[1])
             for item in pages(f'check-runs/{check}/annotations'):
+                if item['message'].startswith('expertlab-png-v1 '):
+                    if png and is_probe and attempt == run['run_attempt'] and item['annotation_level'] == 'notice':
+                        prefix = f'expertlab-png-v1 {kind} {sha} {number} {attempt} '
+                        if item['message'].startswith(prefix):
+                            cards.append(item['message'][len(prefix):])
+                    continue
                 print('    |', text(item['message']))
                 if (is_probe and attempt == run['run_attempt'] and item['annotation_level'] == 'notice'
                         and item['message'] == f'expertlab-v1 {kind} {sha} {number} {attempt}'):
                     verified = True
-    if (probe or notebook) and not verified:
+    if (probe or notebook or png) and not verified:
         raise ValueError('Нет подтверждения ExpertLab для последней попытки')
+    if png and result == 'success':
+        from verify_vm import decode, SHA256
+        if len(cards) != 1:
+            raise ValueError("Нет единственной квитанции PNG для ожидаемой ревизии")
+        card = cards[0]
+        before, after, encoded = card.split(' ')
+        if (before,after) not in ([('running','running'),('suspended','running')] if notebook else [('na','na')]):
+            raise ValueError('Неверное состояние')
+        raw = decode(encoded)
+        with open(png, 'xb') as stream:
+            stream.write(raw)
+        print(kind, before, '->', after, len(raw), SHA256)
     return 0 if result == 'success' else 1
 
 
@@ -81,6 +105,7 @@ if __name__ == '__main__':
     parser.add_argument('run', type=int, nargs='?')
     parser.add_argument('--sha', help='Require exact head SHA')
     parser.add_argument('--probe', action='store_true', help='Require hosted ExpertLab notice')
+    parser.add_argument('--png', help='Save verified public test card to a new file')
     args = parser.parse_args()
     try:
         if args.run is None:
@@ -88,6 +113,6 @@ if __name__ == '__main__':
                 parser.error('Укажите номер запуска или --sha')
             args.run = find_probe(args.sha)
             args.probe = True
-        sys.exit(report(args.run, args.sha, args.probe))
+        sys.exit(report(args.run, args.sha, args.probe, args.png))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         sys.exit(f'Не удалось проверить запуск: {exc}')
