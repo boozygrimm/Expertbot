@@ -27,9 +27,9 @@ print(json.dumps(dict(root=disk('/'),data=disk('/data'),
 '''
 
 
-GROUPS = ('news','video','other')
-KINDS = ('database','archive','config','media','state','cache','packages','logs','other','directories')
-COUNTERS = ('errors','links','mounts','special','duplicates','limited')
+GROUPS = ('news','video','voice','docker','backups','cache','other')
+KINDS = ('database','archive','config','media','state','cache','packages','logs','weights','libraries','transfer','other','directories')
+COUNTERS = ('errors','links','mounts','special','duplicates','limited','shared','denied') + tuple(f'{g}_{k}' for g in GROUPS for k in ('errors','duplicates','links'))
 
 STORAGE = f'groups={GROUPS!r}\nkinds={KINDS!r}\ncounters={COUNTERS!r}\n' + r'''
 import json, os, stat, time
@@ -39,7 +39,7 @@ end = time.monotonic()+25
 flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 stats = dict.fromkeys(counters,0)
 totals = {g:{k:[0,0,0] for k in kinds} for g in groups}
-seen = set()
+seen = {}
 remaining = 300000
 
 def kind(name, parent):
@@ -50,6 +50,12 @@ def kind(name, parent):
         return 'config'
     if name.endswith(('.tar','.zip','.gz','.xz','.bz2','.zst','.7z','.bak','.dump')):
         return 'archive'
+    if name.startswith('lab-') and name.endswith('.b64'):
+        return 'transfer'
+    if name.endswith(('.safetensors','.onnx','.ckpt','.pth','.pt','.gguf','.tflite','.bin')) or parent=='weights':
+        return 'weights'
+    if name.endswith(('.so','.a','.dll')) or '.so.' in name:
+        return 'libraries'
     if parent:
         return parent
     if name.endswith(('.mp4','.mov','.webm','.jpg','.png','.jpeg','.webp','.mp3','.wav','.ogg','.opus')):
@@ -67,15 +73,18 @@ def walk(fd, depth=0, group='other', parent=None):
             if remaining<=0 or time.monotonic()>=end:
                 raise Limit
             remaining -= 1
+            bucket = group if depth else {'expertbot-news-trial':'news','video-prototype':'video',
+                'teratts-test':'voice','silero':'voice','docker':'docker','containerd':'docker',
+                'backup':'backups','backups':'backups','.cache':'cache','cache':'cache'}.get(item.name,'other')
             try:
                 info = item.stat(follow_symlinks=False)
                 if stat.S_ISLNK(info.st_mode):
                     stats['links']+=1
+                    stats[bucket+'_links']+=1
                     continue
                 if info.st_dev != device:
                     stats['mounts']+=1
                     continue
-                bucket = group if depth else {'expertbot-news-trial':'news','video-prototype':'video'}.get(item.name,'other')
                 directory = stat.S_ISDIR(info.st_mode)
                 if not directory and not stat.S_ISREG(info.st_mode):
                     stats['special']+=1
@@ -83,8 +92,10 @@ def walk(fd, depth=0, group='other', parent=None):
                 if directory or info.st_nlink>1:
                     if info.st_ino in seen:
                         stats['duplicates']+=1
+                        stats[bucket+'_duplicates']+=1
+                        stats['shared']+=int(seen[info.st_ino]!=bucket)
                         continue
-                    seen.add(info.st_ino)
+                    seen[info.st_ino]=bucket
                 row = totals[bucket]['directories' if directory else kind(item.name,parent)]
                 row[0]+=1
                 row[1]+=info.st_size
@@ -94,7 +105,9 @@ def walk(fd, depth=0, group='other', parent=None):
                         stats['limited']+=1
                         continue
                     category = parent
-                    if item.name in ('.venv','venv','node_modules','site-packages'):
+                    if item.name in ('hf','huggingface','blobs') and bucket=='voice':
+                        category = 'weights'
+                    elif item.name in ('.venv','venv','node_modules','site-packages'):
                         category = 'packages'
                     elif item.name in ('cache','.cache','__pycache__'):
                         category = 'cache'
@@ -104,10 +117,13 @@ def walk(fd, depth=0, group='other', parent=None):
                             walk(child,depth+1,bucket,category)
                         else:
                             stats['errors']+=1
+                            stats[bucket+'_errors']+=1
                     finally:
                         os.close(child)
-            except OSError:
+            except OSError as exc:
                 stats['errors']+=1
+                stats[bucket+'_errors']+=1
+                stats['denied']+=int(isinstance(exc,PermissionError))
 
 root = os.open('/data',flags)
 try:
