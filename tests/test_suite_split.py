@@ -440,7 +440,8 @@ class GitRoutingTests(unittest.TestCase):
     def test_actual_ci_filter_expertlab_independent_and_mixed(self):
         for path in ('expertlab/attic.py', 'expertlab/CONNECT.md', 'SESSION_NOTES.md',
                      '.gitignore', '.github/workflows/expertlab.yml',
-                     '.github/workflows/expertlab-status.yml', '.github/workflows/expertlab-verify.yml'):
+                     '.github/workflows/expertlab-status.yml', '.github/workflows/expertlab-verify.yml',
+                     '.github/workflows/expertlab-attic.yml'):
             self.put(path, '# lab\n')
         head = self.commit(self.raid_head)
         for event, key in (('pull_request', 'base'), ('push', 'before')):
@@ -450,6 +451,12 @@ class GitRoutingTests(unittest.TestCase):
         self.put('handlers/social_rp/__init__.py', '# bot\n')
         mixed = self.commit(head)
         outputs, _ = self.run_filter(mixed, event='pull_request', base=self.raid_head)
+        self.assertEqual(outputs['python_core'], 'true')
+
+    def test_actual_ci_filter_unknown_workflow_keeps_core(self):
+        self.put('.github/workflows/expertlaboratory.yml', '# unrelated\n')
+        head = self.commit(self.raid_head)
+        outputs, _ = self.run_filter(head, event='pull_request', base=self.raid_head)
         self.assertEqual(outputs['python_core'], 'true')
 
     def test_actual_ci_filter_doc_only_runs_only_documentation(self):
