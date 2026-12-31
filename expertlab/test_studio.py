@@ -104,3 +104,14 @@ class Studio(unittest.TestCase):
         self.assertEqual(result['stats']['shared'],1)
         self.assertEqual(result['stats']['voice_links'],1)
         self.assertGreaterEqual(result['totals']['voice']['weights'][1],4)
+
+    def test_active_swap_not_guessed_by_filename(self):
+        (self.root/'swapfile').touch()
+        (self.root/'large-file').touch()
+        active = self.root/'active'
+        active.write_text('header\n'+str(self.root/'large-file')+' file 1 2 3\n')
+        code = studio.STORAGE.replace('/data',str(self.root)).replace('/proc/swaps',str(active))
+        raw = subprocess.check_output([sys.executable,'-I','-S','-c',code])
+        rows = studio.storage_report(json.loads(raw))['totals']['other']
+        self.assertEqual(rows['swap'][0],1)
+        self.assertEqual(rows['swap_name'][0],1)
