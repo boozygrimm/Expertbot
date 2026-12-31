@@ -36,3 +36,7 @@ design/**/*.gif
 # ExpertLab local memory and private transfers
 .attic/
 *.attic.jsonl
+
+# ExpertLab private key files and envelopes
+*.agekey
+*.age

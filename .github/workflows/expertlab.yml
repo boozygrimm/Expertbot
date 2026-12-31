@@ -19,6 +19,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install optional offline parcel dependency
+        run: python3 -m pip install --only-binary=:all: --no-deps pyrage==1.4.0
       - name: Test result reader and attest checked-out revision
         env:
           EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
