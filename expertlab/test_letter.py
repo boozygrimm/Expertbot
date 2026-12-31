@@ -56,6 +56,7 @@ class Exchange(unittest.TestCase):
             def roundtrip(packet):
                 return letter.receive(home,packet,send(packet))
 
+            self.assertEqual(roundtrip(make('studio','inventory')),[{'error':'not_configured'}])
             nonce = 'a'*32
             saved = make('remember',dict(source='fixture',episode='маяк'),nonce)
             send(saved)  # drop the first response
