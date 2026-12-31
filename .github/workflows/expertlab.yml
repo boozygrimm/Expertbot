@@ -3,7 +3,12 @@ on:
   pull_request:
     paths:
       - 'expertlab/**'
-      - '.github/workflows/expertlab.yml'
+      - '.github/workflows/expertlab*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'expertlab/**'
+      - '.github/workflows/expertlab*.yml'
   workflow_dispatch:
 
 permissions:
