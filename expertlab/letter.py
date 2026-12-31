@@ -121,7 +121,7 @@ def serve(root, encoded, recall):
         db.execute('BEGIN IMMEDIATE' if writing else 'BEGIN')
         rows = transact(db,msg,recall)
         response = encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(), rows=rows))
-        if len(response)>48000:
+        if len(response)>38000:
             raise ValueError('response too large')
     return response
 
@@ -136,12 +136,56 @@ def relay(encoded):
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
     payload = output.strip()
-    if not 1 <= len(payload) <= 48000:
+    if not 1 <= len(payload) <= 38000:
         raise ValueError('invalid size')
     base64.b64decode(payload,validate=True)
     mode = 'reply' if encoded else 'address'
-    print('::notice title=ExpertLab::letter-v1',mode,os.environ['GITHUB_SHA'],
-          os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_RUN_ATTEMPT'],payload)
+    publish(mode,payload)
+
+
+def publish(mode, payload):
+    if not 1 <= len(payload) <= 38000:
+        raise ValueError("limit of ten annotations per step")
+    stamp = f"{mode} {os.environ['GITHUB_SHA']} {os.environ['GITHUB_RUN_ID']} {os.environ['GITHUB_RUN_ATTEMPT']}"
+    # Checks truncates a single annotation at 4096 characters.
+    parts = [payload[i:i+3800] for i in range(0,len(payload),3800)]
+    if len(parts)==1:
+        print('::notice title=ExpertLab::letter-v1',stamp,payload)
+        return
+    digest = hashlib.sha256(payload.encode()).hexdigest()
+    for index, part in enumerate(parts):
+        print('::notice title=ExpertLab::letter-v2',stamp,index,len(parts),digest,part)
+
+
+def assemble(items, stamp):
+    single = 'letter-v1 '+stamp+' '
+    multi = 'letter-v2 '+stamp+' '
+    parts = {}
+    expected = None
+    for item in items:
+        if item['annotation_level'] != 'notice':
+            continue
+        message = item['message']
+        if message.startswith(single):
+            index, total, digest, part = 0, 1, None, message[len(single):]
+        elif message.startswith(multi):
+            i, n, digest, part = message[len(multi):].split(' ')
+            index, total = int(i), int(n)
+            if not 2 <= total <= 10:
+                raise ValueError('invalid part count')
+        else:
+            continue
+        if index in parts or not 0 <= index < total or expected not in (None,(total,digest)):
+            raise ValueError('inconsistent letter')
+        parts[index] = part
+        expected = total,digest
+    if not expected or len(parts) != expected[0]:
+        raise ValueError('missing letter parts')
+    value = ''.join(parts[i] for i in range(len(parts)))
+    if not 1 <= len(value) <= 38000 or (expected[1] and hashlib.sha256(value.encode()).hexdigest()!=expected[1]):
+        raise ValueError('damaged letter')
+    base64.b64decode(value,validate=True)
+    return value
 
 
 def fetch(number, sha, mode):
@@ -156,10 +200,7 @@ def fetch(number, sha, mode):
     if job['name'] != 'ExpertLab / letter' or job['conclusion'] != 'success':
         raise ValueError('unexpected job')
     check = int(job['check_run_url'].split('/')[-1])
-    prefix = f'letter-v1 {mode} {sha} {number} {attempt} '
-    value, = (item['message'][len(prefix):] for item in report.pages(f'check-runs/{check}/annotations')
-              if item['annotation_level']=='notice' and item['message'].startswith(prefix))
-    return value
+    return assemble(report.pages(f'check-runs/{check}/annotations'), f'{mode} {sha} {number} {attempt}')
 
 
 def main():
