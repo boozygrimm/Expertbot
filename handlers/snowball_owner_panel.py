@@ -56,7 +56,7 @@ from pymongo import ReturnDocument
 from config import ADMIN_ID, get_msk_now
 from database import db
 from handlers import owner_tools_panel
-from handlers.owner_nav import add_nav, section_title
+from handlers.owner_nav import add_nav, section_title, compact_menu
 from snowball import DEFAULT_CONFIG, Outcome, season_bounds, season_id_for
 from snowball.cleanup import get_interval, interval_label
 from snowball.core import next_season_start
@@ -346,25 +346,15 @@ async def panel_content():
     season_id = season_id_for(time.time())
     counts = await _counts()
     loud = await get_loud_mode(db)
-    text = section_title(
-        '❄️', 'Снежки', 'Пульт',
-        note=(f'Игра: {"включена" if enabled else "выключена"} · '
-              f'SNOWBALL_ENABLED={"1" if enabled else "0"}\n'
-              f'{season_label(season_id)}\n'
-              f'🗄 Профили {counts["profiles"]} · участники {counts["participants"]} · '
-              f'журнал {counts["journal"]}'))
-    builder = InlineKeyboardBuilder()
-    builder.button(text='📊 Статус игры', callback_data='snowball_owner:status')
-    builder.button(text='🏆 Топы бесед и игроков', callback_data='snowball_owner:tops')
-    builder.button(text='📅 Сезоны и очистка', callback_data='snowball_owner:seasons')
-    builder.button(text='❄️ Последние броски', callback_data='snowball_owner:journal')
-    builder.button(text='💬 Беседы и тумблер', callback_data='snowball_owner:chats')
-    builder.button(text=_loud_button_label(loud), callback_data='snowball_owner:loud')
-    builder.button(text='➕ Выдать энергию/опыт', callback_data='snowball_owner:grant')
-    builder.button(text='🚀 Mini App', callback_data='snowball_owner:web')
-    builder.adjust(1)
-    add_nav(builder, back=PANEL_HOME, back_label='‹ Пульт', refresh=HOME)
-    return text, builder.as_markup()
+    text = ('Пульт › Снежки\n\n' + ('🟢 Игра включена' if enabled else '⚪ Игра выключена')
+            + f'\n{season_label(season_id)}\nПрофили {counts["profiles"]} · участники {counts["participants"]}')
+    return text, compact_menu([
+        [('🚀 Играть', 'snowball_owner:web'), ('🏆 Топы', 'snowball_owner:tops')],
+        [('💬 Беседы', 'snowball_owner:chats'), ('❄️ Броски', 'snowball_owner:journal')],
+        [('📅 Сезоны', 'snowball_owner:seasons'), ('📊 Статус', 'snowball_owner:status')],
+        [(_loud_button_label(loud), 'snowball_owner:loud')],
+        [('➕ Выдать энергию или опыт', 'snowball_owner:grant')],
+    ], HOME, PANEL_HOME)
 
 
 async def _status_text() -> str:
@@ -378,8 +368,7 @@ async def _status_text() -> str:
         section_title('📊', 'Статус', 'Пульт', 'Снежки'),
         '',
         f'🎮 Игра: {"включена" if enabled else "выключена"} '
-        f'(env SNOWBALL_ENABLED={"1" if enabled else "0"}; отдельного тумблера в БД нет)',
-        f'💬 Фича в беседах: per-chat «snowball» в панели /panel (см. «Беседы»)',
+        '· доступ по группам в разделе «Беседы»',
         f'📦 Сборка Mini App: {build or "нет собранной страницы"}',
         f'🌐 {snowball_public_launch_url()}',
         f'📅 {season_label(season_id)}',

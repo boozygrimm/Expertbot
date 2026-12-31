@@ -39,14 +39,46 @@ async def home_content():
     # Migrate old defaults only when opening the panel, preserving current modes.
     await owner_trial.migrate_panel_defaults(db.db)
     await owner_preferences.migrate(db.settings)
-    unread = await db.db.user_feedback.count_documents({'reviewed': {'$ne': True}})
     from handlers.news_owner_panel import paper_summary
-    summary = await paper_summary(db.db)
-    text = '🎛 Пульт владельца\n\n🦈 Алкокула · ' + summary
+    from health_monitor import monitor
+    from news_prototype import general_auto
+    from snowball.settings import snowball_enabled
+    from bender_queue import QUEUE_ID, QUEUE_LIMIT
+
+    # Only saved state: opening the dashboard never wakes a worker or starts a poll.
+    database = db.db
+    summary, unread, prefs, general, rss, drafts, video, queue, groups, pending, profiles = await asyncio.gather(
+        paper_summary(database), database.user_feedback.count_documents({'reviewed': {'$ne': True}}),
+        owner_preferences.get(db.settings), general_auto.enabled(database), owner_daily.enabled(database),
+        owner_trial.drafts_enabled(database), owner_trial.runtime_enabled(database),
+        database.bender_video_queue.find_one({'_id': QUEUE_ID}, {'items.id': 1}),
+        database.auth_chats.count_documents({'status': 'approved'}),
+        database.auth_chats.count_documents({'status': {'$nin': ['approved', 'denied']}}),
+        raid_player_stats.profile_count(database),
+    )
+    def lamp(value):
+        return '🟢' if value else '⚪'
+
+    def service(name):
+        value = monitor.results.get(name) if monitor.fresh else None
+        return {True: '🟢', False: '🔴', None: '◻️'}[value]
+
+    provider = 'Cloudflare' if prefs['image_provider']=='cloudflare' else 'Pollinations'
+    clips = len((queue or {}).get('items', []))
+    text = ('🎛 Пульт владельца\n'
+            f'{service("polling")} Бот   {service("telegram")} Telegram   {service("mongo")} База\n\n'
+            f'🦈 Алкокула · {summary}\n'
+            f'{lamp(general)} Подборка   {lamp(rss)} Sensei и RSS\n'
+            f'{lamp(drafts)} Сценарии   {lamp(video)} Видео\n\n'
+            f'🎨 {provider}   {lamp(prefs["search_images"])} Фото в поиске\n'
+            f'🎬 Кружки · {clips}/{QUEUE_LIMIT} в очереди\n'
+            f'🎮 RAID · {profiles} проф.   {lamp(snowball_enabled())} Снежки\n'
+            f'👥 Группы · {groups}   Заявки · {pending}\n'
+            f'💬 Новые отзывы · {unread}')
     feedback = f'💬 Отзывы · {unread}' if unread else '💬 Отзывы'
     return text, compact_menu([
         [('📰 Новости', 'owner_panel:news'), ('✉️ Сообщение в чат', 'ovideo:open')],
-        [('🎮 RAID', 'owner_panel:raid_stats'), ('❄️ Снежки', 'snowball_owner:home')],
+        [('🎮 RAID', 'owner_panel:raid'), ('❄️ Снежки', 'snowball_owner:home')],
         [('👥 Группы', 'owner_panel:group_menu'), ('🎨 Медиа', 'owner_panel:media')],
         [(feedback, 'fb_owner:home'), ('📊 Статус', 'owner_panel:status')],
         [('❓ Справка', 'owner_panel:help')],
@@ -154,11 +186,9 @@ def commands_content():
 async def image_content():
     prefs = await owner_preferences.get(db.settings)
     active = prefs['image_provider']
-    text = ('🖌 Рисование\nПульт › Картинки и поиск › Рисование\n\n'
-            f'Сейчас: {"Cloudflare + резерв OVHcloud" if active == "cloudflare" else "Pollinations"}.\n'
-            'Выбор действует во всех чатах и сам не запускает проверку. Cloudflare требует настроенный доступ. '
-            'Проверка сервисов потребует подтверждения и может расходовать квоту.\n\n'
-            'Выбери сервис:')
+    text = ('🖌 Рисование · все чаты\n'
+            f'{"Cloudflare + резерв OVHcloud" if active == "cloudflare" else "Pollinations"}\n\n'
+            'Проверка сервисов расходует квоту.')
     builder = InlineKeyboardBuilder()
     builder.button(text=('✅ ' if active == 'legacy' else '') + 'Pollinations', callback_data='owner_panel:image_legacy')
     builder.button(text=('✅ ' if active == 'cloudflare' else '') + 'Cloudflare + OVHcloud', callback_data='owner_panel:image_cloudflare')
@@ -172,10 +202,7 @@ async def image_content():
 async def search_content():
     prefs = await owner_preferences.get(db.settings)
     active = prefs['search_images']
-    text = ('🌐 Картинки в поиске\nПульт › Картинки и поиск › Поиск\n\n'
-            f'Сейчас: {"включены" if active else "выключены"} во всех чатах.\n'
-            'При включении бот может добавлять найденную картинку к ответу; '
-            'это может расходовать квоту поиска. Картинка не подтверждает достоверность ответа.')
+    text = '🌐 Картинки в поиске · все чаты\n' + ('🟢 Включены' if active else '⚪ Выключены')
     builder = InlineKeyboardBuilder()
     builder.button(text='⏸ Выключить' if active else '▶️ Включить',
                    callback_data='owner_panel:search_off' if active else 'owner_panel:search_on')
@@ -339,10 +366,28 @@ async def status_content():
     return text, b.as_markup()
 
 
+async def raid_menu(language=None):
+    from handlers import raid_public as raid
+    if language in ('ru', 'en'):
+        await raid.set_user_raid_lang(ADMIN_ID, language)
+    lang = await raid.get_user_raid_lang(ADMIN_ID) or 'ru'
+    profiles = await raid_player_stats.profile_count(db.db)
+    text = f'🎮 RAID · Магия стали\n\nОблачные профили · {profiles}'
+    markup = compact_menu([
+        [('🏆 Рейтинг', 'owner_panel:raid_top'), ('📊 Статистика', 'owner_panel:raid_stats')],
+        [('📱 Скачать Android APK', raid.RAID_APK_DOWNLOAD_CB)],
+        [(('✓ ' if lang==code else '') + label, 'owner_panel:raid_'+code)
+         for code, label in raid.SUPPORTED_RAID_LANGS],
+    ], 'owner_panel:raid', HOME_CALLBACK)
+    markup.inline_keyboard.insert(0, [types.InlineKeyboardButton(
+        text='⚔️ Играть', web_app=types.WebAppInfo(url=raid.raid_public_launch_url(lang=lang)))])
+    return text, markup
+
+
 async def raid_stats_content():
     """Private, read-only view of saved RAID profiles and completed results."""
     b = InlineKeyboardBuilder()
-    add_nav(b, back=HOME_CALLBACK, back_label='‹ Пульт', refresh='owner_panel:raid_stats')
+    add_nav(b, back='owner_panel:raid', back_label='‹ RAID', refresh='owner_panel:raid_stats')
     try:
         stats = await raid_player_stats.get_raid_player_stats(db.db)
     except Exception as exc:
@@ -362,14 +407,8 @@ async def raid_stats_content():
             + active_line('За 24 часа', stats.active_24h) + '\n'
             + active_line('За 7 дней', stats.active_7d) + '\n'
             + active_line('За 30 дней', stats.active_30d) + '\n\n'
-            'Считаются обычные забеги (победы и поражения), лучший результат Контракта дня '
-            'и первый успешный вызов «Подержи моё пиво» против каждого рекорда. '
-            'Нерекордные попытки Контракта, повторные и проигранные вызовы могут отсутствовать.\n\n'
-            'Это игровые ID, а не число людей или онлайн: один человек может иметь несколько '
-            'профилей, а результат — существовать без облачного профиля. Искусственные '
-            'соперники RAID исключены; несинхронизированные офлайн-забеги не видны.\n\n'
-            'Время обычных и дневных забегов обычно берётся с устройства, вызовов — с сервера. '
-            f'Поздняя синхронизация и неверные часы влияют на цифры.\nОбновлено: {measured}')
+            'Игровые ID, не онлайн. Без ботов и несинхронизированных забегов.\n'
+            f'Обновлено: {measured}')
     return text, b.as_markup()
 
 
@@ -398,7 +437,7 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
     action = (callback.data or '').partition(':')[2]
     if state and action in ('home', 'news', 'close', 'tools', 'images', 'search', 'groups',
                             'group_menu', 'media', 'help',
-                            'commands', 'worker', 'status', 'raid_stats'):
+                            'commands', 'worker', 'status', 'raid_stats', 'raid', 'raid_top', 'raid_ru', 'raid_en'):
         # Leaving a section must also release an unfinished text input, or the
         # next non-command message would be swallowed by that old form.
         get_data = getattr(state, 'get_data', None)
@@ -420,6 +459,19 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
             message = SimpleNamespace(from_user=callback.from_user, chat=callback.message.chat, answer=callback.message.answer)
             await callback.answer()
             await auth.admin_chats_menu(message)
+            return
+        if action in ('raid', 'raid_ru', 'raid_en'):
+            await callback.answer()
+            text, markup = await raid_menu(action.partition('_')[2])
+            await edit(callback.message, text, markup)
+            return
+        if action == 'raid_top':
+            from handlers import raid_public as raid
+            await callback.answer()
+            lang = await raid.get_user_raid_lang(ADMIN_ID) or 'ru'
+            board = await raid.fetch_leaderboard_data(db, 1, limit=10, tg_id=ADMIN_ID)
+            await callback.message.answer(raid.format_leaderboard_html(board, lang=lang), parse_mode='HTML',
+                                          reply_markup=raid._leaderboard_keyboard(1, lang=lang))
             return
         if action == 'raid_stats':
             # A large results collection can outlive Telegram's callback timer.

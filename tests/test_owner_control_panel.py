@@ -109,7 +109,10 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
             await panel.open_owner_panel(self.message)
         text = self.message.answer.await_args.args[0]
         self.assertIn('Пульт владельца', text)
-        self.assertLessEqual(len(text.splitlines()), 4)
+        self.assertLessEqual(len(text.splitlines()), 14)
+        for label in ('Telegram', 'База', 'Снежки', 'Кружки', 'Группы', 'отзывы', 'Подборка', 'Cloudflare'):
+            self.assertIn(label, text)
+        self.assertNotIn('испытан', text.lower())
         self.assertNotIn('Сбор новостей', text)
         await self.action('media')
         text = self.message.edit_text.await_args.args[0]
@@ -270,11 +273,11 @@ class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
         # Every private screen ends with refresh + close, so the panel must too.
         self.assertEqual([len(row) for row in markup.inline_keyboard], [2, 2, 2, 2, 1, 2])
         self.assertEqual([b.callback_data for b in markup.inline_keyboard[1]],
-                         ['owner_panel:raid_stats', 'snowball_owner:home'])
+                         ['owner_panel:raid', 'snowball_owner:home'])
         self.assertEqual(callbacks(markup), {'owner_panel:news', 'ovideo:open', 'owner_panel:group_menu',
                          'owner_panel:media', 'owner_panel:help', 'fb_owner:home',
                          'owner_panel:home', 'owner_panel:close', 'owner_panel:status',
-                         'owner_panel:raid_stats',
+                         'owner_panel:raid',
                          'snowball_owner:home'})
         for route, expected, back in [
             ('group_menu', {'owner_panel:groups', 'owner_tools:reports', 'owner_tools:points'}, 'owner_panel:home'),
@@ -286,6 +289,29 @@ class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(callbacks(markup), expected | {back, 'owner_panel:close',
                                                              'owner_panel:' + route})
         self.assertGreaterEqual(self.state.clear.await_count, 4)
+
+    async def test_raid_owner_menu_language_and_launch(self):
+        from handlers import raid_public
+        with patch.object(raid_public, 'db', SimpleNamespace(settings=self.db.settings)):
+            menu = await self.click('owner_panel:raid')
+            self.assertTrue({'owner_panel:raid_top','owner_panel:raid_stats','raid_apk_dl',
+                             'owner_panel:raid_en','owner_panel:raid_ru'} <= callbacks(menu))
+            menu = await self.click('owner_panel:raid_en')
+            self.assertIn('lang=en', menu.inline_keyboard[0][0].web_app.url)
+            self.callback.from_user.id += 1
+            await self.click('owner_panel:raid_ru')
+            self.assertEqual(await raid_public.get_user_raid_lang(panel.ADMIN_ID), 'en')
+
+    async def test_dashboard_live_stock_and_queue(self):
+        from news_prototype.paper_shadow import KEY
+        from bender_queue import QUEUE_ID
+        await self.db.paper_shadow.insert_one(dict(_id=KEY,batch=True,items=[
+            dict(state='ready',due=2100000000,expires=2100003600), dict(state='unknown')]))
+        await self.db.bender_video_queue.insert_one(dict(_id=QUEUE_ID,items=[{'id':'a'}]))
+        await self.db.auth_chats.insert_one(dict(status='pending'))
+        text, _ = await panel.home_content()
+        for label in ('1/3', 'Нужна сверка', 'Кружки · 1/10', 'Заявки · 1'):
+            self.assertIn(label, text)
 
     async def test_sections_are_owner_only_and_do_not_launch_any_actions(self):
         from handlers import auth

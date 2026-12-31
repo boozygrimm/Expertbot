@@ -53,6 +53,11 @@ def _real_id_query(field: str, kind: str | None = None) -> dict[str, Any]:
     }
 
 
+async def profile_count(mongo):
+    """Dashboard count without scanning run history."""
+    return await mongo.raid_profiles.count_documents(_real_id_query('_id'))
+
+
 async def _merge_latest_results(
     collection: Any,
     id_field: str,

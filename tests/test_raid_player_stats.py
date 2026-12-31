@@ -287,7 +287,8 @@ async def test_owner_button_opens_refreshes_navigates_and_clears_input():
     with patch.object(panel, 'db', db):
         home, markup = await panel.home_content()
         assert any('RAID' in b.text for row in markup.inline_keyboard for b in row)
-        assert 'owner_panel:raid_stats' in callbacks(markup)
+        assert 'owner_panel:raid' in callbacks(markup)
+        assert 'RAID · 2 проф.' in home
         await panel.control_action(callback, state)
         text = message.edit_text.await_args.args[0]
         markup = message.edit_text.await_args.kwargs['reply_markup']
@@ -296,10 +297,8 @@ async def test_owner_button_opens_refreshes_navigates_and_clears_input():
         assert 'Облачные профили · 2' in text
         assert 'За 24 часа · 1 (Telegram 1, гости 0)' in text
         assert 'За 7 дней · 1' in text and 'За 30 дней · 1' in text
-        for explanation in ('не число людей или онлайн', 'Искусственные', 'несинхронизированные',
-                            'Контракта дня', 'первый успешный', 'с устройства'):
-            assert explanation in text
-        assert callbacks(markup) == {'owner_panel:home', 'owner_panel:raid_stats', 'owner_panel:close'}
+        assert 'не онлайн' in text
+        assert callbacks(markup) == {'owner_panel:raid', 'owner_panel:raid_stats', 'owner_panel:close'}
         state.clear.assert_awaited_once()
         callback.answer.assert_awaited_once_with('Считаю статистику…')
 
@@ -356,5 +355,5 @@ async def test_database_error_shows_error_not_zero_stats_or_sensitive_details(ca
     assert 'Не удалось загрузить данные из базы' in text
     assert 'Облачные профили · 0' not in text
     markup = message.edit_text.await_args.kwargs['reply_markup']
-    assert callbacks(markup) == {'owner_panel:home', 'owner_panel:raid_stats', 'owner_panel:close'}
+    assert callbacks(markup) == {'owner_panel:raid', 'owner_panel:raid_stats', 'owner_panel:close'}
     assert 'private database details' not in caplog.text

@@ -46,20 +46,22 @@ def stock_lines(doc, now, detail=False):
     ready = sorted((i for i in items if i['state']=='ready' and i['expires']>now), key=lambda i:i['due'])
     def local(timestamp):
         return datetime.fromtimestamp(timestamp, timezone(timedelta(hours=7))).strftime('%H:%M')
-    mode = 'склад' if doc.get('batch') else 'испытание'
+    mode = 'склад' if doc.get('batch') else 'студия'
     lines = [f'{mode} · {len(ready)}/3']
     if any(i['state']=='unknown' for i in items):
         lines.append('🔴 Нужна сверка отправки')
     if doc.get('paused'):
-        lines.append('⏸ Пауза')
+        lines[0] = '⏸ Пауза · ' + str(len(ready)) + '/3'
+    if not ready and doc.get('batch') and not doc.get('paused'):
+        lines.append('🟠 Нет готовых статей')
     if ready:
         times = [local(i['due']) for i in ready]
         lines.append('🕒 ' + ('  ·  '.join(times) if detail else times[0]) + ' НСК')
     if detail:
-        processed = [i for i in items if i['state']=='would_send']
-        if processed:
-            last = max(processed, key=lambda i:i['at'])
-            lines.append(f"Последняя имитация · №{last['message']} в {local(last['at'])}")
+        sent = [i for i in items if i['state']=='sent' and i.get('receipt')]
+        if sent:
+            last = max(sent, key=lambda i:i['at'])
+            lines.append(f"✅ В канале · №{last['receipt']} в {local(last['at'])} НСК")
         expired = sum(i['state']=='expired' or i['state']=='ready' and i['expires']<=now for i in items)
         if expired:
             lines.append(f'🟠 Просрочено · {expired}')
@@ -134,7 +136,7 @@ async def section_content(section):
         ]
     elif section == 'editions':
         text = (section_title('🎞', 'Вестники и выпуски', 'Пульт', 'Новости') + '\n\n'
-                'Создание и просмотр подготовленных выпусков. Публикация не начинается сама.')
+                'Публикация — по подтверждению.')
         buttons = [
             ('📡 Вестник из Crypto Sensei и RSS', 'nb:daily'),
             ('🗂 Вестник из черновиков', 'nb:choose'),
@@ -146,14 +148,14 @@ async def section_content(section):
         active = await owner_trial.drafts_enabled(db.db)
         text = (section_title('⚙️', 'Настройки новостей', 'Пульт', 'Новости') + '\n\nПодготовка сценариев: '
                 + ('включена.' if active else 'выключена.')
-                + '\nНастройки общей подборки и её автосбора находятся внутри неё.')
+                )
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),
             ('🦈 Газета · Алкокула', 'news_panel:paper'),
             ('🌶 Хулиганство газеты', 'news_panel:tone'),
             ('🎬 Статус видео', 'owner_tools:trial_status'),
-            ('🗃 Ручные новости и старые дайджесты', 'legacynews:home'),
+            ('🗃 Архив и ручные новости', 'legacynews:home'),
         ]
     else:
         raise ValueError('Неизвестный раздел новостей')
@@ -337,27 +339,17 @@ async def delivery_panel(message, args):
     from news_prototype.paper_shadow import KEY, control
     collection = db.db.paper_shadow
     available = bool(configuration())
-    if len(args)==1 and (args[0]=='studio' or args[0] in ('stop','resume') or available and args[0] in ('trial','wake','quiet')):
+    if len(args)==1 and args[0] in ('stop','resume'):
         await control(collection, args[0])
     doc = await collection.find_one({'_id':KEY}) or {}
-    trial = doc.get('trial') is True
     summary = stock_lines(doc, datetime.now(timezone.utc).timestamp(), detail=True)
     text = '📦 Доставка · ' + summary + '\n\nПубликует студия.'
     rows = []
     if doc.get('batch'):
         paused = doc.get('paused')
-        text = '📦 Доставка · ' + summary + ('\n\n⏸ Публикации остановлены' if paused else '\n\n🟢 Отправитель · Эксперт')
+        text = '📦 Доставка · ' + summary + ('\n\nОтправитель · Эксперт' if paused else '\n\n🟢 Отправитель · Эксперт')
         rows.append([('▶ Возобновить' if paused else '⏸ Приостановить',
                       'news_panel:delivery:' + ('resume' if paused else 'stop'))])
-    elif trial:
-        text += '\nRender проверяет расписание без отправки.'
-        if available:
-            wake = doc.get('wake')
-            rows.append([('🟢 Пробуждение · отключить' if wake else '⚪ Пробуждение · включить',
-                          'news_panel:delivery:' + ('quiet' if wake else 'wake'))])
-        rows.append([('Завершить испытание', 'news_panel:delivery:studio')])
-    elif available:
-        rows.append([('Начать испытание', 'news_panel:delivery:trial')])
     if not available:
         text += '\n🟠 Нет связи с настройками склада.'
     await edit_panel(message, text, compact_menu(rows, 'news_panel:delivery', 'news_panel:home'))
