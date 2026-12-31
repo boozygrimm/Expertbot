@@ -109,3 +109,34 @@ if sys.argv[1]=='trial':
             with self.assertRaises(ValueError):
                 request('publish')
             self.assertEqual(vm.call_count,2)
+
+    def test_install_keeps_previous_and_never_launches_timer(self):
+        scope = {'__name__':'fixture'}
+        folder = Path(__file__).parent
+        exec((folder/'paper_job.py').read_text()+'\n'+(folder/'news_release.py').read_text(),scope)
+        root = self.root/'news'
+        root.mkdir(mode=0o700)
+        (root/'bootstrap.lock').touch()
+        old = root/'old/news_prototype'
+        old.mkdir(parents=True)
+        (old/'editorial_worker.py').touch()
+        (old/'trial.sh').touch()
+        (root/'news').symlink_to(old/'trial.sh')
+        backup = self.root/'news-rollback-preprod1/restore'
+        backup.mkdir(parents=True)
+        (backup/'news').symlink_to(old/'trial.sh')
+        (root/'state').mkdir()
+        pause = root/'state/PAUSE'
+        pause.touch()
+        def unpack(stream,dest,*args):
+            (dest/'news_prototype').mkdir()
+            (dest/'news_prototype/trial.sh').touch()
+        scope['unpack'] = unpack
+        with patch('os.getloadavg',return_value=(0,0,0)), patch('shutil.disk_usage') as usage,patch('urllib.request.urlopen'),patch('subprocess.run') as run:
+            usage.return_value.free=10*1024**3
+            self.assertEqual(scope['install'](root,'a'*40,'x'),'active_or_paused')
+            pause.unlink()
+            self.assertEqual(scope['install'](root,'a'*40,'x'),'installed')
+            self.assertEqual((root/'previous').resolve(),old/'trial.sh')
+            self.assertTrue((root/'news').is_file())
+            self.assertNotIn('timer-on',str(run.call_args_list))
