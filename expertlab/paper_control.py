@@ -25,10 +25,12 @@ def relay(packet):
         if args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
-    elif args in (['install'],['start-alcocoola'],['duty'],['pause'],['shadow-check']):
+    elif args in (['install'],['start-alcocoola'],['duty'],['pause'],['shadow-check'],['mirror']):
         digest = paper_job.fingerprint(folder.parent)
         remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
-        if args==['shadow-check']:
+        if args==['mirror']:
+            remote = mirror_source(folder)
+        elif args==['shadow-check']:
             remote += '\n'+(folder/'warehouse.py').read_text()
             remote += '\n'+(folder/'shadow_check.py').read_text()
             remote += "\nprint(json.dumps(shadow_check(Path('/data/expertbot-news-trial'))))"
@@ -71,7 +73,38 @@ import hashlib
     else:
         raise ValueError('invalid operation')
     code = program + f'\nos.umask(0o077)\nprint(json.dumps({task},ensure_ascii=False))'
-    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','pause','shadow-check'))
+    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','pause','shadow-check','mirror'))
     encoded = letter.encrypt(item['reply'],dict(request=hashlib.sha256(packet.encode()).hexdigest(),
                                                rows=[json.loads(output)]))
     letter.publish('reply',encoded)
+
+
+def mirror_source(folder):
+    # The active release supplies only its existing renderer and credential reader.
+    paths = [folder/'warehouse.py', folder/'shadow_check.py',
+             folder.parent/'news_prototype/paper_bridge.py', folder/'paper_mirror.py']
+    script = '\n'.join(p.read_text().split("if __name__==")[0] for p in paths)
+    script += """
+try:
+    run(check, storage_id, stage, studio_key, URL)
+except Exception as exc:
+    print(json.dumps(dict(error=type(exc).__name__)))
+"""
+    return """import json, subprocess
+from pathlib import Path
+root = Path('/data/expertbot-news-trial')
+release = (root/'news').resolve().parent.parent
+if not release.is_relative_to(root):
+    raise ValueError('release')
+script = 'import sys;sys.path.insert(0,'+repr(str(release))+')\\n'+""" + repr(script) + """
+result = subprocess.run([root/'venv/bin/python','-I','-c',script],capture_output=True,text=True)
+rows = []
+for line in result.stdout.splitlines():
+    if line in ('confirmed','unknown','ineligible','filtered','conflict','expired'):
+        rows.append(line)
+    elif line.startswith('{'):
+        row = json.loads(line)
+        if set(row) in ({'message','due','version'}, {'error'}):
+            rows.append(row)
+print(json.dumps(dict(rows=rows, exit=result.returncode)))
+"""
