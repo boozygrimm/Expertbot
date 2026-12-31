@@ -96,6 +96,8 @@ def receiver(action, digest, offset, chunk):
     if hashlib.sha256(raw).hexdigest()!=digest:
         return dict(error='digest')
     plan = json.loads(raw)
+    if action=="warehouse":
+        return warehouse(ROOT,plan,digest)
     if action in ('private','preview'):
         if (action=='private') != ('experiment' in plan):
             raise ValueError('wrong format')
@@ -126,7 +128,7 @@ def receiver(action, digest, offset, chunk):
 
 def entry(action,digest,offset,chunk):
     try:
-        if action in ('stage','send','status','private','preview'):
+        if action in ('stage','send','status','private','preview','warehouse'):
             release = (ROOT/'news').resolve().parent.parent
             script = 'import sys;sys.path.insert(0,'+repr(str(release))+')\n'+SOURCE
             result = subprocess.run([ROOT/'venv/bin/python','-I','-c',script+f'\nexecute({action!r},{digest!r},0,"")'],capture_output=True)
