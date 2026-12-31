@@ -11,7 +11,7 @@ from aiogram import Router, types, F
 from database import db
 from ai_logic import generate_with_retry, get_daily_summary, try_groq
 from bender_style import apply_bender_tone
-from config import get_msk_now
+from config import ADMIN_ID, get_msk_now
 
 from handlers.viselitsa import start_hangman
 from handlers.anachronism import start_anachronism
@@ -55,6 +55,7 @@ HELP_TEXT = (
     "• Картинки: `/img кот самурай` или *«Экс, нарисуй кота»*\n"
     "• Кружок напрямую: `/bender вопрос` или *«Экс, кружок вопрос»*\n"
     "• Сплетни: `/gossip 50`; игры: `/pole`, `/vis`, `/anachronism`, `/topgame`\n"
+    "• Меню: `/menu` · RAID: `/raid`, рейтинг: `/raid_top` · Снежки: `/snowball`\n"
     "• Социальные действия и настройки профиля: `/соцсправка`\n\n"
     "`/voice on` и `/voice off` управляют публикацией расшифровки в чат; в группе переключать её могут администраторы и владелец бота. "
     "Если модуль «Голосовые» включён, новые голосовые и кружки могут распознаваться "
@@ -63,6 +64,30 @@ HELP_TEXT = (
     "`/help` — эта справка. Доступ в группу должен быть разрешён владельцем, "
     "а нужные модули — включены."
 )
+
+
+OWNER_GUIDE = (
+    '🎛 Пульт владельца · /panel\n\n'
+    '🟢 Включено или доступно   ⚪ Выключено\n'
+    '🟠 Требует внимания   🔴 Ошибка   ◻️ Нет свежей проверки\n\n'
+    '🦈 Новости → Расписание и пауза\n'
+    '3/3 — запас готовых статей, не план выпуска. Время по Новосибирску. '
+    'Пауза останавливает следующие отправки, но не отменяет уже начатую. '
+    'При запросе сверки проверь канал до повтора.\n\n'
+    '🎬 Новости → Подборки и видео — сбор материалов, сценарии и вестники. Это не газета.\n'
+    '🎮 RAID → играть, рейтинг, статистика, Android и язык.\n'
+    '❄️ Снежки → беседы, сезоны, топы и награды.\n'
+    '🎨 Медиа → рисование и картинки в поиске для всех чатов.\n'
+    '👥 Группы → доступ, отчёты и очки. Модули — в /panel самой группы.\n'
+    '📊 Статус → подробности. Обновить перечитывает данные без запуска задач.'
+)
+
+
+def help_for(message):
+    if (message.chat.type == 'private' and message.chat.id == ADMIN_ID
+            and message.from_user and message.from_user.id == ADMIN_ID):
+        return OWNER_GUIDE + '\n\n' + HELP_TEXT
+    return HELP_TEXT
 
 
 async def delete_after(msg: types.Message, delay: int = 120):
@@ -331,7 +356,7 @@ async def handle_ex_request(message: types.Message, *, prefer_voice=False):
             return
 
     if query.lower() in ["хелп", "хэлп", "help", "помоги", "справка"]:
-        return await message.reply(HELP_TEXT, parse_mode="Markdown")
+        return await message.reply(help_for(message), parse_mode="Markdown")
 
     all_personas = await db.personas.find().to_list(length=100)
 

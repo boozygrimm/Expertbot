@@ -46,7 +46,7 @@ def stock_lines(doc, now, detail=False):
     ready = sorted((i for i in items if i['state']=='ready' and i['expires']>now), key=lambda i:i['due'])
     def local(timestamp):
         return datetime.fromtimestamp(timestamp, timezone(timedelta(hours=7))).strftime('%H:%M')
-    mode = 'склад' if doc.get('batch') else 'студия'
+    mode = 'На складе' if doc.get('batch') else 'Студия'
     lines = [f'{mode} · {len(ready)}/3']
     if any(i['state']=='unknown' for i in items):
         lines.append('🔴 Нужна сверка отправки')
@@ -56,7 +56,7 @@ def stock_lines(doc, now, detail=False):
         lines.append('🟠 Нет готовых статей')
     if ready:
         times = [local(i['due']) for i in ready]
-        lines.append('🕒 ' + ('  ·  '.join(times) if detail else times[0]) + ' НСК')
+        lines.append(('🕒 ' + '  ·  '.join(times) if detail else 'Следующий пост · ' + times[0]) + ' НСК')
     if detail:
         sent = [i for i in items if i['state']=='sent' and i.get('receipt')]
         if sent:
@@ -76,17 +76,31 @@ async def paper_summary(database):
 
 async def panel_content():
     await owner_trial.migrate_panel_defaults(db.db)
-    drafts = await owner_trial.drafts_enabled(db.db)
-    daily = await owner_daily.enabled(db.db)
-    text = '📰 Новости\n\n🦈 Алкокула · ' + await paper_summary(db.db)
-    rss = '🟢' if daily else '⚪'
-    scripts = '🟢' if drafts else '⚪'
+    text = '📰 Новости · Алкокула\n\n' + await paper_summary(db.db)
     return text, compact_menu([
-        [('📦 Доставка', 'news_panel:delivery'), ('🦈 Редакция', 'news_panel:paper')],
-        [('🌍 Подборка', 'gnews:home'), (rss + ' Sensei и RSS', 'news_panel:collection')],
-        [(scripts + ' Сценарии', 'news_panel:scripts'), ('🎞 Выпуски', 'news_panel:editions')],
-        [('📊 Диагностика', 'news_panel:diagnostics'), ('⚙ Настройки', 'news_panel:settings')],
+        [('🗓 Расписание и пауза', 'news_panel:delivery')],
+        [('🦈 Настроить газету', 'news_panel:paper')],
+        [('📊 Отчёт редакции', 'news_panel:diagnostics')],
+        [('🎬 Подборки и видео', 'news_panel:production')],
     ], 'news_panel:home', 'owner_panel:home')
+
+
+async def production_content():
+    from news_prototype import general_auto
+    general = await general_auto.enabled(db.db)
+    daily = await owner_daily.enabled(db.db)
+    drafts = await owner_trial.drafts_enabled(db.db)
+    def mark(enabled):
+        return '🟢' if enabled else '⚪'
+    text = ('🎬 Подборки и видео\n\n'
+            'Отдельно от газеты. Индикаторы показывают автосбор и подготовку сценариев.')
+    return text, compact_menu([
+        [(mark(general) + ' Общая подборка', 'gnews:home')],
+        [(mark(daily) + ' Новости из Sensei и RSS', 'news_panel:collection')],
+        [(mark(drafts) + ' Сценарии для видео', 'news_panel:scripts')],
+        [('🎞 Вестники и выпуски', 'news_panel:editions')],
+        [('⚙ Видео и архив', 'news_panel:settings')],
+    ], 'news_panel:production', 'news_panel:home')
 
 
 async def collection_status():
@@ -152,8 +166,6 @@ async def section_content(section):
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),
-            ('🦈 Газета · Алкокула', 'news_panel:paper'),
-            ('🌶 Хулиганство газеты', 'news_panel:tone'),
             ('🎬 Статус видео', 'owner_tools:trial_status'),
             ('🗃 Архив и ручные новости', 'legacynews:home'),
         ]
@@ -163,7 +175,7 @@ async def section_content(section):
     for label, callback in buttons:
         builder.button(text=label, callback_data=callback)
     builder.adjust(1)
-    add_nav(builder, back='news_panel:home', back_label='‹ Новости', refresh='news_panel:' + section)
+    add_nav(builder, back='news_panel:production', back_label='‹ Подборки и видео', refresh='news_panel:' + section)
     return text, builder.as_markup()
 
 
@@ -238,7 +250,7 @@ async def render_paper(message, args):
         cfg = await panel_paper(*args) if len(args) == 2 else await panel_paper()
     except Exception as exc:
         logger.warning('Настройки редакции: %s', type(exc).__name__)
-        text += '\n\nНет подтверждения от редакции. Обновите экран, чтобы проверить значения.'
+        text += '\n\nНастройки редакции недоступны. Расписание и пауза работают отдельно.'
     else:
         def label(key):
             return paper_label(key, cfg[key])
@@ -279,7 +291,7 @@ async def render_paper(message, args):
             builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
             builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
             builder.adjust(2, 2, 1, 1, 1, 1, 2, 1, 2, 1)
-    back = 'news_panel:paper' if field or browse else 'news_panel:settings'
+    back = 'news_panel:paper' if field or browse else 'news_panel:home'
     if field in editorial_scout.DEFAULTS:
         back += ':scout'
     add_nav(builder, back=back, refresh='news_panel:paper:scout' if browse else 'news_panel:paper')
@@ -308,7 +320,7 @@ async def render_tone(message, level):
             builder.button(text=('✓ ' if key == current else '') + key + ' · ' + label,
                            callback_data='news_panel:tone:' + key)
     builder.adjust(1)
-    add_nav(builder, back='news_panel:settings', refresh='news_panel:tone')
+    add_nav(builder, back='news_panel:paper', refresh='news_panel:tone')
     await edit_panel(message, text, builder.as_markup())
 
 
@@ -450,6 +462,12 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
     if state and action in ('home', 'new', 'close', 'list', 'drafts', 'programs', 'discover', 'collection', 'scripts', 'editions', 'settings'):
         await state.clear()
     try:
+        if action == 'production':
+            await callback.answer()
+            if state:
+                await state.clear()
+            await edit_panel(callback.message, *await production_content())
+            return
         if action == 'delivery':
             await callback.answer()
             if state:

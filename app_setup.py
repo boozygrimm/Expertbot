@@ -21,7 +21,7 @@ from handlers import (
 from handlers import voice_rec
 from handlers.admin_panel import FeatureAccessMiddleware
 from handlers.auth import AuthMiddleware
-from handlers.ex_logic import HELP_TEXT
+from handlers.ex_logic import help_for
 from handlers.logger import ChatLoggerMiddleware
 
 
@@ -58,7 +58,7 @@ def configure_dispatcher() -> Dispatcher:
     @dp.message(Command("start", ignore_case=True), F.chat.type != "private", F.text.regexp(r"(?i)^/start(?:@[a-z0-9_]+)?\s*$"))
     @dp.message(Command("экс", ignore_case=True), F.text.regexp(r"(?i)^/экс(?:@[a-z0-9_]+)?\s+помощь\s*$"))
     async def cmd_help(message: types.Message):
-        await message.answer(HELP_TEXT, parse_mode="Markdown")
+        await message.answer(help_for(message), parse_mode="Markdown")
 
     @dp.message(Command("support"))
     async def cmd_support(message: types.Message):

@@ -29,6 +29,18 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
         self.callback.data = 'owner_panel:' + action
         await panel.control_action(self.callback)
 
+    def test_private_help_guide_is_owner_only(self):
+        for kind, chat, sender, private in (
+            ('private', panel.ADMIN_ID, panel.ADMIN_ID, True),
+            ('private', panel.ADMIN_ID+1, panel.ADMIN_ID+1, False), ('group', -1, panel.ADMIN_ID, False),
+            ('private', panel.ADMIN_ID, panel.ADMIN_ID+1, False),
+        ):
+            msg = SimpleNamespace(chat=SimpleNamespace(type=kind, id=chat), from_user=SimpleNamespace(id=sender))
+            text = ex_logic.help_for(msg)
+            self.assertEqual('Новости → Расписание и пауза' in text, private)
+            self.assertIn('/raid_top', text)
+            self.assertLessEqual(len(text.encode('utf-16-le'))//2, 4096)
+
     async def test_help_screen_lists_every_reserved_command(self):
         await self.action('help')
         text = self.message.edit_text.await_args.args[0]
@@ -40,7 +52,7 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Все команды', text)
         listed = {command for titles, entries in panel.COMMAND_GROUPS for command, _ in entries}
         # Everything the owner may still need to type is on one screen, grouped.
-        for command in ('/news_prepare ССЫЛКА', '/news_retry НОМЕР', '/news_approve НОМЕР ВЕРСИЯ',
+        for command in ('/panel', '/health_owner', '/story games ССЫЛКА', '/news_prepare ССЫЛКА', '/news_retry НОМЕР', '/news_approve НОМЕР ВЕРСИЯ',
                         '/news_novideo', '/news_program_approve'):
             self.assertIn(command, listed)
         for command in listed:
