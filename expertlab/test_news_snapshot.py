@@ -39,6 +39,13 @@ class Backup(unittest.TestCase):
             self.assertEqual(result['sent'],1)
             self.assertNotIn('private-test',json.dumps(result))
             self.assertEqual(scope['vault'](root,'test',source),result)
+            for name in ('hourly','automatic','channel'):
+                (studio/'state'/f'{name}.json').write_text('{}')
+            with sqlite3.connect(studio/'state/channel-delivery.db') as db:
+                db.executescript("ALTER TABLE posts ADD COLUMN event TEXT; CREATE TABLE handoffs(event,version,stored); INSERT INTO handoffs VALUES ('a',1,42);")
+            with sqlite3.connect(studio/'paper-shadow.db') as db:
+                db.executescript("CREATE TABLE staged(event,version,message); INSERT INTO staged VALUES ('a',1,42);")
+            self.assertEqual(scope['vault'](root,'courier1',source)['handoffs'],1)
             path = root/'backups/news-test.cms'
             self.assertNotIn(b'private-test',path.read_bytes())
             path.write_bytes(b'X'+path.read_bytes()[1:])

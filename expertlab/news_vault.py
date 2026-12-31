@@ -39,6 +39,8 @@ def vault(root,tag,source):
     files = json.loads(zlib.decompress(openssl('cms','-decrypt','-binary','-inform','DER','-inkey',keys/'key','-recip',keys/'cert',data=raw)))
     if len(files)!=report['core'] or not {'.env','state/editorial.db','state/channel-delivery.db'}<=files.keys():
         raise ValueError('incomplete')
+    if tag=='courier1' and not {'paper-shadow.db','state/hourly.json','state/automatic.json','state/channel.json'}<=files.keys():
+        raise ValueError('missing courier state')
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         for name,encoded in files.items():
             path = Path(tmp)/name
@@ -56,4 +58,16 @@ def vault(root,tag,source):
                 json.loads(path.read_bytes())
             elif name=='.env' and not all(k in {s.partition('=')[0] for s in path.read_text().splitlines()} for k in ('TELEGRAM_TOKEN','GEMINI_KEYS')):
                 raise ValueError('config')
+        if tag=='courier1':
+            base = Path(tmp)
+            with closing(sqlite3.connect((base/'state/channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
+                db.execute('ATTACH DATABASE ? AS warehouse',((base/'paper-shadow.db').as_uri()+'?mode=ro',))
+                total,matched = db.execute("""SELECT count(*),count(s.message) FROM handoffs h
+                    LEFT JOIN warehouse.staged s ON s.event=h.event AND s.version=h.version
+                    AND s.message=h.stored""").fetchone()
+                missing = db.execute("""SELECT count(*) FROM posts p LEFT JOIN handoffs h ON p.event=h.event
+                    WHERE p.status='delegated' AND h.event IS NULL""").fetchone()[0]
+                if not total or total!=matched or missing:
+                    raise ValueError('handoff mismatch')
+                report['handoffs']=matched
     return dict(report,verified=True)

@@ -12,7 +12,7 @@ import tempfile
 import zlib
 
 ROOT = Path('/data/expertbot-news-trial')
-CORE = ('.env','state/channel-delivery.db','state/editorial.db','lab-private.db',
+CORE = ('.env','paper-shadow.db','state/channel-delivery.db','state/editorial.db','lab-private.db',
         'state/channel.json','state/tone.json','state/gemini.json','state/watch.json',
         'state/automatic.json','state/hourly.json','state/PAUSE','writer-position.json')
 
