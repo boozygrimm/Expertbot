@@ -25,14 +25,24 @@ def package(work, run):
     return hashlib.sha256(raw).hexdigest(), base64.b64encode(zlib.compress(raw)).decode(), titles
 
 
+def experiment(work,run):
+    folder = work/'results'/run
+    report = json.loads((folder/'report.json').read_text())
+    if report['stage']!='done' or report['pages']!=14 or not (folder/'key.json').is_file():
+        raise ValueError('not ready')
+    messages = [(folder/f'{i}.txt').read_text() for i in range(1,15)]
+    raw = json.dumps(dict(experiment=messages),ensure_ascii=False).encode()
+    return hashlib.sha256(raw).hexdigest(),base64.b64encode(zlib.compress(raw)).decode(),[]
+
+
 def deliver(run, action, expected, transport):
     try:
-        digest, data, titles = package(Path("/data/expertlab-paper/work"),run)
+        digest, data, titles = (experiment if action=="private" else package)(Path("/data/expertlab-paper/work"),run)
     except (OSError,ValueError,KeyError) as exc:
         return dict(error="package",reason=type(exc).__name__)
     if expected and digest!=expected:
         return dict(error='changed')
-    payload = json.dumps([action,digest,data if action=='stage' else ''])
+    payload = json.dumps([action,digest,data if action in ('stage','private') else ''])
     result = subprocess.run(['/usr/bin/sudo','-n','-u','expertlab','--','/usr/bin/python3','-I','-S','-c',transport],
                             input=payload,text=True,capture_output=True)
     if result.returncode:

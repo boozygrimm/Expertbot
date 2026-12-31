@@ -22,7 +22,7 @@ def private_dir(path):
 
 
 def launch(mode, sha, digest, run, program):
-    if mode not in ('prepare','multi') or not re.fullmatch('[0-9]+',run):
+    if mode not in ('prepare','multi','study') or not re.fullmatch('[0-9]+',run):
         raise ValueError('bad job')
     private_dir(BASE)
     work = BASE/'work'
@@ -33,7 +33,7 @@ def launch(mode, sha, digest, run, program):
             '--user',f'{os.getuid()}:{os.getgid()}','--cap-drop=ALL','--security-opt=no-new-privileges',
             '--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=512m','--memory=2g','--cpus=2',
             '--pids-limit=128','--env','HOME=/work','--mount',f'type=bind,src={work},dst=/work']
-    if mode=='multi':
+    if mode in ('multi','study'):
         env = BASE/'.env'
         if not env.exists():
             return {'stage':'needs_env'}
@@ -50,6 +50,8 @@ def read_result(run,page):
     if not re.fullmatch('[0-9]+',run) or type(page)!=int or not 0<=page<=20:
         raise ValueError('bad result')
     folder = BASE/'work/results'/run
+    if page==20 and (folder/'key.json').is_file() and folder.resolve()==folder:
+        return dict(key=json.loads((folder/'key.json').read_text()))
     path = folder/(f'{page}.txt' if page else 'report.json')
     if path.resolve()!=path or not path.is_file() or path.stat().st_size>20000:
         return dict(stage='unavailable',run=run)
