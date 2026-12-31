@@ -28,8 +28,8 @@ print(json.dumps(dict(root=disk('/'),data=disk('/data'),
 
 
 GROUPS = ('news','video','voice','docker','backups','cache','other')
-KINDS = ('database','archive','config','media','state','cache','packages','logs','weights','libraries','transfer','other','directories')
-COUNTERS = ('errors','links','mounts','special','duplicates','limited','shared','denied') + tuple(f'{g}_{k}' for g in GROUPS for k in ('errors','duplicates','links'))
+KINDS = ('database','archive','config','media','state','cache','packages','logs','weights','libraries','transfer','swap','swap_name','large','other','directories')
+COUNTERS = ('errors','links','mounts','special','duplicates','limited','shared','denied','swap_unknown','large_root','large_nested','max_bytes','root_denied') + tuple(f'{g}_{k}' for g in GROUPS for k in ('errors','duplicates','links'))
 
 STORAGE = f'groups={GROUPS!r}\nkinds={KINDS!r}\ncounters={COUNTERS!r}\n' + r'''
 import json, os, stat, time
@@ -42,8 +42,20 @@ totals = {g:{k:[0,0,0] for k in kinds} for g in groups}
 seen = {}
 remaining = 300000
 
+swaps = set()
+try:
+    with open('/proc/swaps') as active:
+        for line in list(active)[1:]:
+            path = line.split()[0]
+            if path.startswith('/data/'):
+                swaps.add(path)
+except (OSError,IndexError):
+    stats['swap_unknown'] = 1
+
 def kind(name, parent):
     name = name.lower()
+    if name in ('swap','swapfile','.swap','.swapfile','swap.img','swap.file'):
+        return 'swap_name'
     if name.endswith(('.db','.sqlite','.sqlite3','-wal','-shm','-journal','.bson')):
         return 'database'
     if name.startswith('.env') or name.endswith(('.env','.pem','.key','.ini','.toml','.yaml','.yml')):
@@ -66,7 +78,7 @@ def kind(name, parent):
 
 class Limit(Exception): pass
 
-def walk(fd, depth=0, group='other', parent=None):
+def walk(fd, depth=0, group='other', parent=None, prefix='/data'):
     global remaining
     with os.scandir(fd) as entries:
         for item in entries:
@@ -96,7 +108,16 @@ def walk(fd, depth=0, group='other', parent=None):
                         stats['shared']+=int(seen[info.st_ino]!=bucket)
                         continue
                     seen[info.st_ino]=bucket
-                row = totals[bucket]['directories' if directory else kind(item.name,parent)]
+                path = prefix+'/'+item.name
+                category = 'directories' if directory else kind(item.name,parent)
+                if not directory and path in swaps:
+                    category = 'swap'
+                if bucket=='other' and not directory and info.st_size>=128*1024**2:
+                    stats['large_nested' if depth else 'large_root']+=1
+                    stats['max_bytes']=max(stats['max_bytes'],info.st_size)
+                    if category=='other':
+                        category='large'
+                row = totals[bucket][category]
                 row[0]+=1
                 row[1]+=info.st_size
                 row[2]+=info.st_blocks*512
@@ -114,7 +135,7 @@ def walk(fd, depth=0, group='other', parent=None):
                     child = os.open(item.name,flags,dir_fd=fd)
                     try:
                         if os.path.samestat(info,os.fstat(child)):
-                            walk(child,depth+1,bucket,category)
+                            walk(child,depth+1,bucket,category,path)
                         else:
                             stats['errors']+=1
                             stats[bucket+'_errors']+=1
@@ -124,6 +145,7 @@ def walk(fd, depth=0, group='other', parent=None):
                 stats['errors']+=1
                 stats[bucket+'_errors']+=1
                 stats['denied']+=int(isinstance(exc,PermissionError))
+                stats['root_denied']+=int(isinstance(exc,PermissionError) and depth==0)
 
 root = os.open('/data',flags)
 try:
