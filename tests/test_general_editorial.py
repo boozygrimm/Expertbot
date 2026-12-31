@@ -2319,3 +2319,15 @@ def test_link_selection_ignores_invented_ids_and_downloads():
     pool = links.choices({'a':dict(url=source,outgoing=[game])},['a'])
     assert links.select(pool,[dict(id=True,label='Играть'),dict(id=3,label='https://bad.example')])=={source:'press.example'}
     assert links.select(pool,[dict(id=2,label='Играть'),dict(id=2,label='Повтор')])=={game:'Играть'}
+
+
+def test_reader_destination_role_mismatch():
+    from news_prototype import editorial_links as links
+    repo,site = 'https://github.com/team/demo','https://demo.example/'
+    post = 'https://t.me/games/42'
+    assert links.align({repo:'Попробовать веб-демо',site:'Изучить код на GitHub'}) == {
+        site:'Попробовать веб-демо',repo:'Изучить код на GitHub'}
+    assert links.align({post:'Махнуть палочкой в браузере'})=={post:'Открыть пост в Telegram'}
+    pool = links.choices({'ref':dict(url=site,origin=post,channel_report=True)},['ref'])
+    assert links.select(pool,[dict(id=1,label='Играть')])=={site:'demo.example'}
+    assert links.select(pool,[dict(id=2,label='Махнуть палочкой')])=={site:'Махнуть палочкой'}
