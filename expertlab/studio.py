@@ -27,6 +27,116 @@ print(json.dumps(dict(root=disk('/'),data=disk('/data'),
 '''
 
 
+GROUPS = ('news','video','other')
+KINDS = ('database','archive','config','media','state','cache','packages','logs','other','directories')
+COUNTERS = ('errors','links','mounts','special','duplicates','limited')
+
+STORAGE = f'groups={GROUPS!r}\nkinds={KINDS!r}\ncounters={COUNTERS!r}\n' + r'''
+import json, os, stat, time
+
+os.nice(10)
+end = time.monotonic()+25
+flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+stats = dict.fromkeys(counters,0)
+totals = {g:{k:[0,0,0] for k in kinds} for g in groups}
+seen = set()
+remaining = 300000
+
+def kind(name, parent):
+    name = name.lower()
+    if name.endswith(('.db','.sqlite','.sqlite3','-wal','-shm','-journal','.bson')):
+        return 'database'
+    if name.startswith('.env') or name.endswith(('.env','.pem','.key','.ini','.toml','.yaml','.yml')):
+        return 'config'
+    if name.endswith(('.tar','.zip','.gz','.xz','.bz2','.zst','.7z','.bak','.dump')):
+        return 'archive'
+    if parent:
+        return parent
+    if name.endswith(('.mp4','.mov','.webm','.jpg','.png','.jpeg','.webp','.mp3','.wav','.ogg','.opus')):
+        return 'media'
+    if name.endswith(('.json','.jsonl','.csv')):
+        return 'state'
+    return 'logs' if name.endswith('.log') else 'other'
+
+class Limit(Exception): pass
+
+def walk(fd, depth=0, group='other', parent=None):
+    global remaining
+    with os.scandir(fd) as entries:
+        for item in entries:
+            if remaining<=0 or time.monotonic()>=end:
+                raise Limit
+            remaining -= 1
+            try:
+                info = item.stat(follow_symlinks=False)
+                if stat.S_ISLNK(info.st_mode):
+                    stats['links']+=1
+                    continue
+                if info.st_dev != device:
+                    stats['mounts']+=1
+                    continue
+                bucket = group if depth else {'expertbot-news-trial':'news','video-prototype':'video'}.get(item.name,'other')
+                directory = stat.S_ISDIR(info.st_mode)
+                if not directory and not stat.S_ISREG(info.st_mode):
+                    stats['special']+=1
+                    continue
+                if directory or info.st_nlink>1:
+                    if info.st_ino in seen:
+                        stats['duplicates']+=1
+                        continue
+                    seen.add(info.st_ino)
+                row = totals[bucket]['directories' if directory else kind(item.name,parent)]
+                row[0]+=1
+                row[1]+=info.st_size
+                row[2]+=info.st_blocks*512
+                if directory:
+                    if depth>=48:
+                        stats['limited']+=1
+                        continue
+                    category = parent
+                    if item.name in ('.venv','venv','node_modules','site-packages'):
+                        category = 'packages'
+                    elif item.name in ('cache','.cache','__pycache__'):
+                        category = 'cache'
+                    child = os.open(item.name,flags,dir_fd=fd)
+                    try:
+                        if os.path.samestat(info,os.fstat(child)):
+                            walk(child,depth+1,bucket,category)
+                        else:
+                            stats['errors']+=1
+                    finally:
+                        os.close(child)
+            except OSError:
+                stats['errors']+=1
+
+root = os.open('/data',flags)
+try:
+    device = os.fstat(root).st_dev
+    walk(root)
+except Limit:
+    stats['limited']+=1
+finally:
+    os.close(root)
+print(json.dumps(dict(totals=totals,stats=stats)))
+'''
+
+
+def storage_report(data):
+    if set(data)!= {'totals','stats'} or set(data['stats'])!=set(COUNTERS) or set(data['totals'])!=set(GROUPS):
+        raise ValueError('unexpected report')
+    values = list(data['stats'].values())
+    for rows in data['totals'].values():
+        if set(rows)!=set(KINDS):
+            raise ValueError('unexpected category')
+        for row in rows.values():
+            if type(row) is not list or len(row)!=3:
+                raise ValueError('unexpected row')
+            values.extend(row)
+    if not all(type(n) is int and 0<=n<2**63 for n in values):
+        raise ValueError('invalid counter')
+    return data
+
+
 def studio_config(root):
     path = root/'.studio.env'
     with os.fdopen(os.open(path,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),'rb') as stream:
@@ -49,7 +159,7 @@ def studio_request(ident,key,command=False):
     conn = http.client.HTTPSConnection('api.instabox.sh',timeout=70)
     try:
         path = '/v1/machines/'+ident
-        body = json.dumps({'argv':['/usr/bin/python3','-I','-S','-c',INVENTORY]}) if command else None
+        body = json.dumps({'argv':['/usr/bin/python3','-I','-S','-c',STORAGE if command=='storage' else INVENTORY]}) if command else None
         conn.request('POST' if command else 'GET',path+('/exec' if command else ''),body=body,
                      headers={'X-API-Key':key,'Content-Type':'application/json'})
         response = conn.getresponse()
@@ -63,7 +173,7 @@ def studio_request(ident,key,command=False):
         conn.close()
 
 
-def studio_inventory(root):
+def studio_inventory(root, storage=False):
     try:
         ident,name,key = studio_config(root)
     except FileNotFoundError:
@@ -81,12 +191,14 @@ def studio_inventory(root):
         if state not in ('running','suspended'):
             return {'error':'unavailable'}
         phase = 'inventory'
-        result = studio_request(ident,key,True)
+        result = studio_request(ident,key,'storage' if storage else True)
         if result.get('error')=='http':
             return {'error':phase,'status':int(result['status'])}
         if result.get('exitCode')!=0 or any(result.get(k) for k in ('stderr','timedOut','truncated')):
             return {'error':'execution'}
         data = json.loads(result['stdout'])
+        if storage:
+            return storage_report(data)
         for field in ('root','data'):
             total,free = data[field]
             if type(total)!=int or type(free)!=int or not 0<=free<=total:

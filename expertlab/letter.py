@@ -110,9 +110,9 @@ def serve(root, encoded, recall):
     fields = set(msg) - {'reply','sent','nonce'}
     if fields not in ({'query'}, {'action','data'}) or not -60 <= time.time()-msg['sent'] <= 900:
         raise ValueError('expired or invalid')
-    if msg.get('action') == 'studio' and msg.get('data') == 'inventory':
+    if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                         rows=[studio_inventory(root)]))
+                                         rows=[studio_inventory(root, msg['data']=='storage')]))
     path = home/'memory.sqlite'
     if path.is_symlink() or not path.is_file():
         raise ValueError('no notebook')
