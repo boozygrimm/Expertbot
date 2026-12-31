@@ -1,5 +1,6 @@
 """Private, offline memory. JSON in/out; no model, network or shell."""
 import argparse
+import hashlib
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -96,8 +97,8 @@ def recall(db, query, limit=5):
 
 
 def forget(db, key):
-    if uuid.UUID(entry(db, key)['id']).version == 5:
-        db.execute('INSERT INTO excluded VALUES (?)', (key,))
+    entry(db, key)
+    db.execute('INSERT INTO excluded VALUES (?)', (key,))
     db.execute('DELETE FROM words WHERE rowid=(SELECT rowid FROM memories WHERE id=?)', (key,))
     db.execute('DELETE FROM memories WHERE id=?', (key,))
     db.execute("INSERT INTO words(words) VALUES('optimize')")
@@ -140,8 +141,63 @@ def restore(db, lines):
         edges.extend((key, other) for other in related)
         recorded = data.pop('recorded')
         put(db, data, key, recorded)
+    if db.execute('SELECT 1 FROM excluded JOIN memories USING(id)').fetchone():
+        raise ValueError('Запись одновременно удалена и сохранена')
     for pair in edges:
         link(db, *pair)
+
+
+def snapshot(db):
+    for row in db.execute('SELECT id FROM memories ORDER BY recorded,id'):
+        yield entry(db, row[0])
+    for row in db.execute('SELECT id FROM excluded ORDER BY id'):
+        yield {'excluded': row[0]}
+
+
+def pack(db):
+    body = json.dumps(list(snapshot(db)), ensure_ascii=False, separators=(',', ':'))
+    return {'format': 'attic-1', 'sha256': hashlib.sha256(body.encode()).hexdigest(), 'body': body}
+
+
+def merge(db, packet):
+    if packet['format'] != 'attic-1' or hashlib.sha256(packet['body'].encode()).hexdigest() != packet['sha256']:
+        raise ValueError('Неизвестный формат или повреждённый пакет')
+    rows = json.loads(packet['body'])
+    if not isinstance(rows, list):
+        raise ValueError('Ожидается список записей')
+    # Validate independently: a local ID must not mask a missing packet endpoint.
+    with closing(sqlite3.connect(':memory:')) as incoming:
+        incoming.row_factory = sqlite3.Row
+        incoming.execute('PRAGMA foreign_keys=ON')
+        incoming.executescript(SCHEMA)
+        restore(incoming, map(json.dumps, rows))
+        pending = []
+        edges = []
+        for row in snapshot(incoming):
+            if 'excluded' in row:
+                key = row['excluded']
+                if db.execute('SELECT 1 FROM memories WHERE id=?', (key,)).fetchone():
+                    raise ValueError('Конфликт удаления: ' + key)
+                db.execute('INSERT OR IGNORE INTO excluded VALUES (?)', (key,))
+                continue
+            key = row['id']
+            if db.execute('SELECT 1 FROM excluded WHERE id=?', (key,)).fetchone():
+                raise ValueError('Конфликт удаления: ' + key)
+            edges.extend((key, other) for other in row.pop('related') if key < other)
+            if db.execute('SELECT 1 FROM memories WHERE id=?', (key,)).fetchone():
+                local = entry(db, key)
+                local.pop('related')
+                if local != row:
+                    raise ValueError('Разные версии записи: ' + key)
+            else:
+                pending.append(row)
+        for row in pending:
+            key, recorded = row.pop('id'), row.pop('recorded')
+            put(db, row, key, recorded)
+        before = db.total_changes
+        for pair in edges:
+            link(db, *pair)
+        return {'added': len(pending), 'links': db.total_changes - before}
 
 
 def emit(value):
@@ -152,7 +208,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     cmds = parser.add_subparsers(dest='action', required=True)
-    for name in ('remember','sync','export','restore'):
+    for name in ('remember','sync','export','restore','pack','merge','inspect'):
         cmds.add_parser(name)
     for name in ('show','replace','forget','link'):
         cmd = cmds.add_parser(name)
@@ -180,10 +236,21 @@ def main():
         elif action == 'sync':
             emit({'added': sync(db, args.root)})
         elif action == 'export':
-            for row in db.execute('SELECT id FROM memories ORDER BY recorded,id'):
-                emit(entry(db, row[0]))
-            for row in db.execute('SELECT id FROM excluded ORDER BY id'):
-                emit({'excluded': row[0]})
+            db.execute('BEGIN')
+            for row in snapshot(db):
+                emit(row)
+        elif action == 'pack':
+            db.execute('BEGIN')
+            emit(pack(db))
+        elif action in ('inspect', 'merge'):
+            packet = json.load(sys.stdin)
+            db.execute('BEGIN IMMEDIATE')
+            result = merge(db, packet)
+            if action == 'inspect':
+                db.rollback()
+            else:
+                db.commit()
+            emit(result)
         elif action == 'restore':
             restore(db, sys.stdin)
 
