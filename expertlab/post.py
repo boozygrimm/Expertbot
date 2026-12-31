@@ -56,7 +56,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['trail','show','remember','resume'])
+    parser.add_argument('action',choices=['trail','show','remember','studio','resume'])
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
     if args.action == 'resume':
@@ -66,7 +66,10 @@ def main():
         return
     if args.home:
         parser.error('--home only for resume')
-    data = json.load(sys.stdin) if args.action == 'remember' else sys.stdin.read().strip()
+    if args.action == 'studio':
+        data = 'inventory'
+    else:
+        data = json.load(sys.stdin) if args.action == 'remember' else sys.stdin.read().strip()
     if not data or (args.action == 'trail' and len(data)>256) or (
             args.action == 'show' and not re.fullmatch('[a-f0-9]{32}',data)):
         parser.error('invalid input')

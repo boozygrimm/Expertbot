@@ -110,6 +110,9 @@ def serve(root, encoded, recall):
     fields = set(msg) - {'reply','sent','nonce'}
     if fields not in ({'query'}, {'action','data'}) or not -60 <= time.time()-msg['sent'] <= 900:
         raise ValueError('expired or invalid')
+    if msg.get('action') == 'studio' and msg.get('data') == 'inventory':
+        return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
+                                         rows=[studio_inventory(root)]))
     path = home/'memory.sqlite'
     if path.is_symlink() or not path.is_file():
         raise ValueError('no notebook')
@@ -132,7 +135,7 @@ def relay(encoded):
         raise ValueError('bad input')
     folder = Path(__file__).parent
     # No file from the guest is executed. Both sources come from trusted main.
-    code = "__name__='worker'\n" + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
+    code = "__name__='worker'\n" + (folder/'studio.py').read_text() + '\n' + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
     payload = output.strip()
