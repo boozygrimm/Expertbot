@@ -8,11 +8,16 @@ import time
 
 
 def main():
-    import requests
+    from expertlab.shadow_check import studio_key, URL
     from expertlab.warehouse import check, storage_id
-    from news_prototype import editorial_env, editorial_publish as pub
     from news_prototype.paper_bridge import stage
 
+    run(check, storage_id, stage, studio_key, URL)
+
+
+def run(check, storage_id, stage, studio_key, URL):
+    import requests
+    from news_prototype import editorial_env, editorial_publish as pub
     parser = argparse.ArgumentParser()
     parser.add_argument('--minimum', type=int, choices=range(11))
     parser.add_argument('--event')
@@ -23,7 +28,6 @@ def main():
         parser.error('Specify one event')
     root = Path('/data/expertbot-news-trial')
     state = root/'state'
-    from expertlab.shadow_check import studio_key, URL
     key = studio_key(root.parent/'video-prototype/.env')
     url = URL
     os.umask(0o077)
@@ -41,6 +45,8 @@ def main():
                                     allow_redirects=False, timeout=15)
             if response.status_code!=200 or response.json()!=dict(event=data['event'], version=data['version']):
                 raise ValueError('receipt')
+            if 'message' in data:
+                print(json.dumps(dict(message=data['message'], due=data['due'], version=data['version'])))
 
         if args.withdraw:
             notify(dict(event=args.event, version=args.version))
