@@ -33,4 +33,5 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED"
           python3 -m unittest discover -s expertlab
+          python3 -I -S expertlab/beacon.py | python3 -I expertlab/verify_vm.py --hosted
           echo "::notice title=ExpertLab::expertlab-v1 hosted $EXPECTED $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT"

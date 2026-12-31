@@ -1,4 +1,7 @@
 """Fixed, non-mutating notebook check. No dispatch inputs, shell or PR code."""
+import base64
+import hashlib
+from pathlib import Path
 import http.client
 import json
 import os
@@ -30,6 +33,23 @@ print('verified-v1')
 '''
 
 
+CARD = Path(__file__).with_name('beacon.py').read_text(encoding='utf8')
+SHA256 = 'f215054f6ee033d818209e3ea13ee733b3c7914b37261ee926f4e5733406a540'
+
+
+def decode(encoded):
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) != 246 or hashlib.sha256(raw).hexdigest() != SHA256:
+        raise ValueError('Unexpected card')
+    return raw
+
+
+def notice(kind, before, after, raw):
+    print('::notice title=ExpertLab::expertlab-png-v1', kind, os.environ['GITHUB_SHA'],
+          os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT'], before, after,
+          base64.b64encode(raw).decode('ascii'))
+
+
 def request(method, ident, key, data=None):
     conn = http.client.HTTPSConnection('api.instabox.sh', timeout=115)
     try:
@@ -56,20 +76,28 @@ def verify(ident, key):
         raise SystemExit('Unexpected machine')
     if machine.get('state') not in ('running', 'suspended'):
         raise SystemExit('Machine unavailable')
-    argv = ['/usr/bin/python3', '-I', '-S', '-c', CHECK]
+    argv = ['/usr/bin/python3', '-I', '-S', '-c', CHECK + '\n' + CARD]
     if machine.get('guestUser') == 'user':
         argv = ['/usr/bin/sudo', '-n', '-u', 'expertlab', '--'] + argv
     elif machine.get('guestUser') != 'expertlab':
         raise SystemExit('Unknown guest user')
     result = request('POST', ident, key, {'argv': argv})
-    if (result.get('exitCode') != 0 or result.get('stdout') != 'verified-v1\n'
+    if (result.get('exitCode') != 0 or not result.get('stdout', '').startswith('verified-v1\n')
             or result.get('stderr') or result.get('truncated') or result.get('timedOut')):
         raise SystemExit('Notebook verification failed')
+    raw = decode(result['stdout'].split('\n', 1)[1].removesuffix('\n'))
+    after = request('GET', ident, key)
+    if after.get('id') != ident or after.get('name') != 'expertlab' or after.get('state') != 'running':
+        raise SystemExit('Running state not confirmed')
+    return machine['state'], after['state'], raw
 
 
 if __name__ == '__main__':
     try:
-        verify(os.environ['LAB_ID'], os.environ['LAB_KEY'])
+        if sys.argv[1:] == ['--hosted']:
+            notice('hosted', 'na', 'na', decode(sys.stdin.read().strip()))
+            sys.exit(0)
+        notice('notebook', *verify(os.environ['LAB_ID'], os.environ['LAB_KEY']))
         print('::notice title=ExpertLab::expertlab-v1 notebook', os.environ['GITHUB_SHA'],
               os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT'])
     except Exception:

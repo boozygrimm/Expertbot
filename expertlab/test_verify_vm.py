@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import base64
+import beacon
 import report
 import verify_vm as vm
 
@@ -13,7 +15,7 @@ import verify_vm as vm
 class Notebook(unittest.TestCase):
     ident = 'm_' + 'a'*26
     machine = dict(id=ident, name='expertlab', guestUser='user', state='suspended')
-    ok = dict(exitCode=0, stdout='verified-v1\n', stderr='')
+    ok = dict(exitCode=0, stdout='verified-v1\n'+base64.b64encode(beacon.card()).decode()+'\n', stderr='')
 
     def test_real_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -34,9 +36,9 @@ class Notebook(unittest.TestCase):
             self.assertEqual(check().returncode, 5)
 
     def test_fixed_request(self):
-        with patch.object(vm, 'request', side_effect=[self.machine, self.ok]) as call:
-            vm.verify(self.ident, 'fixture')
-            self.assertEqual(call.call_args.args[3]['argv'][:5], ['/usr/bin/sudo','-n','-u','expertlab','--'])
+        with patch.object(vm, 'request', side_effect=[self.machine, self.ok, dict(self.machine,state='running')]) as call:
+            self.assertEqual(vm.verify(self.ident, 'fixture'), ('suspended','running',beacon.card()))
+            self.assertEqual(call.call_args_list[1].args[3]['argv'][:5], ['/usr/bin/sudo','-n','-u','expertlab','--'])
         for changes in [dict(name='other'), dict(id='other'), dict(guestUser='root'), dict(state='stopped')]:
             with patch.object(vm, 'request', return_value=dict(self.machine, **changes)) as call:
                 with self.assertRaises(SystemExit):
@@ -61,3 +63,12 @@ class Notebook(unittest.TestCase):
                         report.report(11,'abc')
                 else:
                     self.assertEqual(report.report(11,'abc'),0)
+
+    def test_card(self):
+        encoded = subprocess.check_output([sys.executable,'-I','-S','-c',vm.CARD]).strip()
+        self.assertEqual(vm.decode(encoded),beacon.card())
+        with self.assertRaises(ValueError):
+            vm.decode(base64.b64encode(b'x'*246))
+        with patch.object(vm,'request',side_effect=[self.machine,self.ok,self.machine]):
+            with self.assertRaises(SystemExit):
+                vm.verify(self.ident,'fixture')
