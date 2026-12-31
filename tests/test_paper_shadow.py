@@ -181,3 +181,35 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await accept(self.c,[rows[1],['c',1,-321,201,6600,9800]],104))
         self.assertFalse(await dispatch(self.c,105,copy))
         copy.assert_awaited_once()
+
+    async def test_short_intervals_and_no_catchup_burst(self):
+        from news_prototype.paper_shadow import next_slot
+        for minutes, guard in ((30,30),(45,45),(50,50),(70,50)):
+            item = dict(due=120,expires=120+60*minutes)
+            self.assertEqual(next_slot(item, 190), 190+60*guard)
+
+    async def test_settings_ack_only_after_studio_readback(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from news_prototype import paper_settings as sync
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            (state/'diagnostics.json').write_text(json.dumps(dict(result='preview',started='2026-12-31',
+                calls=['private'],sources=dict(unique=17,secret='private'))))
+            packet = sync.snapshot(state)
+            self.assertNotIn('private',str(packet))
+            self.assertIsNone(await sync.observe(self.c,packet,10))
+            current = await self.c.find_one({'_id':sync.KEY})
+            change = await sync.request_change(self.c,current,'spacing','45')
+            with self.assertRaises(ValueError):
+                await sync.request_change(self.c,current,'tone','2')
+            self.assertEqual(await sync.observe(self.c,packet,11),change)
+            sync.apply(state, change)
+            self.assertIsNone(await sync.observe(self.c,sync.snapshot(state),12))
+            current = await self.c.find_one({'_id':sync.KEY})
+            self.assertNotIn('change',current)
+            self.assertEqual(current['values']['spacing'],45)
+            sync.apply(state,await sync.request_change(self.c,current,'tone','2'))
+            self.assertEqual(sync.snapshot(state)['values']['tone'],'2')
+            self.assertTrue((await self.c.find_one({'_id':KEY}))['trial'])

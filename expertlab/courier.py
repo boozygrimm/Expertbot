@@ -33,10 +33,25 @@ def courier(root):
                 report('http_'+str(response.status_code))
                 raise ValueError('transport')
             reply = response.json()
+            if 'editorial' in data:
+                return reply
             if reply['storage']!=channel or abs(reply['now']-time.time())>90:
                 raise ValueError('identity')
             return reply
         remote = exchange({})
+        if remote.get('settings_protocol')==1:
+            from news_prototype import paper_settings
+            try:
+                def sync():
+                    return exchange(dict(editorial=paper_settings.snapshot(state)))['change']
+                change = sync()
+                if change:
+                    paper_settings.apply(state, change)
+                    sync()
+                write_json(state/'panel-sync.json', dict(at=now,ok=True))
+            except Exception as exc:
+                # A broken settings exchange must not stop newspaper delivery.
+                write_json(state/'panel-sync.json', dict(at=now,ok=False,error=type(exc).__name__))
         if remote['paused'] or remote['unknown'] or not (remote['batch'] or remote['trial']):
             report('stopped')
             return

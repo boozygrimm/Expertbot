@@ -31,7 +31,7 @@ def relay(packet):
         if args==['courier']:
             shared = (folder/'warehouse.py').read_text()+'\n'+(folder/'shadow_check.py').read_text()
             files = {name:(folder.parent/'news_prototype'/name).read_text()
-                     for name in ('paper_bridge.py','paper_handoff.py')}
+                     for name in ('paper_bridge.py','paper_handoff.py','paper_settings.py')}
             files['courier.py'] = shared+'\n'+(folder/'courier.py').read_text()
             remote = shared+'\n'+(folder/'courier_install.py').read_text()
             remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),{files!r},{sha!r})))"

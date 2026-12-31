@@ -1,5 +1,5 @@
 """Explicit batch handoff. No public destination is taken from a receipt."""
-from news_prototype.paper_shadow import mutate
+from news_prototype.paper_shadow import mutate, next_slot
 
 
 def manifest(items):
@@ -37,7 +37,7 @@ async def dispatch(collection, now, copy):
             item.update(state='expired', at=now)
             return 'expired'
         item.update(state='unknown', at=now)
-        doc['next_slot'] = now + 3000
+        doc['next_slot'] = next_slot(item, now)
         return item
 
     item = await mutate(collection, claim)
@@ -115,12 +115,19 @@ def endpoint(collection, worker_key):
             raise web.HTTPBadRequest()
         data = await request.json()
         now = int(time.time())
+        if isinstance(data,dict) and set(data)=={'editorial'}:
+            from news_prototype.paper_settings import observe
+            try:
+                change = await observe(collection, data['editorial'], now)
+            except (KeyError, TypeError, ValueError):
+                raise web.HTTPBadRequest() from None
+            return web.json_response(dict(change=change))
         if data!={}:
             if not isinstance(data,dict) or set(data)!={'reserved'} or not await accept(collection,data['reserved'],now):
                 raise web.HTTPConflict()
         doc = await collection.find_one({'_id':KEY}) or {}
         items = doc.get('items',[])
-        return web.json_response(dict(storage=doc.get('storage'), batch=bool(doc.get('batch')),
+        return web.json_response(dict(settings_protocol=1,storage=doc.get('storage'), batch=bool(doc.get('batch')),
             trial=bool(doc.get('trial')), paused=bool(doc.get('paused')), now=now,
             unknown=any(i['state']=='unknown' for i in items),
             items=[i for i in items if i['state'] in ('ready','sent','expired','unknown')][-12:]))
