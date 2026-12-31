@@ -109,6 +109,8 @@ def section_content(section):
     text, actions = menus[section]
     markup = compact_menu([[action] for action in actions], 'owner_panel:' + section, HOME_CALLBACK)
     if section == 'help':
+        from handlers.ex_logic import OWNER_GUIDE
+        text = OWNER_GUIDE
         markup.inline_keyboard.insert(-1, [types.InlineKeyboardButton(
             text='💬 Связь с владельцем', url='https://t.me/boozygrimm')])
     return text, markup
@@ -117,6 +119,12 @@ def section_content(section):
 # One screen with every reserved text command, grouped the same way as the
 # panels. Buttons stay the primary way; this is the printable map for them.
 COMMAND_GROUPS = (
+    ('Пульт и газета', [
+        ('/panel', 'открыть пульт'),
+        ('/help', 'справка'),
+        ('/health_owner', 'последние проверки бота, Telegram и базы'),
+        ('/story games ССЫЛКА', 'черновик без отправки, если подключена редакция'),
+    ]),
     ('Игры и меню', [
         ('/menu', 'интерактивное меню пользователя'),
         ('/raid', 'открыть RAID: Магия стали'),
@@ -165,14 +173,13 @@ COMMAND_GROUPS = (
 def commands_content():
     """Show the reserved text commands without dumping them into the chat."""
     lines = ['⌨️ Все команды', 'Пульт › Справка › Все команды', '',
-             'Обычно ничего вводить не нужно: каждое действие есть кнопкой в разделе. '
-             'Команды ниже остаются резервом — например, если экран не отвечает.', '']
+             'Управление доставкой: Новости → Доставка.', '']
     for title, entries in COMMAND_GROUPS:
         lines.append(f'— {title}')
         for command, purpose in entries:
             lines.append(f'{command} · {purpose}')
         lines.append('')
-    lines.append('Команды работают только в личке владельца. В группе действует только /panel.')
+    lines.append('В группе /panel открывает настройки этой группы, а не личный пульт.')
     b = InlineKeyboardBuilder()
     b.button(text='📖 Справка по боту', callback_data='owner_tools:help')
     b.button(text='📝 К черновикам', callback_data='news_panel:scripts')
