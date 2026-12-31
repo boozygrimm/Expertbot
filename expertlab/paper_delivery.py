@@ -1,4 +1,5 @@
 """Run on the laboratory host. Only data crosses from the paper container to studio."""
+import os
 import base64
 import hashlib
 import json
@@ -25,7 +26,10 @@ def package(work, run):
 
 
 def deliver(run, action, expected, transport):
-    digest, data, titles = package(Path('/data/expertlab-paper/work'),run)
+    try:
+        digest, data, titles = package(Path("/data/expertlab-paper/work"),run)
+    except (OSError,ValueError,KeyError) as exc:
+        return dict(error="package",reason=type(exc).__name__)
     if expected and digest!=expected:
         return dict(error='changed')
     payload = json.dumps([action,digest,data if action=='stage' else ''])
