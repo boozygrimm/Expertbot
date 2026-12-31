@@ -41,7 +41,8 @@ def compose(model, now, topic, url, page, text, tone):
         ref = editorial_store.record_publication(db, item, observed_at=now)
         row = db.execute('SELECT * FROM publications WHERE revision=?', (ref,)).fetchone()
         url = row['url']
-        doc = dict(url=url, origin=url, text=text, full_text=True, primary=False, discovered=True,
+        from news_prototype import editorial_links
+        doc = dict(url=url, origin=url, outgoing=editorial_links.outgoing(dict(page,url=url,text=text)), text=text, full_text=True, primary=False, discovered=True,
                    published_at=row['published_at'], author=page['metadata'].get('author') or urlsplit(url).hostname)
         group = dict(event_id=hashlib.sha256(('manual:'+url).encode()).hexdigest(), topic=topic,
                      reports=[dict(revision=ref, reason='Выбор владельца. Объясни событие незнакомому с темой читателю.')])
