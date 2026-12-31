@@ -15,6 +15,23 @@ import zlib
 ROOT = Path('/data/expertbot-news-trial')
 
 
+def preview_article(pub, item):
+    # Older studio releases understand footer URLs but always print «Источник».
+    title,rich,files = pub.prepare(item)
+    blocks = item.get('rich_message',{}).get('blocks',[])
+    labels = blocks[-1].get('labels') if blocks else None
+    if labels is not None:
+        message = json.loads(rich)
+        if not isinstance(labels,list) or not 1<=len(labels)<=2:
+            raise ValueError('labels')
+        for block,label in zip(message['blocks'][-len(labels)-1:-1],labels,strict=True):
+            if block['text']['type']!='url' or not isinstance(label,str) or not label.isprintable() or not 1<=len(label)<=253:
+                raise ValueError('label')
+            block['text']['text'] = label
+        rich = json.dumps(message,ensure_ascii=False)
+    return title,rich,files
+
+
 def personal(plan, digest):
     import requests
     import time
@@ -23,7 +40,7 @@ def personal(plan, digest):
     if texts is None:
         if plan.get('dry_run') is not True:
             raise ValueError('not preview')
-        articles = [pub.prepare(i) for i in plan['items'] if 'index' not in i]
+        articles = [preview_article(pub,i) for i in plan['items'] if 'index' not in i]
         if not 1<=len(articles)<=20:
             raise ValueError('article count')
         texts = [a[0] for a in articles]

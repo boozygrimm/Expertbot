@@ -2278,3 +2278,44 @@ def test_project_tree_rejects_download_brochure():
     tree = [dict(type='tree',path='.github'),dict(type='blob',path='README.md'),dict(type='blob',path='Setup.exe')]
     assert not project_files(dict(tree=tree))
     assert project_files(dict(tree=tree+[dict(type='tree',path='src')]))
+
+
+def test_reader_destination_separate_from_report_and_cached(desk):
+    import json
+    from news_prototype import editorial_preview as paper, editorial_publish as pub, editorial_channel as ch
+    docs = next(iter(demo_sources(desk).values()))
+    ref = next(iter(docs))
+    channel = 'https://t.me/ulta_games/42'
+    target = docs[ref]['url']
+    docs[ref].update(channel_report=True, primary=False, origin=channel)
+    class Writer(FixtureEditor):
+        calls = 0
+        def __call__(self, stage, instructions, data):
+            result = super().__call__(stage,instructions,data)
+            if stage=='review':
+                self.calls+=1
+                option = next(i for i in data['destinations'] if i['url']==target)
+                result['actions'] = [dict(id=option['id'],label='Зажечь маяк')]
+            return result
+    writer,cache = Writer(),{}
+    for _ in range(2):
+        result = paper.preview(desk,123,now=NOW,day=NOW.date(),slot='morning',model=writer,
+            assessments=2,reviews=1,documents={ref:docs[ref]},review_cache=cache)
+        post = result['posts'][0]
+        assert post['urls']==[target] and result['evidence'][post['event']]['sources'][ref]==channel
+        _,rich,_ = pub.prepare(dict(topic='games',rich_message=dict(blocks=ch.rich_blocks(post,None))))
+        assert json.loads(rich)['blocks'][-2]['text']==dict(type='url',url=target,text='Зажечь маяк')
+        assert channel not in rich
+    assert writer.calls==1
+
+
+def test_link_selection_ignores_invented_ids_and_downloads():
+    from news_prototype import editorial_links as links
+    source = 'https://press.example/story'
+    game = 'https://game.example/play'
+    page = dict(url=source,metadata=dict(article_links=[game+'?utm_source=test',game,
+        'https://bad.example/a%2Eexe','https://bad.example/setup.zip','javascript:bad','https://[bad']))
+    assert links.outgoing(page)==[game]
+    pool = links.choices({'a':dict(url=source,outgoing=[game])},['a'])
+    assert links.select(pool,[dict(id=True,label='Играть'),dict(id=3,label='https://bad.example')])=={source:'press.example'}
+    assert links.select(pool,[dict(id=2,label='Играть'),dict(id=2,label='Повтор')])=={game:'Играть'}

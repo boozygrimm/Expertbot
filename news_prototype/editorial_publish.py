@@ -83,8 +83,12 @@ def prepare(item):
     if label not in ('Автор пишет', 'Источник', 'Источники'):
         raise ValueError('Неизвестный источник')
     links = urls.split(' · ')
+    labels = blocks[-1].get('labels')
+    if labels is not None and (not isinstance(labels,list) or not 1<=len(labels)==len(links)<=2
+                               or not all(isinstance(t,str) and 1<=len(t)<=253 and t.isprintable() for t in labels)):
+        raise ValueError('Неверные подписи ссылок')
     for i, url in enumerate(links, 1):
-        link = dict(type='url', url=validate_url(url), text='Источник' if len(links) == 1 else f'Источник {i}')
+        link = dict(type='url', url=validate_url(url), text=labels[i-1] if labels else 'Источник' if len(links) == 1 else f'Источник {i}')
         output.append(dict(type='paragraph', text=link))
     tag = {'github': '#GitHub', 'ai': '#ИИ'}.get(item['topic'], '#' + SECTIONS[item['topic']])
     output.append(dict(type='paragraph', text=tag))

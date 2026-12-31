@@ -67,3 +67,12 @@ class Delivery(unittest.TestCase):
                 studio.personal(plan,'wrong')
         self.assertEqual([c.args[0] for c in fake.call_args_list],['getChat','sendRichMessage','getChat','getChat'])
         self.assertEqual(fake.call_args_list[1].args[1]['chat_id'],uid)
+
+    def test_old_studio_keeps_target_and_uses_writer_label(self):
+        from unittest.mock import Mock
+        pub = Mock()
+        link = dict(type='url',url='https://game.example/',text='Источник')
+        pub.prepare.return_value = ('title',json.dumps(dict(blocks=[dict(text=link),dict(text='#Игры')])),{})
+        item = dict(rich_message=dict(blocks=[dict(labels=['Играть'])]))
+        _,rich,_ = studio.preview_article(pub,item)
+        assert json.loads(rich)['blocks'][0]['text']==dict(link,text='Играть')

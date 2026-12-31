@@ -20,7 +20,7 @@ from aiohttp import web
 from key_rotation import Rotation, split_keys
 from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
 from news_prototype.owner_discovery import canonical_url
-from news_prototype import general_sources, editorial_selection, editorial_intake
+from news_prototype import general_sources, editorial_selection, editorial_intake, editorial_links
 
 from news_prototype import editorial_scout, editorial_comments, editorial_reserve, editorial_meeting
 from news_prototype.editorial_bridge import (packet, _validate_packet, read_tone, preview_app, panel_diagnostics,
@@ -106,7 +106,7 @@ async def project_document(row, *, lead=False):
     if license_id and license_id != 'NOASSERTION':
         body += f'GitHub SPDX: {license_id}\n'
     page = dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
-                metadata=dict(kind='github', author=info['owner']['login'], readme_sha=readme['sha']))
+                metadata=dict(kind='github', author=info['owner']['login'], readme_sha=readme['sha'], article_links=[info['homepage']] if info.get('homepage') else []))
     if lead:
         page['metadata']['discovered'] = True
     # Only explicit images hosted on GitHub, not arbitrary README tracking URLs.
@@ -426,6 +426,8 @@ def attach_article(db, pages, now, hit, ref, seen, approved, policies):
                 rule.get('host') == urlsplit(hit['url']).hostname for rule in policies.values())):
         return
     page['linked_url'] = hit['url']
+    page['metadata']['article_links'] = list(dict.fromkeys(
+        editorial_links.outgoing(hit) + editorial_links.outgoing(page)))
     page['text'] += '\nСтатья издания по ссылке:\n' + hit['text']
     if hit.get('media'):
         page['media'] = hit['media']
@@ -639,7 +641,7 @@ def reviewed_documents(candidates, decisions):
         if (decision.get('digest') != _digest(page)
                 or decision.get('full_text') is not True or type(decision.get('primary')) is not bool):
             raise ValueError('Текст изменился или проверка не завершена')
-        documents[ref] = dict(text=text, linked_url=page.get('linked_url'), url=page['url'], published_at=page['published_at'],
+        documents[ref] = dict(text=text, outgoing=editorial_links.outgoing(page), linked_url=page.get('linked_url'), url=page['url'], published_at=page['published_at'],
                               author=decision['author'], origin=decision['origin'],
                               full_text=True, primary=decision['primary'])
         if decision.get('mirrors'):

@@ -81,6 +81,10 @@ def rich_blocks(post, attachment):
     if attachment:
         blocks.append(dict(type='photo', photo=dict(type='photo', media='attach://' + attachment)))
     blocks.extend(dict(type='paragraph', text=line) for line in post['story'].splitlines()[1:] if line)
+    if post.get('buttons'):
+        buttons = post['buttons']
+        blocks[-1]['text'] = ('Источник: ' if len(buttons)==1 else 'Источники: ') + ' · '.join(buttons)
+        blocks[-1]['labels'] = list(buttons.values())
     return blocks
 
 
@@ -161,12 +165,12 @@ async def render(root, posts, pages, now, cfg, paused):
             image = f'<img alt="{alt}" src="data:image/jpeg;base64,{escape(image)}">'
         counts[kind] += 1
         label = SECTIONS[item['topic']]
-        text, attribution = item['story'].rsplit('\n', 1)
+        text, _ = item['story'].rsplit('\n', 1)
         heading, body = text.split('\n', 1)
-        links = [f'<a rel="noreferrer" href="{escape(url)}">{escape(urlsplit(url).hostname or "Ссылка")}</a>'
+        links = [f'<a rel="noreferrer" href="{escape(url)}">{escape(item.get("buttons",{}).get(url) or urlsplit(url).hostname or "Ссылка")}</a>'
                  for url in item['urls'] if url.startswith('https://')]
         html.append(f'<article id="p{item["id"]}"><small>{stamp} · {label}</small><h2>{escape(heading)}</h2>'
-                    f'{image}{html_body(body.splitlines())}{escape(attribution.partition(":")[0])}: {" · ".join(links)}</article>')
+                    f'{image}{html_body(body.splitlines())}{" · ".join(links)}</article>')
     with tempfile.NamedTemporaryFile(dir=root, mode='w', encoding='utf-8', delete=False) as f:
         json.dump(dict(dry_run=True, day=now.date().isoformat(), items=manifest), f, ensure_ascii=False)
     os.replace(f.name, root / 'channel-plan.json')
