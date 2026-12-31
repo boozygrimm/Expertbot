@@ -303,6 +303,9 @@ def create_scheduler() -> AsyncIOScheduler:
     scheduler.add_job(update_raid_daily_leaderboard, 'interval', minutes=15, max_instances=1,
                       coalesce=True, next_run_time=get_msk_now())
     # Each stage is opt-in; no news publication or group forwarding is added.
+    if os.getenv("PAPER_SHADOW") == "1":
+        from news_prototype.paper_shadow import scheduled
+        scheduler.add_job(scheduled, "interval", minutes=1, max_instances=1, coalesce=True)
     scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)
     # Jobs stay registered so the owner can switch collection on without a restart.
     scheduler.add_job(collect_general_news, 'interval', minutes=30, max_instances=1,

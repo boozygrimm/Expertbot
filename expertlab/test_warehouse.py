@@ -35,3 +35,14 @@ class Warehouse(unittest.TestCase):
             call = Mock(side_effect=[self.chat|change])
             self.assertIn('error',self.deliver(call))
             self.assertEqual(call.call_count,1)
+
+    def test_lost_storage_receipt(self):
+        call = Mock(side_effect=self.reads+[TimeoutError()]+self.reads)
+        with self.assertRaises(TimeoutError):
+            self.deliver(call)
+        self.assertEqual(self.deliver(call)['error'],'storage_unknown')
+
+    def test_permissions_and_recipient(self):
+        for reads in (self.reads[:2]+[dict(status='member')],
+                      self.reads[:3]+[dict(id=12,type='group')]):
+            self.assertIn('error',self.deliver(Mock(side_effect=reads)))
