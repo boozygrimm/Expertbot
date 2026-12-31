@@ -50,12 +50,16 @@ def release(source,requires_backup):
 import hashlib
 """
         task = f"release({remote!r},{args[0] in ('install','start-alcocoola')})"
-    elif re.fullmatch(r'(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
+    elif args==['warehouse'] or re.fullmatch(r'(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
         remote = (folder/'paper_receiver.py').read_text()
+        if args==['warehouse']:
+            remote += '\n'+(folder/'warehouse.py').read_text()
         remote += '\nSOURCE='+repr(remote)
         transport = (folder/'studio.py').read_text()+'\n'+(folder/'paper_transport.py').read_text()
         transport += f'\nprint(json.dumps(transfer({remote!r})))'
         program = (folder/'paper_delivery.py').read_text()
+        if args==['warehouse']:
+            args = ['warehouse','52977965534','0735a1285927834a98986c7388c5da12c7c64382e363858aa61993b60d10cc9a']
         expected = args[2] if len(args)==3 else ''
         task = f'deliver({args[1]!r},{args[0]!r},{expected!r},{transport!r})'
     elif len(args)==3 and args[0]=='read' and re.fullmatch('[0-9]{1,20}',args[1]):
