@@ -170,6 +170,7 @@ async def render(root, posts, pages, now, cfg, paused):
         counts['flux_attempts'] = artist.calls
         attachment = f"photo{item['id']}" if image else None
         entry.update(id=item['id'], writer=item['writer'], event=item['event'], topic=item['topic'], image=kind,
+                     selection_score=item.get('selection_score'),
                      rich_message=dict(blocks=rich_blocks(item, attachment)),
                      attachments={attachment: image} if image else {})
         if image:
