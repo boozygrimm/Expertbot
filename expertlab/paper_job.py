@@ -16,7 +16,7 @@ DEPS = ('aiohttp>=3.10,<4','requests>=2.31,<3','Pillow>=10,<14')
 
 def selected(name):
     return name in ('key_rotation.py','handlers/__init__.py','handlers/search_api.py',
-                    'handlers/image_providers.py','news_prototype/alkokula.jpg') or bool(
+                    'handlers/image_providers.py','news_prototype/alkokula.jpg','news_prototype/trial.sh') or bool(
         re.fullmatch(r'news_prototype/[A-Za-z0-9_]+\.py',name))
 
 

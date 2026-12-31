@@ -25,6 +25,27 @@ def relay(packet):
         if args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
+    elif args==['install']:
+        digest = paper_job.fingerprint(folder.parent)
+        remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
+        remote += f"\nprint(json.dumps(install(Path('/data/expertbot-news-trial'),{sha!r},{digest!r})))"
+        program = (folder/'studio.py').read_text()+"""
+def release(source):
+    root = Path('/data/expertlab')
+    archive = root/'backups/news-preprod1.cms'
+    if hashlib.sha256(archive.read_bytes()).hexdigest()!='e58919a396632f25ee5387bc7f79b1e7f98b813674d7ef09b75c2e7142bda283':
+        return dict(error='backup')
+    ident,name,key = studio_config(root)
+    machine = studio_request(ident,key)
+    if (machine.get('id'),machine.get('name'),machine.get('guestUser'))!=(ident,name,'user'):
+        return dict(error='identity')
+    reply = studio_request(ident,key,program=source)
+    if reply.get('exitCode')!=0 or any(reply.get(k) for k in ('stderr','truncated','timedOut')):
+        return dict(error='execution')
+    return dict(stage=json.loads(reply['stdout']))
+import hashlib
+"""
+        task = f'release({remote!r})'
     elif re.fullmatch(r'(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
         remote = (folder/'paper_receiver.py').read_text()
         remote += '\nSOURCE='+repr(remote)
@@ -38,7 +59,7 @@ def relay(packet):
     else:
         raise ValueError('invalid operation')
     code = program + f'\nos.umask(0o077)\nprint(json.dumps({task},ensure_ascii=False))'
-    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=True)
+    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args!=['install'])
     encoded = letter.encrypt(item['reply'],dict(request=hashlib.sha256(packet.encode()).hexdigest(),
                                                rows=[json.loads(output)]))
     letter.publish('reply',encoded)
