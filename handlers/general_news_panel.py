@@ -66,7 +66,7 @@ def home_markup(has_failures=False):
     b.button(text='🔄 Собрать новости сейчас', callback_data='gnews:poll')
     if has_failures:
         b.button(text='⚠️ Недоступные источники', callback_data='gnews:failed:0')
-    b.button(text='⬅️ Панель новостей', callback_data='news_panel:home')
+    b.button(text='‹ Подборки и видео', callback_data='news_panel:production')
     b.adjust(1, 1, 2, 2, 2, 1)
     return b.as_markup()
 

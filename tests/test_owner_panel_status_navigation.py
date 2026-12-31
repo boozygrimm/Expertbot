@@ -89,9 +89,9 @@ async def test_close_only_owner_and_navigation_screens(ctx):
         assert any(k.startswith('owner_panel:') and k not in ('owner_panel:close',) for k in callbacks(markup) if k)
     for section in ('collection', 'scripts', 'editions', 'settings'):
         _, markup = await news.section_content(section)
-        assert {'news_panel:home', 'owner_panel:close'} <= callbacks(markup)
+        assert {'news_panel:production', 'owner_panel:close'} <= callbacks(markup)
     await general.home(ctx.msg)
-    assert {'news_panel:home', 'owner_panel:close'} <= callbacks(ctx.msg.edit_text.await_args.kwargs['reply_markup'])
+    assert {'news_panel:production', 'owner_panel:close'} <= callbacks(ctx.msg.edit_text.await_args.kwargs['reply_markup'])
     ctx.cb.data = 'owner_panel:close'
     ctx.cb.from_user.id += 1
     await panel.control_action(ctx.cb, ctx.state)
