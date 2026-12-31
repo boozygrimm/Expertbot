@@ -151,8 +151,7 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
             batch = reserve(root, db, archive, receipts, 2, prepare)
             self.assertTrue(await take_over(self.c, batch, 3))
             self.assertFalse(await take_over(self.c, batch, 4))
-            with self.assertRaises(ValueError):
-                reserve(root, db, archive, receipts, 4, prepare)
+            self.assertEqual(reserve(root, db, archive, receipts, 4, prepare), batch)
             self.assertEqual(db.execute("SELECT count(*) FROM posts WHERE status!='rejected'").fetchone()[0],2)
             copy = AsyncMock(return_value=SimpleNamespace(message_id=35))
             self.assertEqual(await dispatch(self.c, 3100, copy), 'sent')
@@ -161,3 +160,24 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(reconcile(db, item))
             self.assertFalse(reconcile(db, item))
             self.assertEqual(db.execute("SELECT message FROM posts WHERE status='sent'").fetchone()[0],35)
+
+    async def test_live_protocol_replay_refill_and_pause(self):
+        from news_prototype.paper_dispatch import accept, dispatch, replenish
+        from types import SimpleNamespace
+        await self.c.update_one({'_id':KEY},{'$set':{'storage':-321}})
+        rows = [['a',1,-321,199,100,3400],['b',1,-321,200,3400,6600]]
+        self.assertTrue(await accept(self.c,rows,5))
+        self.assertTrue(await accept(self.c,rows,6))
+        self.assertFalse(await accept(self.c,rows[:1],7))
+        copy = AsyncMock(return_value=SimpleNamespace(message_id=35))
+        await control(self.c,'stop')
+        self.assertFalse(await dispatch(self.c,100,copy))
+        await control(self.c,'resume')
+        self.assertEqual(await dispatch(self.c,101,copy),'sent')
+        wake = AsyncMock()
+        await replenish(self.c,102,wake)
+        await replenish(self.c,103,wake)
+        wake.assert_awaited_once()
+        self.assertTrue(await accept(self.c,[rows[1],['c',1,-321,201,6600,9800]],104))
+        self.assertFalse(await dispatch(self.c,105,copy))
+        copy.assert_awaited_once()

@@ -25,10 +25,15 @@ async def mutate(collection, change):
 
 
 async def control(collection, action):
-    if action not in ('studio', 'trial', 'wake', 'quiet'):
+    if action not in ('studio', 'trial', 'wake', 'quiet', 'stop', 'resume'):
         raise ValueError('unsupported mode')
     def update(doc):
         if doc.get('batch'):
+            if action not in ('stop','resume'):
+                return False
+            doc['paused'] = action=='stop'
+            return True
+        if action in ('stop','resume'):
             return False
         if action in ('studio', 'trial'):
             doc.update(trial=action=='trial', wake=False)
@@ -137,8 +142,14 @@ async def scheduled():
     settings = await db.db.paper_shadow.find_one({'_id':KEY}, {'trial':1, 'batch':1, 'wake':1})
     if settings and settings.get('batch'):
         from bot_instance import bot
-        from news_prototype.paper_dispatch import dispatch
-        return await dispatch(db.db.paper_shadow, int(time.time()), bot.copy_message)
+        from news_prototype.paper_dispatch import dispatch, replenish
+        now = int(time.time())
+        result = await dispatch(db.db.paper_shadow, now, bot.copy_message)
+        if os.getenv('BENDER_WORKER_URL') and os.getenv('BENDER_WORKER_KEY'):
+            from news_prototype.news_worker_client import NewsWorkerClient
+            client = NewsWorkerClient(os.environ['BENDER_WORKER_URL'], os.environ['BENDER_WORKER_KEY'])
+            await replenish(db.db.paper_shadow, now, client.capabilities)
+        return result
     if not settings or not settings.get('trial'):
         return
     if settings.get('wake') and os.getenv('BENDER_WORKER_URL') and os.getenv('BENDER_WORKER_KEY'):

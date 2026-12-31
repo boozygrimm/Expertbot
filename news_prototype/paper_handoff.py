@@ -8,12 +8,12 @@ import json
 
 
 def reserve(state, db, archive, receipts, now, prepare):
+    from news_prototype.paper_bridge import stage
     queue = json.loads((state/'hourly.json').read_text())
     permit = json.loads((state/'automatic.json').read_text())
     if (not queue.get('automatic') or permit.get('channel')!='@alcocoola'
             or (state/'PAUSE').exists() or any(s.get('state')=='started' for s in queue['slots'])):
         raise ValueError('not idle')
-    from news_prototype.paper_bridge import stage
     pending = [s for s in queue['slots'] if not s.get('state')]
     waiting = {s['item']['event']:s for s in pending}
     if len(waiting)!=len(pending):
@@ -23,7 +23,7 @@ def reserve(state, db, archive, receipts, now, prepare):
     rows = []
     with db:
         db.execute('BEGIN IMMEDIATE')
-        if db.execute("SELECT 1 FROM posts WHERE status IN ('unknown','delegated')").fetchone():
+        if db.execute("SELECT 1 FROM posts WHERE status='unknown'").fetchone():
             raise ValueError('outstanding delivery')
         db.execute('CREATE TABLE IF NOT EXISTS handoffs(event TEXT PRIMARY KEY, version INTEGER, source INTEGER, stored INTEGER)')
         for receipt in receipts:
@@ -31,7 +31,7 @@ def reserve(state, db, archive, receipts, now, prepare):
             slot = waiting.pop(event)
             item = slot['item']
             due = slot['due']
-            if (item['draft'] or 'index' in item or due<=now or due<queue.get('next',0)
+            if (item['draft'] or 'index' in item or receipt['expires']<=now
                     or due>=queue['stop'] or receipt['due']!=due or receipt['expires']!=due+slot['delay']
                     or receipt['channel']>=0 or receipt['message']<=0 or receipt['version']<1):
                 raise ValueError('stale slot')
@@ -40,10 +40,16 @@ def reserve(state, db, archive, receipts, now, prepare):
             stage(archive, slot, receipt['version'], receipt['channel'], None, verified.append, now=now)
             if verified!=[receipt]:
                 raise ValueError('archive mismatch')
+            row = (event,receipt['version'],receipt['channel'],receipt['message'])
+            prior = db.execute('SELECT status FROM posts WHERE event=?',(event,)).fetchone()
+            if prior:
+                if prior!=('delegated',) or db.execute('SELECT * FROM handoffs WHERE event=?',(event,)).fetchone()!=row:
+                    raise ValueError('delivery conflict')
+                rows.append((*row,due,receipt['expires']))
+                continue
             title, _, _ = prepare(item)
             db.execute("INSERT INTO posts VALUES (?, 'delegated', NULL)", (event,))
             db.execute('INSERT INTO headlines VALUES (?,?,?,?)',(event,queue['day'],item['topic'],title))
-            row = (event,receipt['version'],receipt['channel'],receipt['message'])
             db.execute('INSERT INTO handoffs VALUES (?,?,?,?)',row)
             rows.append((*row,due,receipt['expires']))
     return sorted(rows)

@@ -50,6 +50,8 @@ def stock_lines(doc, now, detail=False):
     lines = [f'{mode} · {len(ready)}/3']
     if any(i['state']=='unknown' for i in items):
         lines.append('🔴 Нужна сверка отправки')
+    if doc.get('paused'):
+        lines.append('⏸ Пауза')
     if ready:
         times = [local(i['due']) for i in ready]
         lines.append('🕒 ' + ('  ·  '.join(times) if detail else times[0]) + ' НСК')
@@ -335,7 +337,7 @@ async def delivery_panel(message, args):
     from news_prototype.paper_shadow import KEY, control
     collection = db.db.paper_shadow
     available = bool(configuration())
-    if len(args)==1 and (args[0]=='studio' or available and args[0] in ('trial','wake','quiet')):
+    if len(args)==1 and (args[0]=='studio' or args[0] in ('stop','resume') or available and args[0] in ('trial','wake','quiet')):
         await control(collection, args[0])
     doc = await collection.find_one({'_id':KEY}) or {}
     trial = doc.get('trial') is True
@@ -343,7 +345,10 @@ async def delivery_panel(message, args):
     text = '📦 Доставка · ' + summary + '\n\nПубликует студия.'
     rows = []
     if doc.get('batch'):
-        text = '📦 Доставка · ' + summary + '\n\nПубликует Эксперт.'
+        paused = doc.get('paused')
+        text = '📦 Доставка · ' + summary + ('\n\n⏸ Публикации остановлены' if paused else '\n\n🟢 Отправитель · Эксперт')
+        rows.append([('▶ Возобновить' if paused else '⏸ Приостановить',
+                      'news_panel:delivery:' + ('resume' if paused else 'stop'))])
     elif trial:
         text += '\nRender проверяет расписание без отправки.'
         if available:
