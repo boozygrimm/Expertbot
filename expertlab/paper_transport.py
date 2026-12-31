@@ -15,7 +15,7 @@ def transfer(remote):
         if reply.get('exitCode')!=0 or any(reply.get(k) for k in ('stderr','truncated','timedOut')):
             return dict(error='exec',http=reply.get('status'),op=op)
         return json.loads(reply['stdout'])
-    if action in ('private','stage'):
+    if action in ('private','stage','preview'):
         start = time.monotonic()
         result = invoke('size')
         while 'offset' in result and result['offset']<len(data):

@@ -19,8 +19,15 @@ def personal(plan, digest):
     import requests
     import time
     from news_prototype import editorial_publish as pub, editorial_env
-    texts = plan['experiment']
-    if len(texts)!=14 or not all(t.startswith('Проба ') and len(t.encode('utf-16-le'))<=8192 for t in texts):
+    texts = plan.get('experiment')
+    if texts is None:
+        if plan.get('dry_run') is not True:
+            raise ValueError('not preview')
+        articles = [pub.prepare(i) for i in plan['items'] if 'index' not in i]
+        if not 1<=len(articles)<=20:
+            raise ValueError('article count')
+        texts = [a[0] for a in articles]
+    elif len(texts)!=14 or not all(t.startswith('Проба ') and len(t.encode('utf-16-le'))<=8192 for t in texts):
         raise ValueError('experiment')
     settings = editorial_env.read(ROOT)
     uid = int(settings.get('NEWS_OWNER_ID','0'))
@@ -44,7 +51,11 @@ def personal(plan, digest):
             else:
                 if n:
                     time.sleep(1.1)
-                msg = call('sendMessage',dict(chat_id=uid,text=text,disable_notification='true',disable_web_page_preview='true'))
+                if 'experiment' in plan:
+                    msg = call('sendMessage',dict(chat_id=uid,text=text,disable_notification='true',disable_web_page_preview='true'))
+                else:
+                    _,rich,files = articles[n]
+                    msg = call('sendRichMessage',dict(chat_id=uid,rich_message=rich,disable_notification='true'),files)
                 if msg['chat']['id']!=uid:
                     raise ValueError('receipt')
                 mid = msg['message_id']
@@ -68,7 +79,9 @@ def receiver(action, digest, offset, chunk):
     if hashlib.sha256(raw).hexdigest()!=digest:
         return dict(error='digest')
     plan = json.loads(raw)
-    if action=='private':
+    if action in ('private','preview'):
+        if (action=='private') != ('experiment' in plan):
+            raise ValueError('wrong format')
         return personal(plan,digest)
     items = [item for item in plan['items'] if 'index' not in item]
     from news_prototype import editorial_publish as pub, editorial_env
@@ -96,7 +109,7 @@ def receiver(action, digest, offset, chunk):
 
 def entry(action,digest,offset,chunk):
     try:
-        if action in ('stage','send','status','private'):
+        if action in ('stage','send','status','private','preview'):
             release = (ROOT/'news').resolve().parent.parent
             script = 'import sys;sys.path.insert(0,'+repr(str(release))+')\n'+SOURCE
             result = subprocess.run([ROOT/'venv/bin/python','-I','-c',script+f'\nexecute({action!r},{digest!r},0,"")'],capture_output=True)

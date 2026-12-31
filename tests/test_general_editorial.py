@@ -1057,7 +1057,8 @@ async def test_github_readme_binds_project_with_single_source_caveat(desk, monke
                 created_at=NOW.isoformat(), fork=False, private=False, archived=False, disabled=False)
     raw = b'A tool for checking documents. ' * 12
     readme = dict(content=base64.b64encode(raw).decode(), encoding='base64', type='file', size=len(raw), sha='abc')
-    fetch = AsyncMock(side_effect=[info, readme, info, readme | {'size': 2}, info | {'fork': True}])
+    tree = dict(tree=[dict(type='blob',path='main.py')])
+    fetch = AsyncMock(side_effect=[info, readme, tree, info, readme | {'size': 2}, tree, info | {'fork': True}])
     monkeypatch.setattr(worker, '_github_json', fetch)
     pages = await worker.prepare_sources(desk, [ref])
     docs = worker.reviewed_documents(pages, worker.automatic_decisions(desk, pages, {}))
@@ -2258,3 +2259,22 @@ def test_meeting_independent_updates_and_conflicts():
                     dict(repeat=[[1,0]]),dict(update=[[True,2]]),dict(stories=[dict(lead=3,background=[4])])]:
         with pytest.raises(ValueError):
             run(invalid)
+
+
+def test_translation_cache_numbers_and_language():
+    from news_prototype.editorial_translation import translate
+    from unittest.mock import Mock
+    model = Mock(model='lite',stopped=False,side_effect=[{'text':'Игра на 4 игроков'}, {'text':'Нужны 5 ГБ'}])
+    docs = [dict(text='Game for 4 players', discussion=[dict(text='Requires 8 GB')]),
+            dict(text='Русская новость'),dict(text='Game for 4 players')]
+    stats = translate(docs,model,{})
+    assert docs[0]['text']==docs[2]['text']=='Игра на 4 игроков'
+    assert docs[1]['text']=='Русская новость' and docs[0]['discussion'][0]['text']=='Requires 8 GB'
+    assert stats['translation_hits']==stats['translation_fallback']==1 and model.call_count==2
+
+
+def test_project_tree_rejects_download_brochure():
+    from news_prototype.editorial_worker import project_files
+    tree = [dict(type='tree',path='.github'),dict(type='blob',path='README.md'),dict(type='blob',path='Setup.exe')]
+    assert not project_files(dict(tree=tree))
+    assert project_files(dict(tree=tree+[dict(type='tree',path='src')]))

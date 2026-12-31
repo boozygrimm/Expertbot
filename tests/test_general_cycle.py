@@ -179,3 +179,16 @@ def test_no_refill_after_last_available_slot(tmp_path):
     collect=Mock()
     cycle.refill(tmp_path,now,collect,lambda:now)
     collect.assert_not_called()
+
+
+def test_all_day_preserves_last_delay_across_midnight(tmp_path, monkeypatch):
+    monkeypatch.setattr(cycle,'prepare',Mock())
+    bridge.write_json(tmp_path/'channel.json',dict(start=0,evening=1440))
+    bridge.write_json(tmp_path/'automatic.json',dict(channel=publisher.CHANNEL))
+    now = NOW.replace(hour=0,minute=1)
+    earliest = int(now.timestamp())+2700
+    bridge.write_json(tmp_path/'hourly.json',dict(day='2020-01-01',automatic=True,slots=[],next=earliest))
+    bridge.write_json(tmp_path/'channel-plan.json',plan(['a','b','c','d']))
+    cycle.refill(tmp_path,now,Mock(return_value=dict(result='preview',preview=dict(channel=dict(posts=4)))),lambda:now)
+    slots = cycle.load(tmp_path/'hourly.json')['slots']
+    assert len(slots)==3 and slots[0]['due']==earliest

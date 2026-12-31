@@ -48,6 +48,8 @@ async def test_pipeline(tmp_path, monkeypatch, capsys):
     body = b'Original project documentation. ' * 12
 
     async def github(session, name):
+        if name.endswith('/git/trees/HEAD'):
+            return dict(tree=[dict(type='tree',path='src')])
         if name.endswith('/readme'):
             return dict(type='file', encoding='base64', content=base64.b64encode(body).decode(), size=len(body), sha='abc')
         return dict(full_name='loganknox/librefilenow', html_url=URL, owner=dict(login='loganknox'),

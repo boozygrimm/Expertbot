@@ -42,7 +42,7 @@ def deliver(run, action, expected, transport):
         return dict(error="package",reason=type(exc).__name__)
     if expected and digest!=expected:
         return dict(error='changed')
-    payload = json.dumps([action,digest,data if action in ('stage','private') else ''])
+    payload = json.dumps([action,digest,data if action in ('stage','private','preview') else ''])
     result = subprocess.run(['/usr/bin/sudo','-n','-u','expertlab','--','/usr/bin/python3','-I','-S','-c',transport],
                             input=payload,text=True,capture_output=True)
     if result.returncode:
