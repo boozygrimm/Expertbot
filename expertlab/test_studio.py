@@ -63,3 +63,28 @@ class Studio(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 setup_studio.setup(self.root)
         self.assertEqual(studio.studio_config(self.root),(self.ident,'demo','fixture'))
+
+    def test_storage(self):
+        news = self.root/'expertbot-news-trial'
+        cache = news/'cache'
+        cache.mkdir(parents=True)
+        (cache/'hidden.db').write_bytes(b'abc')
+        (cache/'alias.db').hardlink_to(cache/'hidden.db')
+        (cache/'photo.png').write_bytes(b'1234')
+        (news/'outside').symlink_to('/')
+        (news/'backup.zip').write_bytes(b'12345')
+        def scan(code):
+            raw = subprocess.check_output([sys.executable,'-I','-S','-c',code.replace('/data',str(self.root))])
+            self.assertNotIn(b'hidden',raw)
+            return studio.storage_report(json.loads(raw))
+        result = scan(studio.STORAGE)
+        rows = result['totals']['news']
+        self.assertEqual(rows['database'][:2],[1,3])
+        self.assertEqual(rows['cache'][:2],[1,4])
+        self.assertEqual(rows['archive'][:2],[1,5])
+        self.assertEqual(result['stats']['links'],1)
+        self.assertEqual(result['stats']['duplicates'],1)
+        self.assertEqual(scan(studio.STORAGE.replace('remaining = 300000','remaining = 1'))['stats']['limited'],1)
+        rows['other'][0]='secret'
+        with self.assertRaises(ValueError):
+            studio.storage_report(result)

@@ -56,7 +56,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['trail','show','remember','studio','resume'])
+    parser.add_argument('action',choices=['trail','show','remember','studio','storage','resume'])
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
     if args.action == 'resume':
@@ -66,8 +66,9 @@ def main():
         return
     if args.home:
         parser.error('--home only for resume')
-    if args.action == 'studio':
-        data = 'inventory'
+    if args.action in ('studio','storage'):
+        data = 'storage' if args.action=='storage' else 'inventory'
+        args.action = 'studio'
     else:
         data = json.load(sys.stdin) if args.action == 'remember' else sys.stdin.read().strip()
     if not data or (args.action == 'trail' and len(data)>256) or (
