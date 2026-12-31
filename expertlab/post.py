@@ -1,0 +1,86 @@
+"""One-shot client for non-sensitive ExpertLab project notes. Never redispatch on failure."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import letter
+import report
+
+
+ENDPOINT = 'repos/boozygrimm/Expertbot/actions/workflows/expertlab-letter.yml/dispatches'
+
+
+def dispatch(encoded):
+    body = dict(ref='main', inputs={'letter':encoded}, return_run_details=True)
+    raw = subprocess.check_output(['gh','api',ENDPOINT,'--method','POST','--input','-'],
+                                  input=json.dumps(body).encode(),stderr=subprocess.PIPE,timeout=45)
+    number = json.loads(raw)['workflow_run_id']
+    if type(number) is not int or number <= 0:
+        raise ValueError('missing run ID')
+    return number
+
+
+def collect(home):
+    number = int((home/'run').read_text())
+    sha = (home/'sha').read_text()
+    if number <= 0 or not re.fullmatch('[a-f0-9]{40}',sha):
+        raise ValueError('invalid receipt')
+    subprocess.run(['gh','run','watch',str(number),'--exit-status','--repo','boozygrimm/Expertbot'],
+                   stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,check=True,timeout=300)
+    reply = letter.fetch(number,sha,'reply')
+    return letter.receive(home,(home/'request').read_text(),reply)
+
+
+def send(home, action, data):
+    sha = report.get('commits/main')['sha']
+    cert = Path(__file__).with_name('letter-public.pem').read_text(encoding='ascii')
+    msg = dict(action=action,data=data,reply=letter.identity(home),sent=int(time.time()),nonce=os.urandom(16).hex())
+    packet = letter.encrypt(cert,msg)
+    if len(packet)>8192:
+        raise ValueError('oversized letter')
+    (home/'request').write_text(packet)
+    (home/'sha').write_text(sha)
+    run = dispatch(packet)
+    (home/'run').write_text(str(run))
+    print('ExpertLab run',run,file=sys.stderr)
+    return collect(home)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',choices=['trail','show','remember','resume'])
+    parser.add_argument('--home',type=Path)
+    args = parser.parse_args()
+    if args.action == 'resume':
+        if not args.home or args.home.is_symlink() or args.home.stat().st_mode & 0o077:
+            parser.error('expected a private recovery directory')
+        print(json.dumps(collect(args.home),ensure_ascii=False))
+        return
+    if args.home:
+        parser.error('--home only for resume')
+    data = json.load(sys.stdin) if args.action == 'remember' else sys.stdin.read().strip()
+    if not data or (args.action == 'trail' and len(data)>256) or (
+            args.action == 'show' and not re.fullmatch('[a-f0-9]{32}',data)):
+        parser.error('invalid input')
+    home = Path(tempfile.mkdtemp(prefix='expertlab-post-'))
+    try:
+        print(json.dumps(send(home,args.action,data),ensure_ascii=False),flush=True)
+    except BaseException:
+        print('Не повторять отправку автоматически. Каталог для проверки:',home,file=sys.stderr)
+        raise
+    shutil.rmtree(home)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as exc:
+        sys.exit('ExpertLab post: '+type(exc).__name__)
