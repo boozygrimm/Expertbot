@@ -1,0 +1,112 @@
+"""Finite Mongo rehearsal. No Telegram client, destination or production queue."""
+import logging
+import os
+import time
+
+KEY = 'paper-shadow-v1'
+
+
+async def mutate(collection, change):
+    # Ready slots and version tombstones share one revision, including across restarts.
+    for _ in range(32):
+        doc = await collection.find_one({'_id': KEY})
+        if not doc:
+            await collection.update_one({'_id': KEY}, {'$setOnInsert': dict(rev=0, items=[])}, upsert=True)
+            continue
+        result = change(doc)
+        if not result:
+            return False
+        revision = doc['rev']
+        doc['rev'] += 1
+        saved = await collection.replace_one({'_id': KEY, 'rev': revision}, doc)
+        if saved.matched_count:
+            return result
+    raise RuntimeError('shadow contention')
+
+
+async def revise(collection, event, version, *, now, channel=None, message=None,
+                 due=None, expires=None, file_id=None):
+    """Omitting the entire reference withdraws an existing ready version."""
+    if not isinstance(event, str) or not event.strip() or len(event)>256 or type(version)!=int or version<1:
+        raise ValueError('event/version')
+    withdraw = all(x is None for x in (channel, message, due, expires, file_id))
+    if not withdraw and (any(type(x)!=int for x in (channel, message, due, expires))
+                         or channel>=0 or message<=0 or expires<=max(now, due)
+                         or file_id is not None and (not isinstance(file_id, str) or len(file_id)>1024)):
+        raise ValueError('warehouse reference/window')
+
+    def update(doc):
+        items = doc['items']
+        old = next((i for i in items if i['event']==event), None)
+        if old:
+            if old['state']!='ready' or version!=old['version']+1:
+                return False
+            if withdraw:
+                old.update(state='withdrawn', version=version, at=now)
+                return True
+        elif withdraw or version!=1 or len(items)>=512:
+            return False
+        if any(i['channel']==channel and i['message']==message for i in items):
+            return False
+        if not old and sum(i['state']=='ready' for i in items)>=3:
+            return False
+        if not old:
+            old = dict(event=event)
+            items.append(old)
+        old.update(version=version, channel=channel, message=message, due=due,
+                   expires=expires, file_id=file_id, state='ready', at=now)
+        doc['wake_attempts'] = 0
+        return True
+    return await mutate(collection, update)
+
+
+async def tick(collection, now, wake=None):
+    def advance(doc):
+        if not doc['items']:
+            return False
+        ready = []
+        expired = False
+        for item in doc['items']:
+            if item['state']!='ready':
+                continue
+            if item['expires']<=now:
+                item.update(state='expired', at=now)
+                expired = True
+            else:
+                ready.append(item)
+        decision = {}
+        if ready and now>=doc.get('next_slot', 0):
+            first = min(ready, key=lambda i: i['due'])
+            if first['due']<=now:
+                first.update(state='would_send', at=now)
+                decision['event'] = first['event']
+                ready.remove(first)
+                doc['next_slot'] = now + 50*60  # no catch-up burst
+        if len(ready)<2 and now>=doc.get('retry', 0) and doc.get('wake_attempts', 0)<2:
+            doc['wake_attempts'] = doc.get('wake_attempts', 0)+1
+            doc['retry'] = now + 135*60
+            doc['probe'] = 'pending' if wake else 'simulated'
+            decision['refill'] = 3-len(ready)
+        return decision or expired
+
+    result = await mutate(collection, advance)
+    if wake and isinstance(result, dict) and 'refill' in result:
+        try:
+            await wake(timeout=55)
+            status = 'reachable'
+        except Exception:
+            status = 'unconfirmed'
+        await collection.update_one({'_id': KEY, 'retry': now+135*60, 'probe': 'pending'},
+                                    {'$set': {'probe': status}, '$inc': {'rev': 1}})
+    return result
+
+
+async def scheduled():
+    from database import db
+    wake = None
+    if os.getenv('PAPER_SHADOW_HEALTH')=='1':
+        from news_prototype.news_worker_client import NewsWorkerClient
+        wake = NewsWorkerClient(os.environ['BENDER_WORKER_URL'], os.environ['BENDER_WORKER_KEY']).capabilities
+    result = await tick(db.db.paper_shadow, int(time.time()), wake)
+    if result:
+        logging.info('Газета: изменилось состояние теневой очереди')
