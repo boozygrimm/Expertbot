@@ -49,7 +49,8 @@ def report(number, expected=None, probe=False, png=None):
     result = run['conclusion'] or run['status']
     print(f"#{number} {sha} | {result}")
     notebook = run.get('path') == '.github/workflows/expertlab-verify.yml'
-    if notebook and (run.get('head_branch') != 'main' or run.get('event') != 'workflow_dispatch'):
+    install = run.get('path') == '.github/workflows/expertlab-attic.yml'
+    if (notebook or install) and (run.get('head_branch') != 'main' or run.get('event') != 'workflow_dispatch'):
         raise ValueError('Неожиданный источник проверки журнала')
     kind = 'notebook' if notebook else 'hosted'
     name = 'ExpertLab / verify' if notebook else 'ExpertLab / probe'
@@ -59,6 +60,8 @@ def report(number, expected=None, probe=False, png=None):
             raise ValueError('PNG требует полный SHA')
         if not notebook and run.get('path') != '.github/workflows/expertlab.yml':
             raise ValueError('Неизвестный workflow')
+    if install:
+        kind, name = 'attic', 'ExpertLab / attic'
     verified = False
     for attempt in range(1, run['run_attempt'] + 1):
         print(f'Попытка {attempt}')
@@ -83,7 +86,7 @@ def report(number, expected=None, probe=False, png=None):
                 if (is_probe and attempt == run['run_attempt'] and item['annotation_level'] == 'notice'
                         and item['message'] == f'expertlab-v1 {kind} {sha} {number} {attempt}'):
                     verified = True
-    if (probe or notebook or png) and not verified:
+    if (probe or notebook or install or png) and not verified:
         raise ValueError('Нет подтверждения ExpertLab для последней попытки')
     if png and result == 'success':
         from verify_vm import decode, SHA256

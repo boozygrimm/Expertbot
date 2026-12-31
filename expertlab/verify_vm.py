@@ -68,7 +68,7 @@ def request(method, ident, key, data=None):
         conn.close()
 
 
-def verify(ident, key):
+def execute(ident, key, program):
     if not re.fullmatch(r'm_[a-z2-7]{26}', ident) or not key:
         raise SystemExit('Invalid environment configuration')
     machine = request('GET', ident, key)
@@ -76,20 +76,27 @@ def verify(ident, key):
         raise SystemExit('Unexpected machine')
     if machine.get('state') not in ('running', 'suspended'):
         raise SystemExit('Machine unavailable')
-    argv = ['/usr/bin/python3', '-I', '-S', '-c', CHECK + '\n' + CARD]
+    argv = ['/usr/bin/python3', '-I', '-S', '-c', program]
     if machine.get('guestUser') == 'user':
         argv = ['/usr/bin/sudo', '-n', '-u', 'expertlab', '--'] + argv
     elif machine.get('guestUser') != 'expertlab':
         raise SystemExit('Unknown guest user')
     result = request('POST', ident, key, {'argv': argv})
-    if (result.get('exitCode') != 0 or not result.get('stdout', '').startswith('verified-v1\n')
-            or result.get('stderr') or result.get('truncated') or result.get('timedOut')):
+    if (result.get('exitCode') != 0 or result.get('stderr') or result.get('truncated')
+            or result.get('timedOut')):
+        raise SystemExit('ExpertLab execution failed')
+    return machine['state'], result.get('stdout', '')
+
+
+def verify(ident, key):
+    before, output = execute(ident, key, CHECK + '\n' + CARD)
+    if not output.startswith('verified-v1\n'):
         raise SystemExit('Notebook verification failed')
-    raw = decode(result['stdout'].split('\n', 1)[1].removesuffix('\n'))
+    raw = decode(output.split('\n', 1)[1].removesuffix('\n'))
     after = request('GET', ident, key)
     if after.get('id') != ident or after.get('name') != 'expertlab' or after.get('state') != 'running':
         raise SystemExit('Running state not confirmed')
-    return machine['state'], after['state'], raw
+    return before, after['state'], raw
 
 
 if __name__ == '__main__':
