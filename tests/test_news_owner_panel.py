@@ -306,3 +306,20 @@ class NewsStatusDisplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('отправка не подтверждена', text)
         self.assertIn('03:00 МСК', text)
         self.assertIn('news_panel:off', {b.callback_data for row in markup.inline_keyboard for b in row})
+
+
+class StudioSettingsTests(unittest.IsolatedAsyncioTestCase):
+    async def test_pending_is_not_displayed_as_applied(self):
+        from news_prototype import paper_settings, editorial_channel
+        database = make_test_db()
+        message = SimpleNamespace(edit_text=AsyncMock())
+        values = editorial_channel.DEFAULTS | {'tone':'1'}
+        await paper_settings.observe(database.paper_shadow,dict(values=values),10)
+        with patch.object(panel,'db',SimpleNamespace(db=database)):
+            await panel.render_paper(message,['spacing','45'])
+            self.assertIn('⏳',message.edit_text.await_args.args[0])
+            self.assertIn('50–70',message.edit_text.await_args.args[0])
+            await paper_settings.observe(database.paper_shadow,dict(values=values|{'spacing':45}),11)
+            await panel.render_paper(message,[])
+            self.assertNotIn('⏳',message.edit_text.await_args.args[0])
+            self.assertIn('35–55',message.edit_text.await_args.args[0])

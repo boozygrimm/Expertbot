@@ -183,7 +183,9 @@ async def render_diagnostics(message, download):
     from news_prototype import editorial_diagnostics, editorial_worker
     builder = InlineKeyboardBuilder()
     try:
-        report = await editorial_worker.panel_diagnostics()
+        from news_prototype.paper_settings import KEY
+        cached = await db.db.paper_shadow.find_one({'_id':KEY}) or {}
+        report = cached.get('report') or await editorial_worker.panel_diagnostics()
         text = editorial_diagnostics.summary(report)
     except Exception as exc:
         logger.warning('Отчёт редакции недоступен: %s', type(exc).__name__)
@@ -193,7 +195,7 @@ async def render_diagnostics(message, download):
             data = json.dumps(report, ensure_ascii=False, indent=2).encode()
             await message.answer_document(types.BufferedInputFile(data, filename='news-diagnostics.json'))
             return
-        builder.button(text='📎 Подробный отчёт', callback_data='news_panel:diagnostics:file')
+        builder.button(text='📎 Скачать отчёт', callback_data='news_panel:diagnostics:file')
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', refresh='news_panel:diagnostics')
     await edit_panel(message, text, builder.as_markup())
@@ -235,6 +237,22 @@ def paper_label(field, value):
     return f'{value} мин' if field == 'spacing' else str(value)
 
 
+async def studio_preferences(field=None, value=None):
+    from news_prototype.paper_settings import KEY, request_change
+    collection = db.db.paper_shadow
+    doc = await collection.find_one({'_id':KEY})
+    if not doc:
+        return None, ''
+    pending = await request_change(collection, doc, field, value) if field else doc.get('change')
+    seen = datetime.fromtimestamp(doc['seen'], timezone(timedelta(hours=7))).strftime('%d.%m %H:%M')
+    note = f'\nСтудия · {seen} НСК'
+    if pending:
+        key = pending['field']
+        name = 'Характер' if key=='tone' else PAPER_FIELDS.get(key, (key,))[0]
+        note += f"\n⏳ {name} → {paper_label(key,pending['value'])}. Другие правки не приняты. Обновите после связи."
+    return doc['values'], note
+
+
 async def render_paper(message, args):
     from news_prototype.editorial_worker import panel_paper
     from news_prototype.editorial_channel import validated
@@ -247,7 +265,11 @@ async def render_paper(message, args):
     builder = InlineKeyboardBuilder()
     text = section_title('🦈', 'Алкокула пера и ни пуха', 'Пульт', 'Новости')
     try:
-        cfg = await panel_paper(*args) if len(args) == 2 else await panel_paper()
+        cfg, note = await studio_preferences(*(args if len(args)==2 else []))
+        if cfg is None:
+            cfg = await panel_paper(*args) if len(args)==2 else await panel_paper()
+        else:
+            cfg = {k:v for k,v in cfg.items() if k!='tone'}
     except Exception as exc:
         logger.warning('Настройки редакции: %s', type(exc).__name__)
         text += '\n\nНастройки редакции недоступны. Расписание и пауза работают отдельно.'
@@ -256,7 +278,7 @@ async def render_paper(message, args):
             return paper_label(key, cfg[key])
         spread = min(cfg['jitter'], cfg['spacing']//3)
         text += (f"\n\n🗓 День редакции · Новосибирск\n{label('start')} → {label('evening')}   ·   Утро {label('morning')}"
-                 f"\nБазовые паузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
+                 f"\nБазовые паузы: {max(30,cfg['spacing']-spread)}–{cfg['spacing']+spread} мин"
                  f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*cfg['pack']} новостей · Разбор: до {cfg['reviews']}"
                  '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
         if browse or field in editorial_scout.DEFAULTS:
@@ -264,6 +286,7 @@ async def render_paper(message, args):
             text += (f"\n\nАктивных сообществ Reddit: {sum(cfg[k] for k in editorial_scout.COMMUNITIES)}"
                      f"\nКомментариев на материал: {cfg['comments']}"
                      "\n\nИзменения действуют со следующего сбора. Обсуждения не заменяют источники.")
+        text += note
         if field:
             text += '\n\n' + PAPER_FIELDS[field][0] + ' · ' + label(field)
             for value in PAPER_FIELDS[field][1]:
@@ -285,8 +308,10 @@ async def render_paper(message, args):
                 if key in editorial_scout.DEFAULTS:
                     continue
                 builder.button(text=f'{name} · {label(key)}', callback_data='news_panel:paper:' + key)
-            builder.button(text='🕒 Очередь газеты', callback_data='news_panel:paperqueue')
-            builder.button(text='✍️ Новость по ссылке', callback_data='news_panel:story')
+            builder.button(text='🕒 Расписание и пауза', callback_data='news_panel:delivery')
+            import os
+            if os.getenv('NEWS_EDITORIAL_URL') and os.getenv('NEWS_STORY_KEY'):
+                builder.button(text='✍️ Новость по ссылке', callback_data='news_panel:story')
             builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
             builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
             builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
@@ -302,11 +327,12 @@ async def render_tone(message, level):
     from news_prototype.editorial_preview import TONES
     from news_prototype.editorial_worker import panel_tone
     try:
-        current = await panel_tone(level)
+        values, note = await studio_preferences('tone' if level else None, level)
+        current = values['tone'] if values else await panel_tone(level)
     except Exception as exc:
         logger.warning('Настройка газеты недоступна: %s', type(exc).__name__)
         current = None
-    status = ('Выбрано: ' + TONES[current][0] if current else
+    status = ('Выбрано: ' + TONES[current][0] + note if current else
               'Нет связи с редакцией. Обнови экран, чтобы проверить настройку.')
     text = ('Пульт › Новости › Настройки › 🌶 Хулиганство газеты\n' + status +
             '\n\nВ Mindustry исправили поджог зданий лечебным лазером. Как об этом написать?'

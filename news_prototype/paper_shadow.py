@@ -94,6 +94,12 @@ async def revise(collection, event, version, *, now, channel=None, message=None,
     return await mutate(collection, update)
 
 
+def next_slot(item, now):
+    # The courier sets expires = due + the chosen delay. Keep the 50 min
+    # recovery guard unless the editor deliberately scheduled a shorter gap.
+    return now + max(1800, min(3000, item['expires'] - item['due']))
+
+
 async def tick(collection, now, wake=None):
     def advance(doc):
         if doc.get('trial') is not True or not doc['items']:
@@ -115,7 +121,7 @@ async def tick(collection, now, wake=None):
                 first.update(state='would_send', at=now)
                 decision['event'] = first['event']
                 ready.remove(first)
-                doc['next_slot'] = now + 50*60  # no catch-up burst
+                doc['next_slot'] = next_slot(first, now)
         if len(ready)<2 and now>=doc.get('retry', 0) and doc.get('wake_attempts', 0)<2:
             doc['wake_attempts'] = doc.get('wake_attempts', 0)+1
             doc['retry'] = now + 135*60
