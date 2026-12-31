@@ -857,6 +857,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
         if problems:
             skipped[key] = problems
             continue
+        evidence[key]['selection_score'] = group.get('score')
         evidence[key]['base_version'] = current['version'] if current else 0
         sections[group['topic']].append((key, story))
     for topic, label in SECTIONS.items():
@@ -870,7 +871,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
                 continue
             entry = evidence[key]
             posts.append(dict(id=len(posts)+1, writer=entry['writer'], topic=topic, headline=entry['headline'], story=story,
-                              event=key, scene=entry.get('scene', ''), refs=list(entry['sources']), urls=list(entry['buttons']), buttons=entry['buttons']))
+                              event=key, selection_score=entry.get('selection_score'), scene=entry.get('scene', ''), refs=list(entry['sources']), urls=list(entry['buttons']), buttons=entry['buttons']))
             if messages and len((messages[-1] + '\n\n' + block).encode('utf-16-le')) <= 8192:
                 messages[-1] += '\n\n' + block
             else:

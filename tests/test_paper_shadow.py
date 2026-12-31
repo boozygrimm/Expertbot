@@ -25,6 +25,7 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
 
     async def test_revision(self):
         await self.put(1)
+        self.assertTrue(await self.put(1))
         self.assertTrue(await self.put(2, 2, '1'))
         self.assertFalse(await self.put(3, 2, '1'))
         self.assertFalse(await self.put(2))
@@ -36,6 +37,7 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         wake = AsyncMock(side_effect=TimeoutError)
         self.assertFalse(await tick(self.c, 1, wake))
         await self.put(1)
+        self.assertTrue(await self.put(1))
         for now in (5000,5001,13100,22000):
             await tick(self.c, now, wake)
         self.assertEqual(wake.await_count, 2)

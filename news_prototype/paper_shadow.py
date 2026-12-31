@@ -25,10 +25,14 @@ async def mutate(collection, change):
 
 
 async def revise(collection, event, version, *, now, channel=None, message=None,
-                 due=None, expires=None, file_id=None):
+                 due=None, expires=None, file_id=None, topic=None, score=None):
     """Omitting the entire reference withdraws an existing ready version."""
     if not isinstance(event, str) or not event.strip() or len(event)>256 or type(version)!=int or version<1:
         raise ValueError('event/version')
+    if topic is not None and (not isinstance(topic, str) or not 1<=len(topic)<=64):
+        raise ValueError('topic')
+    if score is not None and (type(score) not in (int, float) or not 0<=score<=10):
+        raise ValueError('score')
     withdraw = all(x is None for x in (channel, message, due, expires, file_id))
     if not withdraw and (any(type(x)!=int for x in (channel, message, due, expires))
                          or channel>=0 or message<=0 or expires<=max(now, due)
@@ -38,6 +42,13 @@ async def revise(collection, event, version, *, now, channel=None, message=None,
     def update(doc):
         items = doc['items']
         old = next((i for i in items if i['event']==event), None)
+        if old and old['version']==version:
+            # Lost HTTP acknowledgement: confirm the exact same revision only.
+            if withdraw:
+                return old['state']=='withdrawn'
+            return old['state']!='withdrawn' and all(old.get(k)==v for k,v in dict(
+                channel=channel, message=message, due=due, expires=expires,
+                file_id=file_id, topic=topic, score=score).items())
         if old:
             if old['state']!='ready' or version!=old['version']+1:
                 return False
@@ -54,7 +65,7 @@ async def revise(collection, event, version, *, now, channel=None, message=None,
             old = dict(event=event)
             items.append(old)
         old.update(version=version, channel=channel, message=message, due=due,
-                   expires=expires, file_id=file_id, state='ready', at=now)
+                   expires=expires, file_id=file_id, topic=topic, score=score, state='ready', at=now)
         doc['wake_attempts'] = 0
         return True
     return await mutate(collection, update)
