@@ -61,6 +61,13 @@ def request(kind, *, source=None, url=None):
         yield
     except Exception as exc:
         row['error'] = failure(exc)
+        if kind == 'feed':
+            detail = {'перенаправление на другой хост': 'different_host', 'неподдерживаемое сжатие': 'compression',
+                      'лента больше лимита': 'oversize', 'лента больше двух мегабайт': 'oversize', 'Небезопасный формат ленты': 'unsafe_xml',
+                      'Не удалось прочитать ленту': 'invalid_xml', 'Неподдерживаемый формат ленты': 'feed_format',
+                      'слишком много перенаправлений': 'redirect_limit'}.get(str(exc))
+            if detail:
+                row['detail'] = detail
         raise
     finally:
         row['ms'] = round((time.monotonic() - start) * 1000)
@@ -96,7 +103,7 @@ def inspect_body(data):
 
 def report_for_panel(report, rows, collection, documents, events):
     # Explicit projection, not a copy of trial.json or provider responses.
-    calls = [{k: c[k] for k in ('provider', 'stage', 'model', 'key_number', 'status', 'reason', 'reserved',
+    calls = [{k: c[k] for k in ('provider', 'stage', 'model', 'key_number', 'status', 'reason', 'reserved', 'elapsed_ms', 'finish_reason', 'thinking_tokens',
                                 'prompt_tokens', 'completion_tokens', 'total_tokens') if k in c}
              for c in report['model_calls']]
     usage = {}
@@ -106,7 +113,7 @@ def report_for_panel(report, rows, collection, documents, events):
         if 'total_tokens' in call:
             stage['known'] += 1
             stage['tokens'] += call['total_tokens']
-    details = {k: report[k] for k in ('started', 'result', 'stage', 'seconds', 'document_audit_error', 'sources', 'shortlist', 'candidates',
+    details = {k: report[k] for k in ('started', 'result', 'stage', 'seconds', 'stage_seconds', 'document_audit_error', 'sources', 'shortlist', 'candidates',
                                       'prepare', 'preview', 'flags', 'skipped', 'search') if k in report}
     details['switches'] = {p: report[p]['switches'] for p in ('groq', 'gemini', 'openrouter') if p in report}
     details.update(network=rows, feeds=collection, documents=documents, events=events, calls=calls, usage=usage)
@@ -123,6 +130,8 @@ def summary(data):
     lines = ['📰 Диагностика · ' + stamp + ' НСК', states.get(data['result'], data['result']),
              f"Источники с материалами: {sources.get('with_items', '—')} / {sources.get('total', '—')}",
              f"Уникальных публикаций: {sources.get('unique', '—')}"]
+    if 'leads' in sources:
+        lines.append(f"Адресов из обсуждений и каналов: {sources['leads']} · Комментариев в досье: {preview.get('comments', 0)}")
     if 'shortlist' in data:
         lines.append(f"Отсеяно фильтрами: {data['shortlist'].get('filtered', 0)}")
     if 'candidates' in data:
@@ -134,7 +143,7 @@ def summary(data):
               'insufficient_facts': 'Недостаточно фактов', 'unsupported_claim': 'Нет опоры для утверждения',
               'missing_documents': 'Не хватает документов', 'missing_primary': 'Нет первоисточника',
               'insufficient_corroboration': 'Нет независимого подтверждения', 'contradiction': 'Противоречия',
-              'no_material_change': 'Без изменений', 'review_budget': 'Лимит проверки', 'review_failed': 'Сбой проверки'}
+              'no_material_change': 'Без изменений', 'review_budget': 'Лимит проверки', 'no_review_route': 'Нет доступных моделей для написания', 'review_api_error': 'Сбой API при написании', 'review_failed': 'Сбой проверки'}
     for name, count in data.get('skipped', {}).items():
         lines.append(f'{labels.get(name, name)}: {count}')
     for stage, counts in data.get('usage', {}).items():
@@ -201,3 +210,32 @@ def retain(root):
             (old / name).unlink()
         old.rmdir()
     return number
+
+
+def scout_summary(root):
+    """Funnel by exact URL, not a claim that different links are different events."""
+    def read(name, default):
+        path = root / (name + '.json')
+        return json.loads(path.read_text()) if path.exists() else default
+
+    sources = read('collection', {}).get('sources', {})
+    threads = read('leads', {})
+    selected = {row['url'] for group in read('selection', []) for row in group['reports']}
+    included = {url for event in read('evidence', {}).values() for url in event['sources'].values()}
+    discussion = read('discussion', {})
+    lines = ['Разведка · последний сбор', 'Получено / адресов в отборе / в выпуске']
+    for key, row in sources.items():
+        if not key.startswith(('trend_', 'watch_', 'reddit_', 'github:')) and key not in (
+                'exploitex', 'ulta_games', 'github_new', 'hacker_news'):
+            continue
+        urls = {url for url, by in threads.items() if key in by}
+        if row['error_type']:
+            label = 'недоступен: ' + row['error_type']
+        else:
+            label = f"{row['received']} / {len(urls & selected)} / {len(urls & included)}"
+        lines.append(f'{key}: {label}')
+    status = discussion.get('status', {})
+    lines.append(f"Обсуждений: {len(status)}, ошибок: {sum(isinstance(x, str) for x in status.values())}, "
+                 f"комментариев в досье: {sum(map(len, discussion.get('comments', {}).values()))}")
+    lines.append(f"Новых ссылок из обсуждений для проверки: {len(discussion.get('suggestions', []))}")
+    return '\n'.join(lines)

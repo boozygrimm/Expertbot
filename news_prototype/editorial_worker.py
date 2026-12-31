@@ -4,7 +4,6 @@ import asyncio
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 import hashlib
-import hmac
 import json
 import os
 import re
@@ -14,16 +13,18 @@ import tempfile
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
-from news_prototype import editorial_diagnostics as diagnostics
+from news_prototype import editorial_diagnostics as diagnostics, editorial_channel
 import aiohttp
 from aiohttp import web
 
 from key_rotation import Rotation, split_keys
 from news_prototype import article_fetch, editorial_preview, editorial_store, general_collection, news_sources
 from news_prototype.owner_discovery import canonical_url
-from news_prototype import general_sources, editorial_selection
+from news_prototype import general_sources, editorial_selection, editorial_intake
 
-MAX_PACKET = 512 * 1024
+from news_prototype import editorial_scout, editorial_comments, editorial_reserve
+from news_prototype.editorial_bridge import (packet, _validate_packet, read_tone, preview_app, panel_diagnostics,
+    panel_paper, panel_tone, read_preview, write_json)
 
 
 @contextmanager
@@ -35,19 +36,6 @@ def exclusive(path, *, reserve_bytes):
     with path.with_name(path.name + '.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
-
-
-def write_json(path, data):
-    """Replace the previous completed artifact only after a successful write."""
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
-        temp = Path(out.name)
-        try:
-            out.write(json.dumps(data, ensure_ascii=False).encode())
-            out.flush()
-            os.fsync(out.fileno())
-            os.replace(temp, path)
-        finally:
-            temp.unlink(missing_ok=True)
 
 
 async def _github_json(session, path):
@@ -66,7 +54,7 @@ async def _github_json(session, path):
         return result
 
 
-async def project_document(row):
+async def project_document(row, *, lead=False):
     """Verify the exact public project and README. Never retrieve a tree or run code."""
     import base64
     from news_prototype.general_discovery import _new_projects
@@ -77,11 +65,15 @@ async def project_document(row):
                                      cookie_jar=aiohttp.DummyCookieJar()) as session:
         info = await _github_json(session, repo)
         created = datetime.fromisoformat(row['published_at'])
+        if lead:
+            created = datetime.fromisoformat(info['created_at'].replace('Z', '+00:00'))
         items = _new_projects(json.dumps({'items': [info]}), created, created)
-        if (not items or any(items[0][k] != row[k] for k in ('title', 'summary', 'url'))
+        if (not items or any(items[0][k] != row[k] for k in (('url',) if lead else ('title', 'summary', 'url')))
                 or info.get('html_url', '').lower() != row['url']
                 or info['owner']['login'].lower() != repo.split('/')[0]):
             raise ValueError('Изменились данные проекта')
+        if lead:
+            row = dict(row) | {k: items[0][k] for k in ('title', 'summary')}
         readme = await _github_json(session, repo + '/readme')
     if readme['type'] != 'file' or readme['encoding'] != 'base64':
         raise ValueError('Недоступен README')
@@ -93,8 +85,17 @@ async def project_document(row):
     body = f"{row['title']}\n{row['summary']}\n"
     if license_id and license_id != 'NOASSERTION':
         body += f'GitHub SPDX: {license_id}\n'
-    return dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
+    page = dict(row, text=body + text, resolved=row['url'], declared=row['url'], flags=[],
                 metadata=dict(kind='github', author=info['owner']['login'], readme_sha=readme['sha']))
+    if lead:
+        page['metadata']['discovered'] = True
+    # Only explicit images hosted on GitHub, not arbitrary README tracking URLs.
+    for target in re.findall(r'!\[[^\]\n]{0,120}\]\((https://[^\s)]{1,1500})', text):
+        if target.lower().startswith(('https://raw.githubusercontent.com/' + repo.lower() + '/',
+                                      'https://github.com/user-attachments/assets/')):
+            page['media'] = dict(kind='article_image', url=target)
+            break
+    return page
 
 
 async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
@@ -112,10 +113,11 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
             result[ref] = {'error': 'unknown_revision'}
             continue
         try:
-            if db.execute("SELECT 1 FROM publication_sources WHERE revision=? AND source_id='github_new'",
-                          (ref,)).fetchone():
+            sources = {r[0] for r in db.execute('SELECT source_id FROM publication_sources WHERE revision=?', (ref,))}
+            if _project_name(row['url']) and any(map(editorial_scout.project_source, sources)):
                 with diagnostics.request('github', url=row['url']):
-                    result[ref] = await project_document(row)
+                    result[ref] = (await project_document(row) if 'github_new' in sources
+                                   else await project_document(row, lead=True))
                 result[ref]['digest'] = _digest(result[ref])
                 continue
             page = await fetch(row['url'], for_review=True)
@@ -137,7 +139,7 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
                 flags.append('check_extraction')
             text = page['summary']
             result[ref] = dict(row, text=text, resolved=resolved, declared=declared, metadata=meta,
-                               flags=flags)
+                               media=page.get('media'), flags=flags)
             result[ref]['digest'] = _digest(result[ref])
         except (article_fetch.ArticleError, ValueError, OSError, aiohttp.ClientError, KeyError, TypeError, AttributeError):
             result[ref] = {'error': 'unavailable'}
@@ -158,6 +160,25 @@ def _matches_project(url, text):
         return True
     return all(re.search(r'(?<![\w-])' + re.escape(part) + r'(?![\w-])', text, re.I)
                for part in repo.split('/'))
+
+
+def channel_memory(root):
+    import sqlite3
+    from contextlib import closing
+    path = root / 'channel-delivery.db'
+    if not path.is_file():
+        return set(), []
+    with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'posts' not in tables:
+            return set(), []
+        blocked = {r[0] for r in db.execute("SELECT event FROM posts WHERE status != 'rejected'")}
+        history = []
+        if 'headlines' in tables:
+            history = [dict(r) for r in db.execute("""SELECT h.* FROM headlines h JOIN posts USING(event)
+                WHERE status='sent' ORDER BY message DESC LIMIT 500""")]
+        return blocked, history
 
 
 def trial_publishers(root):
@@ -183,6 +204,16 @@ def local_evidence(db, groups, pages, now, policies, previous):
         ORDER BY p.published_at DESC, p.revision LIMIT 2000''',
         (cutoff.isoformat(timespec='microseconds'), now.isoformat(timespec='microseconds'))).fetchall()
     pending = {}
+    for ref, page in list(pages.items()):
+        saved = previous.get(ref, {})
+        if page.get('error') != 'unavailable' or saved.get('flags') != [] or saved.get('digest') != _digest(saved):
+            continue
+        published = news_sources.parse_date(saved.get('published_at', ''))
+        if published and cutoff <= published <= now and db.execute(
+                'SELECT 1 FROM publications WHERE revision=? AND url=? AND published_at=?',
+                (ref, saved['url'], saved['published_at'])).fetchone():
+            pages[ref] = saved
+            counts['recovered_revision'] += 1
     for group in groups:
         refs = {r['revision'] for r in group['reports'] if pages.get(r['revision'], {}).get('url')}
         if not refs:
@@ -206,7 +237,7 @@ def local_evidence(db, groups, pages, now, policies, previous):
         hosts = {urlsplit(pages[r]['url']).hostname for r in refs}
         for row in rows:
             ref = row['revision']
-            project = _project_name(row['url']) if row['source_id'] == 'github_new' else None
+            project = _project_name(row['url']) if editorial_scout.project_source(row['source_id']) else None
             if ref in pages or ref in pending:
                 continue
             if urlsplit(row['url']).hostname in hosts or len(pending) >= min(8, 40 - len(pages)):
@@ -261,7 +292,10 @@ def needs_search(db, groups, pages, policies, counts):
         subset = extras.get(refs[0], {r: docs[r] for r in refs})
         requested = any(tag.startswith('web:') and tag[4:] in SEARCH_HINTS
                         for row in group['reports'] for tag in row.get('tags', []))
-        if requested or (len(subset) == 1 and group['topic'] == 'science'):
+        thin = (pages[refs[0]].get('metadata', {}).get('kind') == 'telegram'
+                and len(docs[refs[0]]['text']) < 450)
+        if len(subset) == 1 and (requested or thin or (group['topic'] == 'science' and not docs[refs[0]].get('linked_url')) or
+                                  any(r.get('missing') for r in group['reports'])):
             remaining.append(group | {'reports': [r for r in group['reports'] if r['revision'] in docs]})
         else:
             counts['source_sufficient'] += 1
@@ -280,9 +314,26 @@ def search_plan(db, groups, pages, count, *, hosts=None):
         if not refs or not all(r in pages and 'error' not in pages[r] for r in refs):
             continue
         row = db.execute('SELECT title, url FROM publications WHERE revision=?', (refs[0],)).fetchone()
-        if not row or '://' in row['title']:
+        if not row:
             continue
         query = row['title']
+        if '://' in query:
+            if pages[refs[0]].get('metadata', {}).get('kind') != 'telegram':
+                continue
+            # Failed direct read: search the public headline, never the embedded URL.
+            query = query.split('://', 1)[0].rsplit(' ', 1)[0].strip()
+            if len(query.split()) < 3:
+                continue
+        # Model may select literal public terms, not introduce new query content.
+        proposed = group['reports'][0].get('search_query', '')
+        terms = re.findall(r'\w[\w-]{2,39}', proposed)
+        public = set(re.findall(r'[\w-]+', (query + ' ' + pages[refs[0]].get('text', '')).casefold()))
+        if 2 <= len(terms) <= 7 and all(t.casefold() in public for t in terms):
+            query = ' '.join(terms)
+        elif len(query) > 100 and pages[refs[0]].get('metadata', {}).get('kind') == 'telegram':
+            names = re.findall(r'\b[A-Za-z][A-Za-z0-9-]{3,}\b', query)
+            if len(names) >= 2:
+                query = ' '.join(dict.fromkeys(names[:7]))
         # Only a bounded vocabulary can leave the worker in addition to a public headline.
         purpose = next((t[4:].strip().lower() for r in group['reports'] for t in r.get('tags', [])
                         if t.startswith('web:')), '')
@@ -342,31 +393,55 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
             if related and not any(_matches_project(pages[ref].get('url', ''), hit['text']) for ref in related):
                 diagnostics.search_hit(hit['resolved_url'], related, 'project_mismatch')
                 continue
-            meta = hit['metadata']
-            url = hit['resolved_url']
-            published = news_sources.parse_date(meta.get('published_at') or '')
-            if not published or published > now or url in seen or not hit['title'].strip():
-                diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
-                                       else 'duplicate' if url in seen else 'missing_title')
-                continue
-            try:
-                declared = canonical_url(urljoin(url, meta.get('canonical') or url))
-            except (article_fetch.ArticleError, ValueError):
-                diagnostics.search_hit(url, related, 'invalid_canonical')
-                continue
-            diagnostics.search_hit(url, related, 'registered_unverified')
-            seen.add(url)
-            item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
-                        summary=hit['text'][:1200])
-            try:
-                ref = editorial_store.record_publication(db, item, observed_at=now)
-            except (ValueError, article_fetch.ArticleError):
-                continue
-            pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
-                              published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'],
-                              requested=hit.get('url'))
-            pages[ref]['related'] = (plan or {}).get(query, [])
-            pages[ref]['digest'] = _digest(pages[ref])
+            register_hit(db, pages, now, hit, related, seen)
+
+
+def attach_article(db, pages, now, hit, ref, seen, approved, policies):
+    if not hit.get('context_only'):
+        register_hit(db, pages, now, hit, [ref], seen)
+        return
+    page = pages[ref]
+    if (page.get('linked_url') or approved[ref]['primary'] or
+            any(rule.get('channel') == page['metadata']['author'] or
+                rule.get('host') == urlsplit(hit['url']).hostname for rule in policies.values())):
+        return
+    page['linked_url'] = hit['url']
+    page['text'] += '\nСтатья издания по ссылке:\n' + hit['text']
+    if hit.get('media'):
+        page['media'] = hit['media']
+    page['digest'] = _digest(page)
+
+
+def register_hit(db, pages, now, hit, related, seen):
+    meta = hit['metadata']
+    url = hit['resolved_url']
+    published = news_sources.parse_date(meta.get('published_at') or '')
+    if not published or published > now or url in seen or not hit['title'].strip():
+        diagnostics.search_hit(url, related, 'invalid_date' if not published or published > now
+                               else 'duplicate' if url in seen else 'missing_title')
+        return
+    try:
+        declared = canonical_url(urljoin(url, meta.get('canonical') or url))
+    except (article_fetch.ArticleError, ValueError):
+        diagnostics.search_hit(url, related, 'invalid_canonical')
+        return
+    diagnostics.search_hit(url, related, 'registered_unverified')
+    seen.add(url)
+    item = dict(source_id='extra_search', url=url, title=hit['title'], published_at=published.isoformat(),
+                summary=hit['text'][:1200])
+    try:
+        ref = editorial_store.record_publication(db, item, observed_at=now)
+    except (ValueError, article_fetch.ArticleError):
+        return
+    pages[ref] = dict(text=hit['text'], metadata=meta, url=url, resolved=url, declared=declared,
+                      published_at=published.isoformat(timespec='microseconds'), flags=['verify_search_hit'],
+                      requested=hit.get('url'))
+    pages[ref]['related'] = related
+    if hit.get('direct'):
+        pages[ref]['direct'] = True
+        if hit.get('media'):
+            pages[ref]['media'] = hit['media']
+    pages[ref]['digest'] = _digest(pages[ref])
 
 
 def _digest(page):
@@ -390,7 +465,8 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
     for ref, page in pages.items():
         reasons[ref] = 'unavailable' if 'error' in page else 'extraction_flags'
         search = page.get('flags') == ['verify_search_hit']
-        if not search and page.get('flags') != []:
+        if not search and (not isinstance(page.get('flags'), list)
+                           or set(page['flags']) - {'check_date', 'check_author', 'check_extraction'}):
             continue
         if page.get('digest') != _digest(page):
             reasons[ref] = 'digest_mismatch'
@@ -400,9 +476,33 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         if not rows or page.get('url') != rows[0]['url'] or page.get('published_at') != rows[0]['published_at']:
             reasons[ref] = 'origin_mismatch'
             continue
+        if page['metadata'].get('restricted') or page['metadata'].get('conflict'):
+            reasons[ref] = 'restricted_or_conflicting'
+            continue
+        if not search and not page['metadata'].get('kind'):
+            resource = editorial_scout.resource(page, rows)
+            if resource:
+                approved[ref] = dict(digest=page['digest'], author=resource, primary=False, full_text=True,
+                                     origin=page['url'], discovered=True)
+                continue
+            byline = editorial_scout.article_author(page, rows, policies)
+            if byline:
+                approved[ref] = dict(digest=page['digest'], author=byline, primary=False, full_text=True, origin=page['url'],
+                                     original_date=page['metadata']['published_at'])
+                continue
+            host = editorial_intake.newsroom(page, rows, policies)
+            if host:
+                approved[ref] = dict(digest=page['digest'], author=host, primary=False, full_text=True, origin=page['url'])
+                continue
+        if not search and page['flags']:
+            continue
         if page['metadata'].get('kind') == 'github':
+            risk = editorial_intake.risk_flags(page['text'])
+            if len(risk) >= 2:
+                reasons[ref] = 'suspicious_distribution'
+                continue
             repo = _project_name(page['url'])
-            if (search or not repo or not any(r['source_id'] == 'github_new' for r in rows)
+            if (search or not repo or not any(editorial_scout.project_source(r['source_id']) for r in rows)
                     or page['metadata'].get('author', '').lower() != repo.split('/')[0]
                     or not page['metadata'].get('readme_sha') or len(page['text']) < 200):
                 reasons[ref] = 'invalid_project'
@@ -415,10 +515,19 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         if search:
             reasons[ref] = 'unverified_search_article'
             # A verified newsroom may contribute secondary evidence only, never primary.
+            if not page.get('metadata', {}).get('matched_article'):
+                reasons[ref] = 'search_missing_metadata'
             if (not page.get('related') or page.get('requested') != page['url']
-                    or not page['metadata'].get('matched_article')
                     or not any(r['source_id'] == 'extra_search' for r in rows)):
                 continue
+            if (page.get('direct') and any(r in pages and not pages[r].get('error') for r in page['related'])
+                    and not any(r.get('host') == urlsplit(page['url']).netloc for r in policies.values())
+                    and page['url'] == page['resolved'] and page['declared'].rstrip('/') == page['url'].rstrip('/')
+                    and editorial_intake.usable(page['text'])):
+                approved[ref] = dict(digest=page['digest'], author=urlsplit(page['url']).hostname,
+                                     primary=False, full_text=True, origin=page['url'])
+                continue
+            reasons[ref] = 'search_policy'
             rules = [rule for key, rule in policies.items() if key != 'extra_search'
                      and rule.get('host') == urlsplit(page['url']).netloc]
             if any(rule.get('allow_search') is not True or rule.get('primary') is not False for rule in rules):
@@ -465,6 +574,24 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
             reasons[ref] = 'possible_truncation'
             continue
         structured = meta.get('matched_article', {})
+        if (not structured and signed and len(text) >= 450 and editorial_intake.related(row['title'], text)
+                and meta.get('article_byline') == dict(url=url, author=author, title=row['title'], date=meta.get('published_at'))
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
+        # A retrieved, attributed full article can be secondary without JSON-LD.
+        # Never override conflicting structured data, manual rules or redirects.
+        if (not search and not any(r['source_id'] in policies for r in rows)
+                and signed and not meta.get('has_structured') and not structured
+                and len(text) >= 450 and editorial_intake.related(row['title'], text)
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
+        if (search and not structured and not meta.get('has_structured') and signed
+                and news_sources.parse_date(meta.get('published_at') or '') == datetime.fromisoformat(row['published_at'])
+                and any(r in pages and not pages[r].get('error') for r in page['related'])):
+            approved[ref] = dict(digest=page['digest'], author=author, primary=False, full_text=True, origin=url)
+            continue
         if signed and not structured and not (not search and text == row['summary'] and not meta.get('has_structured')):
             reasons[ref] = 'missing_structured_byline'
             continue
@@ -475,6 +602,10 @@ def automatic_decisions(db, pages, policies, *, reasons=None):
         approved[ref] = dict(digest=page['digest'], author=author, primary=rule['primary'],
                              full_text=True, origin=url)
     for ref, decision in approved.items():
+        if pages[ref].get('direct'):
+            decision['mirrors'] = [other for other in pages[ref].get('related', []) if other in approved
+                and pages[other]['metadata'].get('kind') == 'telegram'
+                and pages[ref]['url'] in editorial_intake.links(pages[other])]
         reasons[ref] = 'primary' if decision['primary'] else 'secondary'
     return approved
 
@@ -488,152 +619,16 @@ def reviewed_documents(candidates, decisions):
         if (decision.get('digest') != _digest(page)
                 or decision.get('full_text') is not True or type(decision.get('primary')) is not bool):
             raise ValueError('Текст изменился или проверка не завершена')
-        documents[ref] = dict(text=text, url=page['url'], published_at=page['published_at'],
+        documents[ref] = dict(text=text, linked_url=page.get('linked_url'), url=page['url'], published_at=page['published_at'],
                               author=decision['author'], origin=decision['origin'],
                               full_text=True, primary=decision['primary'])
+        if decision.get('mirrors'):
+            documents[ref]['mirrors'] = decision['mirrors']
+        if decision.get('original_date'):
+            documents[ref]['original_date'] = decision['original_date']
+        if decision.get('discovered') or page.get('metadata', {}).get('discovered'):
+            documents[ref]['discovered'] = True
     return documents
-
-
-def packet(owner, day, slot, messages):
-    if type(owner) is not int or owner <= 0 or type(day) is not date or slot not in ('morning', 'evening'):
-        raise ValueError('Неверный выпуск')
-    if (not isinstance(messages, list) or not 1 <= len(messages) <= 20 or
-            not all(isinstance(m, str) and m.startswith('ПРЕДПРОСМОТР · ') and
-                    len(m.encode('utf-16-le')) <= 8192 for m in messages)):
-        raise ValueError('Неверный предпросмотр')
-    return dict(owner=owner, day=day.isoformat(), slot=slot, messages=messages)
-
-
-def _validate_packet(data, owner, day, slot):
-    if not isinstance(data, dict) or data != packet(owner, day, slot, data.get('messages')):
-        raise ValueError('Чужой или устаревший выпуск')
-    return data
-
-
-def _auth(secret):
-    if not isinstance(secret, str) or not re.fullmatch(r'[a-fA-F0-9]{64}', secret):
-        raise ValueError('Нужен отдельный случайный ключ редакции в hex')
-    return 'Bearer ' + secret
-
-
-def read_tone(root):
-    try:
-        tone = json.loads((root / 'tone.json').read_text())
-    except FileNotFoundError:
-        return '1'
-    editorial_preview.writing_style(tone)
-    return tone
-
-
-def preview_app(path, owner, secret, *, tone_secret=None):
-    """Serve a fixed artifact and optionally one preference. No job submission, file paths or network actions."""
-    expected = _auth(secret).encode()
-    async def read(request):
-        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
-            raise web.HTTPUnauthorized()
-        try:
-            day = date.fromisoformat(request.match_info['day'])
-            with path.open('rb') as stream:
-                raw = stream.read(MAX_PACKET + 1)
-            if len(raw) > MAX_PACKET:
-                raise ValueError
-            result = _validate_packet(json.loads(raw), owner, day, request.match_info['slot'])
-        except (OSError, ValueError, TypeError):
-            raise web.HTTPNotFound() from None
-        return web.json_response(result, headers={'Cache-Control': 'no-store'})
-    async def diagnostic_report(request):
-        if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), expected):
-            raise web.HTTPUnauthorized()
-        try:
-            with path.with_name('diagnostics.json').open('rb') as stream:
-                raw = stream.read(diagnostics.LIMIT + 1)
-            if len(raw) > diagnostics.LIMIT:
-                raise ValueError
-            diagnostics.summary(json.loads(raw))
-        except (OSError, ValueError, KeyError, AttributeError, TypeError):
-            raise web.HTTPNotFound() from None
-        return web.Response(body=raw, content_type='application/json', headers={'Cache-Control': 'no-store'})
-
-    app = web.Application()
-    app.router.add_get('/diagnostics', diagnostic_report, allow_head=False)
-    app.router.add_get('/preview/{day}/{slot}', read, allow_head=False)
-    if tone_secret is not None:
-        token = _auth(tone_secret).encode()
-        if token == expected:
-            raise ValueError('Для настройки нужен отдельный ключ')
-
-        async def preference(request):
-            if not hmac.compare_digest(request.headers.get('Authorization', '').encode(), token):
-                raise web.HTTPUnauthorized()
-            if request.method == 'PUT':
-                level = request.match_info['level']
-                if level not in editorial_preview.TONES:
-                    raise web.HTTPBadRequest()
-                write_json(path.parent / 'tone.json', level)
-            return web.Response(text=read_tone(path.parent), headers={'Cache-Control': 'no-store'})
-
-        app.router.add_get('/tone', preference, allow_head=False)
-        app.router.add_put('/tone/{level}', preference)
-    return app
-
-
-def _validate_host(base_url):
-    parsed = urlsplit(base_url)
-    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
-            or parsed.path not in ('', '/') or parsed.query or parsed.fragment):
-        raise ValueError('Нужен HTTPS-адрес редакции')
-
-
-async def panel_diagnostics():
-    base = os.getenv('NEWS_EDITORIAL_URL', '')
-    _validate_host(base)
-    headers = {'Authorization': _auth(os.getenv('NEWS_EDITORIAL_READ_KEY'))}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10), trust_env=False) as session:
-        async with session.get(base.rstrip('/') + '/diagnostics', headers=headers, allow_redirects=False) as response:
-            if response.status != 200:
-                raise ValueError('Нет отчёта')
-            raw = bytearray()
-            async for chunk in response.content.iter_chunked(8192):
-                raw.extend(chunk)
-                if len(raw) > diagnostics.LIMIT:
-                    raise ValueError('Слишком большой отчёт')
-            return json.loads(raw)
-
-
-async def panel_tone(level=None):
-    base = os.getenv('NEWS_EDITORIAL_URL', '')
-    _validate_host(base)
-    if level is not None and level not in editorial_preview.TONES:
-        raise ValueError('Неверный уровень')
-    url = base.rstrip('/') + '/tone' + (('/' + level) if level else '')
-    headers = {'Authorization': _auth(os.getenv('NEWS_TONE_KEY'))}
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8), trust_env=False) as session:
-        async with session.request('PUT' if level else 'GET', url, headers=headers, allow_redirects=False) as response:
-            if response.status != 200:
-                raise ValueError('Редакция не ответила')
-            value = (await response.content.readexactly(1)).decode()
-            if await response.content.read(1) or value not in editorial_preview.TONES or (level and level != value):
-                raise ValueError('Нет подтверждения настройки')
-            return value
-
-
-async def read_preview(base_url, secret, owner, day, slot):
-    """Render side. One authenticated GET, no redirects, retries or dispatch."""
-    _validate_host(base_url)
-    if type(day) is not date or slot not in ('morning', 'evening'):
-        raise ValueError('Неверный выпуск')
-    url = f'{base_url.rstrip("/")}/preview/{day.isoformat()}/{slot}'
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60), trust_env=False) as session:
-        async with session.get(url, headers={'Authorization': _auth(secret)}, allow_redirects=False) as response:
-            response.raise_for_status()
-            if response.status != 200:
-                raise ValueError('Нет предпросмотра')
-            raw = bytearray()
-            async for chunk in response.content.iter_chunked(8192):
-                raw.extend(chunk)
-                if len(raw) > MAX_PACKET:
-                    raise ValueError('Слишком большой ответ')
-            return _validate_packet(json.loads(raw), owner, day, slot)
 
 
 def audit_registry(settings):
@@ -721,6 +716,12 @@ def _secret(path):
     return path.read_text().strip()
 
 
+def _limits(value):
+    if value is editorial_store.PROVIDER_LIMITS:
+        return value
+    return {int(k): v for k, v in value.items()}
+
+
 def run_job(action, root, config, *, network=False, model_key=None, trial_key=None, meter=None, direct=None, search=None):
     """Paths and limits are local operator settings, never provided by HTTP."""
     path = root / 'editorial.db'
@@ -751,7 +752,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     raise RuntimeError('Редакция приостановлена')
                 return await _fetch(session, url)
             return asyncio.run(general_collection.collect_editorial(path, max_bytes=cap, now=now,
-                                                                   fetch=guarded_fetch, **settings))
+                                                                   fetch=guarded_fetch, scout=config.get('scout'), **settings))
         if action == 'preview':
             (root / 'preview.json').unlink(missing_ok=True)
             (root / 'evidence.json').unlink(missing_ok=True)
@@ -770,7 +771,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     refs = list(dict.fromkeys(r['revision'] for group in _load(root / 'selection.json')
                                                for r in group['reports']))
                 pages = asyncio.run(prepare_sources(db, refs, busy=paused))
-                plan, local = {}, {}
+                plan, local, outcomes = {}, {}, {}
                 if config.get('search_events'):
                     groups = _load(root / 'selection.json')
                     hosts = None
@@ -786,24 +787,47 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                                     page['digest'] = _digest(page)
                                     pages[ref] = page
                                     local['from_registry'] += 1
+                        policies = config.get('publishers', {})
+                        approved = automatic_decisions(db, pages, policies)
+                        seen = {p.get('url') for p in pages.values()}
+                        def register(hit, ref):
+                            attach_article(db, pages, now, hit, ref, seen, approved, policies)
+                        asyncio.run(editorial_intake.follow(pages, approved, now, paused, local, register, outcomes))
+                        local['direct_approved'] = sum(bool(pages[r].get('direct') or pages[r].get('linked_url'))
+                            for r in automatic_decisions(db, pages, policies))
                         groups = needs_search(db, groups, pages, config.get('publishers', {}), local)
                         hosts = search_hosts(config.get('publishers', {}))
                     plan = search_plan(db, groups, pages, config['search_events'], hosts=hosts)
+                    if 'channel' in config:
+                        write_json(root / 'search-plan.json', dict(plan=plan, outcomes=outcomes))
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
-                    limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
+                    limits = _limits(config.get('search_limits', {}))
                     asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan, search=search))
                 write_json(root / 'sources.json', pages)
                 return {'total': len(pages), 'local': dict(local), 'errors': sum('error' in page for page in pages.values())}
             if action not in ('shortlist', 'preview') or (model_key is None and not trial_key and not direct) or not network:
                 raise ValueError('Модель не подключена')
-            limits = {int(k): v for k, v in config['limits'].items()}
+            limits = _limits(config['limits'])
             clients = {}
             for name, rotation in (direct or {}).items():
-                client = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.DIRECT[name],
-                    limits=limits, provider=name, confirmed=True)
+                gemini = editorial_preview.gemini_settings(config.get('gemini', {}))
+                model_name = gemini['model'] if name == 'gemini' else editorial_preview.DIRECT[name]
+                client = editorial_preview.FreeModel(db, key=rotation, model=model_name,
+                    limits=limits, provider=name, confirmed=True, gemini=gemini)
                 client.paused, client.meter = paused, meter
                 clients[name] = client
+                if name == 'groq':
+                    clients['small'] = client
+                    strong = editorial_preview.FreeModel(db, key=rotation, model='openai/gpt-oss-120b',
+                        limits=limits, provider=name, confirmed=True)
+                    strong.paused, strong.meter = paused, meter
+                    clients[name] = strong
+                if name == 'gemini':
+                    flash = editorial_preview.FreeModel(db, key=rotation, model=editorial_preview.FLASH,
+                        limits=limits, provider=name, confirmed=True, gemini=gemini | {'review_model': editorial_preview.FLASH})
+                    flash.paused, flash.meter = paused, meter
+                    clients['flash'] = flash
             if config.get('model'):
                 pool = trial_key or Rotation(_parse_keys('OPENROUTER_KEYS', _secret(model_key)))
                 history = [c for c in meter or [] if c.get('provider') == 'openrouter']
@@ -817,10 +841,21 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     if history and history[-1].get('model') == alternate.model:
                         model.routes.pop(0)
                 clients['openrouter'] = model
-            model = editorial_preview.ProviderRoutes(clients) if direct else clients['openrouter']
+            route = config.get('channel', {})
+            model = editorial_preview.ProviderRoutes(clients, editor=route.get('editor', 0),
+                writer=route.get('writer', int(config.get('gemini', {}).get('review_model') != 'lite'))) if direct else clients['openrouter']
             if action == 'shortlist':
-                groups, stats = editorial_preview.select_groups(db, now=now, model=model, owner=config.get('owner'),
-                    assessments=config['assessments'], batch_size=5)
+                blocked = channel_memory(root)[0] if 'channel' in config else ()
+                queue = root/'hourly.json'
+                if 'channel' in config and queue.is_file():
+                    current = _load(queue)
+                    if current.get('automatic') and current.get('day') == config['day']:
+                        blocked.update(s['item']['event'] for s in current['slots'])
+                decisions = {}
+                groups, stats = editorial_preview.select_groups(db, now=now, model=model, blocked=blocked, owner=config.get('owner'),
+                    assessments=config['assessments'], batch_size=route.get('pack', 5), resilient='channel' in config, reserve=config['channel'] if 'scout' in config else None, decisions=decisions)
+                if 'scout' in config:
+                    write_json(root / 'desk.json', decisions)
                 write_json(root / 'selection.json', groups)
                 return dict(stats)
             day = date.fromisoformat(config['day'])
@@ -834,50 +869,126 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             else:
                 decisions = _load(root / 'decisions.json')
             docs = reviewed_documents(pages, decisions)
+            scout = config.get('scout')
+            if scout:
+                editorial_scout.restore_posts(db, scout, docs, reasons)
+                editorial_reserve.remember(db, reasons, now)
+                threads = dict(docs)
+                for ref in pages.keys() - docs.keys():
+                    row = db.execute('SELECT url FROM publications WHERE revision=?', (ref,)).fetchone()
+                    if row and row['url'] in scout.threads:
+                        threads[ref] = dict(url=row['url'])
+                discussion = asyncio.run(editorial_comments.enrich(threads, scout.threads, config['channel']['comments'], paused))
+                write_json(root / 'discussion.json', dict(status=discussion, suggestions=editorial_comments.suggestions(threads), comments={
+                    r: doc['discussion'] for r, doc in threads.items() if 'discussion' in doc}))
             extras = {}
             if config.get('search_events'):
                 extras = linked_dossiers(_load(root / 'selection.json'), pages, docs)
             extras.update({ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()})
             cache_path = root / 'review-cache.json'
             cache = _load(cache_path) if cache_path.is_file() else {}
-            result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
-                tone=read_tone(root), batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            blocked, history = channel_memory(root) if 'channel' in config else ((), ())
+            result = editorial_preview.preview(db, owner, blocked=blocked, channel_history=history, day=day, slot=slot, now=now, model=model,
+                prepared=_load(root / 'selection.json') if scout else None, ready_limit=config.get('ready_limit'),
+                tone=read_tone(root), batch_size=route.get('pack', 5), reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            if 'channel' in config:
+                intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
+                rows = []
+                for group in _load(root / 'selection.json'):
+                    key = group['event_id']
+                    refs = {r['revision'] for r in group['reports']}
+                    lead = group['reports'][0]
+                    documents = []
+                    for ref, page in pages.items():
+                        if ref not in refs and not refs.intersection(page.get('related', [])):
+                            continue
+                        if docs.get(ref, {}).get('channel_report'):
+                            page = dict(docs[ref], url=docs[ref]['origin'])
+                        documents.append(dict(comments=len(docs.get(ref, {}).get('discussion', [])), host=urlsplit(page.get('url', '')).hostname,
+                            chars=len(page.get('text', '')), links=len(page.get('metadata', {}).get('article_links', [])),
+                            direct=bool(page.get('direct') or page.get('linked_url')), flags=page.get('flags', []),
+                            risk=editorial_intake.risk_flags(page['text']) if page.get('metadata', {}).get('kind') == 'github' else [],
+                            status=reasons.get(ref, 'unknown')))
+                    rows.append(dict(title=db.execute('SELECT title FROM publications WHERE revision=?',
+                        (lead['revision'],)).fetchone()[0], documents=documents, missing=lead.get('missing'),
+                        direct_reads=[read for r in refs for read in intake.get('outcomes', {}).get(r, [])],
+                        search_planned=any(refs.intersection(rs) for rs in intake.get('plan', {}).values()),
+                        review=result['review_trace'].get(key), result=result['skipped'].get(key, ['included' if key in result['evidence'] else 'not_selected'])))
+                write_json(root / 'intake.json', rows)
             write_json(root / 'evidence.json', result['evidence'])
             write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
             from collections import Counter
-            return {'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
+            channel = {}
+            if result['posts'] and 'channel' in config:
+                try:
+                    channel = asyncio.run(editorial_channel.render(root, result['posts'], pages,
+                        now.astimezone(ZoneInfo('Asia/Novosibirsk')), config['channel'], paused))
+                except (OSError, ValueError, KeyError):
+                    channel = {'error': 'layout_failed'}
+            return {'comments': sum(len(doc.get('discussion', [])) for doc in docs.values()), 'writers': [p['writer'] for p in result['posts']], 'channel': channel, 'documents': dict(Counter(reasons.values())), 'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
 
 
-def trial(root, *, key='', model=None, confirmed=None):
+class WriterRotation(Rotation):
+    """Resume the journalist's round robin independently of selection, even after a restart."""
+    def __init__(self, root, keys):
+        super().__init__(keys)
+        self.cursor = root.parent / 'writer-position.json'
+        try:
+            number = json.loads(self.cursor.read_text())
+        except (FileNotFoundError, ValueError):
+            return
+        if type(number) is int and number >= 0:
+            self._position = number % len(keys) if keys else 0
+
+    def take_numbered(self, keys=None, *, eligible=None):
+        number, key = super().take_numbered(keys, eligible=eligible)
+        if number is not None:
+            write_json(self.cursor, number)
+        return number, key
+
+
+def trial(root, *, key='', model=None, confirmed=None, ready_limit=None):
     """One isolated diagnostic. No credentials on disk or shared bot configuration."""
     from collections import Counter
     import time
+    if confirmed:
+        if not confirmed.get('gemini'):
+            raise ValueError('Для multi нужны ключи Gemini; резерв вне пары отключён')
+        key, model = '', None
+        confirmed = {k: v for k, v in confirmed.items() if k in ('gemini', 'tavily')}
     started = time.monotonic()
     now = datetime.now(ZoneInfo('Asia/Novosibirsk'))
-    settings = dict(registry={'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]},
+    channel = editorial_channel.settings(root)
+    watch = root / 'watch.json'
+    registry = editorial_scout.registry(channel, _load(watch) if watch.is_file() else None)
+    settings = dict(registry=registry, channel=channel, scout=editorial_scout.Scout(), ready_limit=ready_limit,
                     owner=1, day=now.date().isoformat(), slot='morning' if now.hour < 18 else 'evening',
                     max_bytes=256 * 1024**2, reserve_bytes=4 * 1024**3, max_load=2,
-                    model=model, limits={60: (6, 120000), 86400: (14, 500000)},
-                    assessments=4, reviews=10, search_events=3, search_limits={86400: (3, 3)},
+                    model=model, limits=editorial_store.PROVIDER_LIMITS,
+                    assessments=channel['batches'], reviews=channel['reviews'], search_events=3, search_limits=editorial_store.PROVIDER_LIMITS,
                     publishers={}, automatic_review=True)
-    report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted'}
+    path = root / 'gemini.json'
+    settings['gemini'] = editorial_preview.gemini_settings(_load(path) if path.exists() else {})
+    report = {'started': now.isoformat(), 'model_calls': [], 'result': 'interrupted',
+              'gemini_settings': settings['gemini']}
     pool = Rotation(_parse_keys('OPENROUTER_KEYS', key)) if key else None
     confirmed = confirmed or {}
     direct = {name: Rotation(confirmed[name]) for name in editorial_preview.DIRECT if confirmed.get(name)}
     search = dict(key=confirmed.get('tavily', [None])[0], tavily=0, firecrawl=0, paused=False)
+    writer = WriterRotation(root, confirmed['gemini']) if confirmed.get('gemini') else None
     stage = 'check'
     trace, feeds, documents, events = [], {}, [], []
     with exclusive(root / 'trial', reserve_bytes=settings['reserve_bytes']), diagnostics.capture(trace):
         marker = root / 'trial.json'
-        if not marker.exists() and any(p.name != 'trial.lock' for p in root.iterdir()):
+        if not marker.exists() and any(p.name not in ('trial.lock', 'watch.json', 'channel.json', 'gemini.json', 'channel-delivery.db') for p in root.iterdir()):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
         diagnostic_path = root / 'diagnostics.json'
         write_json(diagnostic_path, diagnostics.report_for_panel(report, [], {}, [], []))
         # Preserve earlier diagnostic outputs but never mistake one for this run.
-        previous = ['preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        previous = ['desk.json', 'discussion.json', 'leads.json', 'intake.json', 'search-plan.json', 'channel-plan.json', 'channel.html', 'preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
             if (root / name).is_file():
                 (root / name).replace(root / ('previous-' + name))
@@ -914,12 +1025,17 @@ def trial(root, *, key='', model=None, confirmed=None):
                         settings['alternate_model'] = routes[1]
                     stage = action
                 print('→', action, flush=True)
+                phase_start = time.monotonic()
                 result = run_job(action, root, settings, network=True, trial_key=pool,
-                                 meter=report['model_calls'], direct=direct, search=search)
+                                 meter=report['model_calls'], direct={'gemini': writer} if writer and action == 'preview' else direct, search=search)
+                report.setdefault('stage_seconds', {})[action] = round(time.monotonic() - phase_start, 2)
                 if action == 'collect':
                     sources = feeds = result['sources']
                     write_json(root / 'collection.json', result)
-                    report['sources'] = dict(total=len(sources), unique=result['unique_revisions'],
+                    write_json(root / 'leads.json', settings['scout'].origins)
+                    report['sources'] = dict(leads=len(settings['scout'].threads), reddit_rss=sorted(settings['scout'].fallback),
+                        total=len(sources), unique=result['unique_revisions'],
+                        failed_sources={k: v['error_type'] for k, v in sources.items() if v['error_type']},
                         with_items=sum(s['received'] > 0 for s in sources.values()),
                         errors=dict(Counter(s['error_type'] for s in sources.values() if s['error_type'])))
                     if not result['unique_revisions'] or not (key or direct):
@@ -983,14 +1099,16 @@ def trial(root, *, key='', model=None, confirmed=None):
             for call in calls:
                 if call['status'] == 429:
                     call['resume_nsk'] = datetime.fromtimestamp(call['resume_at'], now.tzinfo).isoformat()
-                    if call['provider'] == 'openrouter':
+                    if call['provider'] == 'openrouter' and call.get('pause_scope') == 'provider':
                         report.update(reason=call['reason'], resume_at=call['resume_at'])
             if 'resume_at' in report:
                 report['resume_nsk'] = datetime.fromtimestamp(report['resume_at'], now.tzinfo).isoformat()
-            report['search'] = {k: search[k] for k in ('tavily', 'firecrawl', 'paused')}
+            report['search'] = {k: v for k, v in search.items() if k in ('tavily', 'firecrawl', 'paused', 'resume_at')}
             for name, rotation in {**direct, 'openrouter': pool}.items():
+                if name == "openrouter" and not pool and "gemini" in direct:
+                    continue
                 attempts = [c for c in calls if c.get('provider') == name]
-                report[name] = dict(attempts=len(attempts), switches=rotation.switches if rotation else 0,
+                report[name] = dict(attempts=len(attempts), switches=sum(a['key_number'] != b['key_number'] for a,b in zip(attempts, attempts[1:])),
                     http_errors=sum(c['status'] != 200 for c in attempts),
                     usage_responses=sum('total_tokens' in c for c in attempts),
                     prompt_tokens=sum(c.get('prompt_tokens', 0) for c in attempts),
@@ -1002,6 +1120,9 @@ def trial(root, *, key='', model=None, confirmed=None):
             except Exception:
                 report['snapshot'] = 'failed'
             try:
+                if 'sources' in report:
+                    report['sources']['failure_details'] = {r['source']: {k: r[k] for k in ('http', 'error', 'redirects', 'detail') if k in r}
+                        for r in trace if r.get('source') in report['sources'].get('failed_sources', {})}
                 details = diagnostics.report_for_panel(report, trace, feeds, documents, events)
                 details['snapshot'] = report['snapshot']
                 if len(json.dumps(details, ensure_ascii=False).encode()) > diagnostics.LIMIT:
@@ -1025,7 +1146,12 @@ def read_paper(root):
                    'contradiction': 'Источники противоречат друг другу',
                    'delivery_pending': 'Нужно уточнить доставку', 'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
                    'unsupported_number': 'В заметке появились числа без источника',
-                   'review_failed': 'Не удалось проверить текст'}
+                   'review_reference': 'Неизвестная ссылка на документ', 'review_fields': 'Нет заголовка или фактов',
+                   'review_body': 'Нет текста или превышен размер', 'quotation_mismatch': 'Цитата не совпала',
+                   'invalid_prose_or_evidence': 'Ошибка оформления текста или подтверждения',
+                   'review_unfinished': 'Ответ не завершён', 'review_json': 'Ошибка JSON',
+                   'review_response_shape': 'Неожиданный формат API', 'review_not_object': 'Нет объекта статьи',
+                   'no_review_route': 'Нет доступных моделей для написания', 'review_api_error': 'Сбой API при написании', 'review_failed': 'Не удалось проверить текст'}
         marker = root / 'trial.json'
         if marker.is_file():
             for reason, count in _load(marker).get('skipped', {}).items():
@@ -1090,7 +1216,7 @@ def audit_candidates(root):
                 bucket.add(urlsplit(page['url']).hostname)
         searched = bool(hosts or mismatches)
         search_state = 'found_unverified' if searched else 'no_saved_hits'
-        result.append(dict(section=editorial_preview.SECTIONS[group['topic']], score=group['score'],
+        result.append(dict(section=editorial_preview.SECTIONS.get(group['topic'], 'Архив'), score=group['score'],
                            summary=best['summary'], reason=best['reason'],
                            readable=editorial_selection.readable_summary(best['summary']),
                            source=urlsplit(best['url']).hostname, search=search_state,
@@ -1101,7 +1227,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('scout', 'find', 'trace', 'read', 'diagnostics', 'publishers', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--snapshot')
@@ -1124,6 +1250,43 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'scout':
+        print(diagnostics.scout_summary(root))
+        return
+    if args.action == 'find':
+        import sqlite3
+        from contextlib import closing
+        term = (args.snapshot or '').strip().lower()
+        if not 3 <= len(term) <= 100:
+            parser.error('Укажите часть названия или домена (3-100 знаков)')
+        with closing(sqlite3.connect((root / 'editorial.db').as_uri() + '?mode=ro', uri=True)) as db:
+            desk = _load(root / 'desk.json') if (root / 'desk.json').exists() else {}
+            db.create_function('stage', 1, lambda ref: desk.get(ref, 'archive'))
+            db.create_function('fold', 1, str.casefold)
+            rows = db.execute("""SELECT published_at,title,url,source_id,
+                EXISTS(SELECT 1 FROM assessments a WHERE a.revision=p.revision) AS assessed, stage(p.revision)
+                FROM publications p JOIN publication_sources USING(revision)
+                WHERE instr(fold(title || ' ' || summary || ' ' || url), ?) > 0
+                ORDER BY published_at DESC LIMIT 20""", (term.casefold(),)).fetchall()
+        print(json.dumps(rows, ensure_ascii=False) if rows else 'В сохранённых публикациях совпадений нет.')
+        return
+    if args.action == 'trace':
+        needle = (args.snapshot or '').casefold()
+        if (root / 'intake.json').exists():
+            for row in _load(root / 'intake.json'):
+                line = json.dumps(row, ensure_ascii=False)
+                if needle in line.casefold():
+                    print(line)
+            if not needle:
+                return
+        pages = _load(root / 'sources.json')
+        for item in _load(root / 'evidence.json').values():
+            texts = [pages[r]['text'] for r in item['sources'] if r in pages]
+            if needle and not any(needle in t.casefold() for t in [item['headline'], *texts]):
+                continue
+            print(json.dumps(dict(headline=item['headline'], question=item.get('question'),
+                                  documents=texts if needle else list(map(len, texts))), ensure_ascii=False))
+        return
     if args.action == 'read':
         print(read_paper(root))
         return
@@ -1147,23 +1310,34 @@ def main():
         os.nice(10)
         key = ''
         if args.key_dir:
-            settings = key_settings(args.key_dir)
-            key = ','.join(settings.get('OPENROUTER_KEYS', []))
-            print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
+            from news_prototype.editorial_env import read, CF
+            values = read(args.key_dir.parent)
+            settings = ({k: _parse_keys(k, values[k]) for k in KEY_FIELDS if k in values}
+                        if values else key_settings(args.key_dir))
+            if args.multi and all(values.get(k) for k in CF):
+                os.environ['NEWS_ART_ROOT'] = str(root.resolve())
+            if args.multi:
+                print("Ключей Gemini:", len(settings.get("GEMINI_KEYS", [])))
+            else:
+                key = ','.join(settings.get('OPENROUTER_KEYS', []))
+                print('Ключей OpenRouter:', len(settings.get('OPENROUTER_KEYS', [])))
         elif sys.stdin.isatty():
             with warnings.catch_warnings():
                 warnings.simplefilter('error', getpass.GetPassWarning)
                 key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
         confirmed = {}
         if args.multi:
-            fields = dict(groq='GROQ_KEYS', gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
+            if not settings.get('GEMINI_KEYS'):
+                parser.error('Для multi нужны ключи Gemini')
+            fields = dict(gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
             confirmed = {name: settings[field] for name, field in fields.items() if settings.get(field)}
         result = trial(root, key=key, confirmed=confirmed)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if result['result'] == 'failed':
             raise SystemExit(1)
         return
-    config = _load(root / 'config.json')
+    config = ({'owner': 1} if args.action == 'serve' and (root / 'trial.json').is_file()
+              and not (root / 'config.json').exists() else _load(root / 'config.json'))
     if args.action == 'registry':
         print(json.dumps(audit_registry(config['registry']), ensure_ascii=False))
         return
@@ -1171,6 +1345,10 @@ def main():
         key = root / 'tone.key'
         app = preview_app(root / 'preview.json', config['owner'], _secret(root / 'transport.key'),
                           tone_secret=_secret(key) if key.exists() else None)
+        if (root/'story.key').exists():
+            from news_prototype.editorial_bridge import enable_story
+            enable_story(app, root, _secret(root/'story.key'),
+                         [_secret(root/'transport.key'), _secret(key) if key.exists() else None])
         web.run_app(app, host='127.0.0.1', port=args.port, access_log=None)
         return
     if args.action != 'status':

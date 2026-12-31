@@ -52,6 +52,21 @@ class ProviderHttpTests(unittest.IsolatedAsyncioTestCase):
         for p in (self.url1, self.url2, self.lock, self.timestamp):
             self.addCleanup(p.stop)
 
+    async def test_editorial_reference_and_cache(self):
+        from pathlib import Path
+        import tempfile
+        from news_prototype import editorial_art_test as art
+        ref = Path(art.__file__).with_name('alkokula.jpg').read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            for _ in range(2):
+                await art.generate(Path(tmp), ref)
+            self.assertEqual(len(list(Path(tmp).glob('*.jpg'))), 3)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len({form['prompt'] for _, _, form in self.calls}), 3)
+        for route, _, form in self.calls:
+            self.assertEqual(route, 'cloud')
+            self.assertEqual(form['input_image_0'].content_type, 'image/jpeg')
+
     async def cloud(self, request):
         self.calls.append(('cloud', request.headers.get('Authorization'), await request.post()))
         if self.primary_raw is not None:

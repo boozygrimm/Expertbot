@@ -99,6 +99,7 @@ class ArticleParser(HTMLParser):
         self.paragraphs = []
         self.article_paragraphs = []
         self.meta = {}
+        self.links = []
         self.structured = []
         self.capture = False
 
@@ -116,6 +117,8 @@ class ArticleParser(HTMLParser):
                 (self.ticker_buffer if self.in_ticker_link else self.buffer).append(' ')
                 return
             if tag == 'a':
+                if self.in_article and attrs.get('href') and len(self.links) < 16:
+                    self.links.append(attrs['href'][:2048])
                 if self.in_ticker_link:
                     self.in_ticker_link += 1
                 elif '/price-indexes/' in (attrs.get('href') or '').lower():
@@ -251,8 +254,15 @@ def extract_article_info(data: bytes, charset: str | None = None, *, for_review=
                   'og:image:url', 'twitter:image', 'twitter:image:src') if parser.meta.get(key)), None)
     if for_review and metadata is not None:
         # Publisher assertions, not independent proof of authorship or completeness.
+        if parser.links:
+            metadata['article_links'] = parser.links
         metadata["has_structured"] = bool(parser.structured)
         record = _single_article(parser.structured)
+        if (record and record.get('isAccessibleForFree', True) is True and 'articleBody' not in record
+                and isinstance(record.get('author'), dict) and isinstance(record['author'].get('name'), str)
+                and all(isinstance(record.get(k), str) and record[k] for k in ('url', 'datePublished', 'headline'))):
+            metadata['article_byline'] = dict(url=record['url'], author=record['author']['name'],
+                                               date=record['datePublished'], title=record['headline'])
         if (record and record.get('isAccessibleForFree') is True and isinstance(record.get('author'), dict)
                 and isinstance(record.get('articleBody'), str) and record['articleBody'].split() == body.split()):
             metadata['matched_article'] = dict(url=record.get('url'), author=record['author'].get('name'),
@@ -261,6 +271,14 @@ def extract_article_info(data: bytes, charset: str | None = None, *, for_review=
                         published_at=(parser.meta.get('article:published_time') or parser.meta.get('datepublished') or '')[:100],
                         canonical=(parser.meta.get('canonical') or parser.meta.get('og:url') or '')[:2048],
                         article_markup=bool(parser.article_paragraphs))
+        if record:
+            if record.get('isAccessibleForFree') in (False, 'false', 'False'):
+                metadata['restricted'] = True
+            for key, field in [('published_at', 'datePublished'), ('canonical', 'url')]:
+                if not metadata[key] and isinstance(record.get(field), str):
+                    metadata[key] = record[field][:2048]
+            if isinstance(record.get('url'), str) and record['url'].rstrip('/') != metadata['canonical'].rstrip('/'):
+                metadata['conflict'] = True
     return title, body, image
 
 
@@ -269,12 +287,12 @@ def extract_article(data: bytes, charset: str | None = None) -> tuple[str, str]:
     return title, body
 
 
-async def fetch_article(url: str, *, for_review=False) -> dict:
+async def fetch_article(url: str, *, for_review=False, redirects=True) -> dict:
     with diagnostics.request('article', url=url):
-        return await _fetch_article(url, for_review=for_review)
+        return await _fetch_article(url, for_review=for_review, redirects=redirects)
 
 
-async def _fetch_article(url: str, *, for_review=False) -> dict:
+async def _fetch_article(url: str, *, for_review=False, redirects=True) -> dict:
     current = validate_url(url)
     # Telegram's landing page is not the post itself. Only a validated public
     # post link is rewritten to the official HTML widget, then matched by ID.
@@ -298,7 +316,7 @@ async def _fetch_article(url: str, *, for_review=False) -> dict:
                 async with session.get(current, allow_redirects=False) as response:
                     diagnostics.response(response.status)
                     if response.status in (301, 302, 303, 307, 308):
-                        if telegram:
+                        if telegram or not redirects:
                             # Never accept a different destination as this post.
                             raise ArticleError('Публичный пост недоступен')
                         location = response.headers.get('Location')
@@ -324,7 +342,10 @@ async def _fetch_article(url: str, *, for_review=False) -> dict:
                     video_status = channel_name = None
                     if telegram:
                         try:
-                            title, body, media = extract_post_info(bytes(data), post, response.charset)
+                            links = []
+                            title, body, media = extract_post_info(bytes(data), post, response.charset, links=links)
+                            if for_review and links:
+                                metadata['article_links'] = links
                         except ArticleError as exc:
                             # A grouped post (video or photo album) is rendered
                             # as one card owned by the album's first item, so

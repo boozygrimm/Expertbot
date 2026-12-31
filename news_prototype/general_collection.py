@@ -50,7 +50,7 @@ async def collect(db, *, cycle=None):
 
 
 async def collect_editorial(path, *, sources=None, google_queries=(), github_repos=(), github_new=True,
-                            hacker_news=True, sensei=True, now=None, fetch=None, max_bytes=None):
+                            hacker_news=True, sensei=True, now=None, fetch=None, max_bytes=None, scout=None):
     """One standalone InstaBox cycle. No Mongo, scheduling, AI or Telegram delivery."""
     from datetime import datetime, timezone
     from news_prototype import editorial_store, general_discovery, general_sources
@@ -60,6 +60,9 @@ async def collect_editorial(path, *, sources=None, google_queries=(), github_rep
         github_repos=github_repos, github_new=github_new, hacker_news=hacker_news, sensei=sensei)
     errors = {}
     items, _ = await general_discovery._collect_records(registry, now=now, fetch=fetch,
-                                                       concurrency=3, errors=errors)
+                                                       concurrency=3, errors=errors, scout=scout)
+    if scout is not None:
+        for row in items:
+            scout.origins.setdefault(row['url'], {})[row['source_id']] = scout.threads.get(row['url'], {}).get(row['source_id'])
     return await asyncio.to_thread(editorial_store.save_collection, path, registry, items, errors, now,
                                    max_bytes=max_bytes)

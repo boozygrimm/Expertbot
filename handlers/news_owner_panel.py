@@ -15,12 +15,13 @@ from types import SimpleNamespace
 from aiogram import F, Router, types
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
+from aiogram.filters import Command
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import ADMIN_ID
 from database import db
 from handlers.owner_nav import add_nav, section_title
-from news_prototype import owner_daily, owner_discovery, owner_trial
+from news_prototype import owner_daily, owner_discovery, owner_trial, editorial_scout
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ async def section_content(section):
         buttons = [
             ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
              'news_panel:modeoff' if active else 'news_panel:modeon'),
+            ('🦈 Газета · Алкокула', 'news_panel:paper'),
             ('🌶 Хулиганство газеты', 'news_panel:tone'),
             ('🎬 Статус видео', 'owner_tools:trial_status'),
             ('🗃 Ручные новости и старые дайджесты', 'legacynews:home'),
@@ -153,6 +155,105 @@ async def render_diagnostics(message, download):
         builder.button(text='📎 Подробный отчёт', callback_data='news_panel:diagnostics:file')
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', refresh='news_panel:diagnostics')
+    await edit_panel(message, text, builder.as_markup())
+
+
+PAPER_FIELDS = {
+    **{key: (name, (0, 1)) for key, name in editorial_scout.OPTIONS.items()},
+    'comments': ('💬 Комментариев', (0, 1, 3, 5)),
+    'spacing': ('🕰 Интервал', (45, 50, 60, 75, 90, 120)),
+    'jitter': ('🎲 Разброс', (0, 5, 10, 15, 20)),
+    'start': ('🌤 Начало дня', (300, 360, 420, 450, 480, 540)),
+    'morning': ('☕ Утренняя отсечка', (420, 480, 540, 600, 660, 720)),
+    'evening': ('🌙 Конец дня', (1080, 1140, 1200, 1230, 1260, 1320, 1380)),
+    'images': ('🎨 Иллюстрации', ('auto', 'original', 'art', 'off')),
+    'editor': ('🔎 Редактор', (0, 1)),
+    'writer': ('✍️ Журналист', (1, 0)),
+    'pack': ('📦 Размер пакета', (5, 10, 15)),
+    'batches': ('🗂 Пакеты отбора', (2, 4, 6, 8, 12, 16)),
+    'reviews': ('✍️ Материалы на разбор', (3, 5, 8, 10, 12, 15, 20)),
+    'threshold': ('⭐ Порог', (6, 7, 8, 9)),
+    'shelf': ('🗃 Запас', (1, 2, 3, 5, 7)),
+    'spread': ('🕊 Разнести редкие посты', (0, 1)),
+}
+
+
+def paper_label(field, value):
+    if field in ('editor', 'writer'):
+        return ('Lite → Preview', 'Preview → Lite')[value]
+    if field == 'shelf':
+        return f'{value} дн.'
+    if field in editorial_scout.OPTIONS or field == 'spread':
+        return 'Вкл' if value else 'Выкл'
+    if field in ('start', 'morning', 'evening'):
+        return f'{value//60:02}:{value%60:02}'
+    if field == 'images':
+        return {'auto': 'Оригинал или FLUX', 'original': 'Оригиналы', 'art': 'FLUX', 'off': 'Без фото'}[value]
+    if field == 'jitter':
+        return f'±{value} мин' if value else 'Точно'
+    return f'{value} мин' if field == 'spacing' else str(value)
+
+
+async def render_paper(message, args):
+    from news_prototype.editorial_worker import panel_paper
+    from news_prototype.editorial_channel import validated
+    browse = args == ['scout']
+    field = args[0] if args and not browse else None
+    if len(args) > 2 or (not browse and args and field not in PAPER_FIELDS):
+        return
+    if len(args) == 2 and args[1] not in map(str, PAPER_FIELDS[field][1]):
+        return
+    builder = InlineKeyboardBuilder()
+    text = section_title('🦈', 'Алкокула пера и ни пуха', 'Пульт', 'Новости')
+    try:
+        cfg = await panel_paper(*args) if len(args) == 2 else await panel_paper()
+    except Exception as exc:
+        logger.warning('Настройки редакции: %s', type(exc).__name__)
+        text += '\n\nНет подтверждения от редакции. Обновите экран, чтобы проверить значения.'
+    else:
+        def label(key):
+            return paper_label(key, cfg[key])
+        spread = min(cfg['jitter'], cfg['spacing']//3)
+        text += (f"\n\n🗓 День редакции · Новосибирск\n{label('start')} → {label('evening')}   ·   Утро {label('morning')}"
+                 f"\nБазовые паузы: {cfg['spacing']-spread}–{cfg['spacing']+spread} мин"
+                 f"\n\n🎨 {label('images')}\nОтбор: до {cfg['batches']*cfg['pack']} новостей · Разбор: до {cfg['reviews']}"
+                 '\n\nДля следующих выпусков. Подтверждённая очередь не изменится.')
+        if browse or field in editorial_scout.DEFAULTS:
+            text = section_title('📡', 'Разведка', 'Новости', 'Газета')
+            text += (f"\n\nАктивных сообществ Reddit: {sum(cfg[k] for k in editorial_scout.COMMUNITIES)}"
+                     f"\nКомментариев на материал: {cfg['comments']}"
+                     "\n\nИзменения действуют со следующего сбора. Обсуждения не заменяют источники.")
+        if field:
+            text += '\n\n' + PAPER_FIELDS[field][0] + ' · ' + label(field)
+            for value in PAPER_FIELDS[field][1]:
+                try:
+                    validated(cfg | {field: value})
+                except ValueError:
+                    continue
+                builder.button(text=('✓ ' if cfg[field] == value else '') + paper_label(field, value),
+                               callback_data=f'news_panel:paper:{field}:{value}')
+            builder.adjust(2 if field == 'images' else 3)
+        elif browse:
+            for key in editorial_scout.DEFAULTS:
+                name = PAPER_FIELDS[key][0]
+                mark = ('✓ ' if cfg[key] else '○ ') if key != 'comments' else ''
+                builder.button(text=mark + name, callback_data='news_panel:paper:' + key)
+            builder.adjust(2, 1, 1, 2, 2, 2, 1)
+        else:
+            for key, (name, _) in PAPER_FIELDS.items():
+                if key in editorial_scout.DEFAULTS:
+                    continue
+                builder.button(text=f'{name} · {label(key)}', callback_data='news_panel:paper:' + key)
+            builder.button(text='🕒 Очередь газеты', callback_data='news_panel:paperqueue')
+            builder.button(text='✍️ Новость по ссылке', callback_data='news_panel:story')
+            builder.button(text='🌶 Характер автора', callback_data='news_panel:tone')
+            builder.button(text='📊 Диагностика', callback_data='news_panel:diagnostics')
+            builder.button(text='📡 Разведка · источники и обсуждения', callback_data='news_panel:paper:scout')
+            builder.adjust(2, 2, 1, 1, 1, 1, 2, 1, 2, 1)
+    back = 'news_panel:paper' if field or browse else 'news_panel:settings'
+    if field in editorial_scout.DEFAULTS:
+        back += ':scout'
+    add_nav(builder, back=back, refresh='news_panel:paper:scout' if browse else 'news_panel:paper')
     await edit_panel(message, text, builder.as_markup())
 
 
@@ -305,6 +406,27 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
                 await state.clear()
             if parts[2:] in ([], ['file']):
                 await render_diagnostics(callback.message, len(parts) == 3)
+            return
+        if action == 'paperqueue':
+            from news_prototype.editorial_bridge import panel_queue
+            await callback.answer()
+            try:
+                text = await panel_queue()
+            except Exception:
+                text = 'Не удалось прочитать очередь. Проверьте соединение с редакцией.'
+            await callback.message.answer(text, parse_mode=None)
+            return
+        if action == 'story':
+            await callback.answer()
+            await callback.message.answer('Пришлите в личку /story games https://…\n'
+                'Рубрики: games — игры, science — наука, technology — технологии, github — проекты, ai — ИИ.\n'
+                'Только публичная ссылка. Получите черновик, без публикации.')
+            return
+        if action == 'paper':
+            await callback.answer()
+            if state:
+                await state.clear()
+            await render_paper(callback.message, parts[2:])
             return
         if action == 'tone':
             await callback.answer()
@@ -512,3 +634,23 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
             await callback.answer('Не удалось выполнить действие. Открой панель заново.', show_alert=True)
         except Exception as answer_error:
             logger.debug('Не удалось показать предупреждение: %s', type(answer_error).__name__)
+
+
+@router.message(Command('story'), F.chat.type == 'private', F.from_user.id == ADMIN_ID)
+async def owner_story(message: types.Message):
+    from news_prototype.editorial_bridge import panel_story
+    from news_prototype.editorial_preview import SECTIONS
+    if message.chat.id != ADMIN_ID or not message.from_user or message.from_user.id != ADMIN_ID:
+        return
+    fields = (message.text or '').split()
+    if len(fields) != 3 or fields[1] not in SECTIONS or not fields[2].startswith('https://'):
+        await message.answer('Пример: /story games https://… · science, technology, github, ai или games')
+        return
+    await message.answer('Читаю источник. В канал ничего не отправляю.')
+    try:
+        story = await panel_story(*fields[1:])
+    except Exception:
+        await message.answer('Черновик не получен. Проверьте ссылку и подключение редакции или повторите позже.')
+        return
+    for i in range(0, len(story), 2000):
+        await message.answer(story[i:i+2000], parse_mode=None, disable_web_page_preview=True)

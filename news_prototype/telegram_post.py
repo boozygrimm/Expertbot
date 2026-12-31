@@ -92,6 +92,7 @@ class WidgetParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.post = post.casefold()
         self.stack = []
+        self.links = []
         self.matches = 0
         self.text_nodes = 0
         self.other_posts = 0
@@ -134,6 +135,8 @@ class WidgetParser(HTMLParser):
         if suppressed:
             in_text = False
         if in_text and target:
+            if tag == 'a' and attrs.get('href') and len(self.links) < 16:
+                self.links.append(attrs['href'][:2048])
             if tag == 'br':
                 self.texts.setdefault(card, []).append('\n')
             elif tag == 'img' and attrs.get('alt'):
@@ -222,7 +225,7 @@ def _album_post(parser: 'WidgetParser', post: str) -> tuple[str, str, dict | Non
     return f'Пост Telegram-канала @{post.split("/", 1)[0]}', body, media
 
 
-def extract_post_info(data: bytes, post: str, charset: str | None = None) -> tuple[str, str, dict | None]:
+def extract_post_info(data: bytes, post: str, charset: str | None = None, *, links=None) -> tuple[str, str, dict | None]:
     if len(data) > MAX_BYTES:
         raise ArticleError('Страница слишком большая')
     try:
@@ -233,7 +236,8 @@ def extract_post_info(data: bytes, post: str, charset: str | None = None) -> tup
     except (LookupError, TypeError, ValueError, RecursionError):
         raise ArticleError('Не удалось прочитать пост') from None
     if parser.matches == 1 and parser.text_nodes == 1:
-        pass
+        if links is not None:
+            links.extend(parser.links)
     elif parser.grouped and post.casefold() in parser.album:
         # Telegram stores one caption per album and attaches it to the album's
         # first item. Any other item of that album has no text node at all, so

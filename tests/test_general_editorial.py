@@ -147,18 +147,18 @@ def test_shortlist_profiles_grouping_freshness_and_cache(desk):
     publish(desk, 'old', 'Мем дня', NOW-timedelta(days=2))
     options = dict(now=NOW, model='fixture', evaluate=rate)
     selected, stats = shortlist(desk, **options, budget=10)
-    assert stats['attempts'] == 7 and stats['filtered'] == 2 and stats['below_threshold'] == 1
-    assert {r['topic'] for r in selected} == set(PROFILES) - {'github'}
+    assert stats['attempts'] == 6 and stats['filtered'] == 3 and stats['below_threshold'] == 1
+    assert {r['topic'] for r in selected} == set(PROFILES) - {'github', 'ai'}
     assert sorted(len(g['reports']) for g in selected if g['topic'] == 'games') == [1, 2]
     again, stats = shortlist(desk, **options, per_topic=1)
-    assert stats['cached'] == 7 and not stats['attempts'] and len(again) == 4
+    assert stats['cached'] == 6 and not stats['attempts'] and len(again) == 3
     assert not shortlist(desk, **(options | {'model': 'new'}))[0]
 
 
 def test_shortlist_invalid_results_cost_budget_not_cached(desk):
     from news_prototype.editorial_selection import shortlist
-    publish(desk, '1', 'Мем недели')
-    publish(desk, '2', 'Мем дня')
+    publish(desk, '1', 'Процессор недели')
+    publish(desk, '2', 'Процессор дня')
     def invalid(*args):
         return rate(*args) | {'score': float('nan')}
     result, stats = shortlist(desk, now=NOW, model='fixture', evaluate=invalid, budget=1)
@@ -206,7 +206,7 @@ def test_review_reprints_contradiction_bad_quotes_and_evening(desk):
 
 def test_humor_distinguishes_original_and_attributed_report(desk):
     from news_prototype.editorial_selection import shortlist, review_candidate
-    ref = publish(desk, 'joke', 'Мем дня')
+    ref = publish(desk, 'joke', 'Видеоигра дня')
     groups, _ = shortlist(desk, now=NOW, model='fixture', evaluate=rate, budget=1)
     doc = dict(url='https://example.org/joke', origin='https://example.org/joke', primary=True,
                full_text=True, author='Комик', text='Сатирический комикс', published_at=NOW.isoformat(timespec='microseconds'))
@@ -237,7 +237,7 @@ def test_quota_across_restarts_and_windows(tmp_path):
 def test_quota_charges_failed_requests_not_hits(desk):
     from news_prototype.editorial_store import reserve_usage
     from news_prototype.editorial_selection import shortlist
-    publish(desk, 'one', 'Мем недели')
+    publish(desk, 'one', 'Процессор недели')
     def reserve():
         return reserve_usage(desk, 'org', limits={86400: (2, 200)}, units=100, now=NOW)
     def timeout(*args):
@@ -245,7 +245,7 @@ def test_quota_charges_failed_requests_not_hits(desk):
     options = dict(now=NOW, model='fixture', budget=3, reserve=reserve)
     assert shortlist(desk, evaluate=timeout, **options)[1]['failed'] == 1
     assert shortlist(desk, evaluate=rate, **options)[1]['attempts'] == 1
-    publish(desk, 'two', 'Мем дня')
+    publish(desk, 'two', 'Процессор дня')
     _, stats = shortlist(desk, evaluate=timeout, **options)
     assert stats['cached'] == stats['quota_blocked'] == 1 and not stats['attempts']
 
@@ -261,8 +261,7 @@ class FixtureEditor:
         return {'headline': 'В «Маяке» появился совместный режим',
                 'claims': {'В одной партии теперь могут участвовать два игрока.':
                     {n: ['supports', 'два игрока'] for n in data['documents']}},
-                'background': 'Раньше в демонстрационной версии был только одиночный режим.',
-                'impact': 'Теперь головоломки можно проходить вдвоём.', 'material_update': False}
+                'body': 'Теперь головоломки можно проходить вдвоём.\nНаконец-то есть кого винить.', 'material_update': False}
 
 
 def demo_sources(db):
@@ -284,13 +283,14 @@ def test_newspaper_preview_no_delivery_or_unverified_fallback(desk):
     assert not preview(desk, 123, **options)['messages']
     result = preview(desk, 123, assessments=2, reviews=1, **options)
     message, = result['messages']
-    assert 'Утренняя газета' in message and 'Игры' in message and 'Что дальше' in message
+    assert 'вдвоём.\n\nНаконец-то есть кого винить.' in message and 'В одной партии' not in message
+    assert 'Утренняя газета' in message and 'Игры' in message and 'проходить вдвоём' in message and 'Что дальше:' not in message
     assert 'https://studio.example/release' in message and 'https://press.example/release' in message
     assert result['stats']['included'] == 1
     assert not preview(desk, 123, **options)['messages']
     options['slot'] = 'evening'
     assert 'Вечерняя' in preview(desk, 123, reviews=1, **options)['messages'][0]
-    next(iter(options['dossiers'].values()))[next(iter(options['dossiers']))]['text'] = 'Нет цитаты'
+    next(iter(options['dossiers'].values()))[next(iter(options['dossiers']))]['text'] = ''
     assert not preview(desk, 123, reviews=1, **options)['messages']
     for table in ('editions', 'delivery_attempts', 'event_versions'):
         assert not desk.execute('SELECT 1 FROM ' + table).fetchone()
@@ -353,7 +353,7 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
         def __call__(self, stage, instructions, data):
             assert data['previous']
             return dict(headline='В «Маяке» исправили сбой при сохранении', material_update=True,
-                        background='Утром вышел совместный режим.', impact='Можно продолжить игру после перерыва.',
+                        body='Теперь прогресс второго игрока сохраняется.',
                         claims={'После обновления прогресс второго игрока сохраняется.':
                                 {n: ['supports', 'прогресс второго игрока сохраняется'] for n in data['documents']}})
     additions = {}
@@ -364,26 +364,12 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
         additions[ref] = dict(url=url, origin=url, author='Автор', published_at=NOW.isoformat(timespec='microseconds'),
             text=('Исправили сбой: ' if not index else 'Мы проверили: ') + 'прогресс второго игрока сохраняется.',
             primary=not index, full_text=True)
-    # A new dossier with no support from the old articles must not silently cite them.
     docs.update(additions)
-    assert not preview(desk, 123, model=Update(), **options)['messages']
-
-    class WithContext(Update):
-        def __call__(self, stage, instructions, data):
-            result = super().__call__(stage, instructions, data)
-            old, new = {}, {}
-            for number, doc in data['documents'].items():
-                if doc['url'].endswith('/fix'):
-                    new[number] = ['supports', 'прогресс второго игрока сохраняется']
-                else:
-                    old[number] = ['supports', 'два игрока']
-            result['claims'] = {data['previous'][0]: old, next(iter(result['claims'])): new}
-            return result
-    result = preview(desk, 123, model=WithContext(), **options)
+    result = preview(desk, 123, model=Update(), **options)
     assert 'сбой при сохранении' in result['messages'][0]
     assert 'В одной партии' not in result['messages'][0]
     assert store.last_delivered(desk, 123, event)['version'] == 1
-    evening = build_edition(desk, 123, model=WithContext(), **options)
+    evening = build_edition(desk, 123, model=Update(), **options)
     assert store.read_edition(desk, 123, evening)[0]['events'] == [(event, 2)]
     assert store.last_delivered(desk, 123, event)['version'] == 1
     store.finish_part(desk, 123, store.claim_part(desk, 123, evening)['attempt'], 'sent', 2)
@@ -391,7 +377,7 @@ def test_evening_preview_skips_delivered_facts_and_accepts_update(desk):
 
 
 @pytest.mark.parametrize('delivery', ['full', 'partial', 'uncertain'])
-def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, delivery):
+def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, delivery):
     from news_prototype import editorial_store as store
     from news_prototype.editorial_preview import preview, SECTIONS
     documents, dossiers, calls = {}, {}, Counter()
@@ -399,7 +385,7 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
               'Процессор стал экономичнее', 'Смартфон получил сменный модуль камеры',
               'MapKit: построение карт без сети', 'ReadDesk: каталог статей',
               'Видеоигра «Маяк» получила кооператив', 'Видеоигра «Полюс» вышла на консоли',
-              'Юмор: комикс недели о буднях программиста', 'Мем о забытых паролях']
+              'Процессор научился экономить заряд', 'Видеоигра «Порт» получила новый режим']
     for i, title in enumerate(titles):
         docs = {}
         for j, domain in enumerate(('author.example', 'journal.example')):
@@ -434,10 +420,10 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
             if stage == 'batch':
                 return {key: rate(entry, entry['topic'], prompt) | {'identity': ['test', 'event', entry['title'].split()[0]]}
                         for key, entry in reversed(list(data['entries'].items()))}
+            assert "avoid_openings" not in data and data["question"]
             docs = data['documents']
             title = docs['1']['text'].split(': ', 1)[1]
-            return dict(headline=title, background='Предыстория для проверки разбиения. ' * 6,
-                        impact='Возможные последствия. ' * 4, material_update=False,
+            return dict(headline=title, body='Длинная статья для проверки разбиения. ' * 10, material_update=False,
                         claims={title: {n: ['supports', title] for n in docs}})
 
     options = dict(now=NOW, day=NOW.date(), slot='morning', model=BatchEditor(), documents=documents,
@@ -447,13 +433,13 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
     assert result['stats']['below_threshold'] == 2
     assert len(result['messages']) > 1 and result['stats']['included'] == 10
     assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
-    assert all(label in '\n'.join(result['messages']) for label in SECTIONS.values())
+    assert all(label in '\n'.join(result['messages']) for key, label in SECTIONS.items() if key != 'ai')
     assert all(('Живая насмешка' in prompt) == (stage == 'review') for stage, prompt in prompts)
     repeat = preview(desk, 123, tone='3', **options)
     assert 'Дерзкая сатира' in prompts[-1][1]
     assert repeat['stats']['cached'] == 20 and calls['batch'] == 4
     assert repeat['messages'] == result['messages']
-    assert all(c['included'] == 2 for c in result['coverage'].values())
+    assert sorted(c['included'] for c in result['coverage'].values()) == [0, 2, 2, 3, 3]
     from news_prototype.editorial_preview import build_edition
     options.update(review_cache={})
     issue = build_edition(desk, 123, **options)
@@ -471,7 +457,7 @@ def test_batched_preview_twenty_candidates_ten_stories_five_sections(desk, deliv
         for key, version in part['events']:
             pending.remove(key)
             event = store.read_event(desk, key, version)
-            assert store.read_citations(desk, 123, issue, key) == result['evidence'][key]['claims']
+            assert store.read_citations(desk, 123, issue, key) == {}
             assert store.read_citations(desk, 124, issue, key) is None
             assert event['headline'] in claim['body'] and event['topic'] in SECTIONS
             assert set(event['revisions']) == set(result['evidence'][key]['sources'])
@@ -511,7 +497,7 @@ def test_reprints_with_extra_byline_are_not_independent(desk):
         doc['text'] = ' '.join(f'слово{i}' for i in range(70)) + ' два игрока ' + doc['url']
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
                      dossiers=docs, assessments=2, reviews=1)
-    assert 'Независимого подтверждения пока нет' in result['messages'][0]
+    assert 'Источники: https://' in result['messages'][0]
     assert result['stats']['reviews'] == 1
 
 
@@ -616,6 +602,11 @@ async def test_worker_transport_scoped_read_only(tmp_path):
         assert (await client.put('/tone/3', headers=auth)).status == 200
         assert (await client.put('/tone/0', headers=auth)).status == 400
         assert worker.read_tone(tmp_path) == '3'
+        assert (await client.get('/paper', headers=headers)).status == 401
+        assert (await client.put('/paper/jitter/15', headers=auth)).status == 200
+        assert (await client.put('/paper/start/1000', headers=auth)).status == 400
+        assert (await client.put('/paper/token/123', headers=auth)).status == 400
+        assert (await (await client.get('/paper', headers=auth)).json())['jitter'] == 15
     with pytest.raises(ValueError):
         await worker.read_preview('http://example.org', secret, 123, NOW.date(), 'morning')
 
@@ -779,10 +770,10 @@ async def test_linked_search_requires_explicit_secondary_publisher(desk, monkeyp
     assert len(worker.linked_dossiers(groups, pages, documents | {ref: {}})[ref]) == 2
 
 
-def test_five_sections_offline_registry_audit():
+def test_four_sections_offline_registry_audit():
     from news_prototype.editorial_worker import audit_registry
-    registry = audit_registry({'google_queries': [{'topic': 'humor', 'query': 'юмор комиксы'}]})
-    assert registry['missing'] == [] and registry['by_topic']['humor'][0].startswith('google:')
+    registry = audit_registry({})
+    assert registry['missing'] == [] and set(registry['by_topic']) == {'science', 'ai', 'technology', 'github', 'games'}
     assert audit_registry(dict(sources=[], hacker_news=False, sensei=False, github_new=False))['total'] == 0
 
 
@@ -814,12 +805,15 @@ def test_trial_isolated_meter_and_no_implicit_trust(tmp_path, monkeypatch, with_
     monkeypatch.setattr(editorial_preview, 'free_catalog', lambda: ['vendor/a:free', 'vendor/b:free'])
     extra = {}
     if with_key == 'multi':
+        response.json.return_value = dict(usageMetadata={'totalTokenCount': 77}, candidates=[dict(
+            finishReason='STOP', content={'parts': [{'text': json.dumps(answer)}]})])
         extra = {'groq': ['trial-secret'], 'gemini': ['trial-secret'], 'tavily': ['trial-secret']}
         monkeypatch.setattr(editorial_preview, 'free_catalog', Mock(side_effect=ValueError()))
     report = worker.trial(tmp_path, key='trial-secret' if with_key else '', confirmed=extra)
     if extra:
-        assert report['groq']['attempts'] == 1 and report['openrouter']['attempts'] == 0
-        assert report['catalog_error'] and report['groq']['reported_tokens'] == 77
+        assert report['gemini']['attempts'] == 1 and 'openrouter' not in report
+        editorial_preview.free_catalog.assert_not_called()
+        assert 'groq' not in report and report['gemini']['reported_tokens'] == 77
     assert report['result'] == ('no_verified_stories' if with_key else 'collection_only')
     assert report['sources']['unique'] == 1 and post.call_count == int(bool(with_key))
     details = json.loads((tmp_path / 'diagnostics.json').read_text())
@@ -987,19 +981,17 @@ def test_direct_routes_use_separate_headers_shared_ceiling_and_persistent_pause(
         client.meter = meter
         clients[provider] = client
     routes = preview.ProviderRoutes(clients)
-    gemini = Mock(status_code=200)
-    gemini.json.return_value = {'usageMetadata': {'totalTokenCount': 79, 'promptTokenCount': 64,
-                                 'candidatesTokenCount': 15}, 'candidates': [{'finishReason': 'STOP',
-                                 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
-    post = Mock(side_effect=[Mock(status_code=429), gemini])
+    groq = Mock(status_code=200)
+    groq.json.return_value = dict(usage={'total_tokens': 79}, choices=[dict(finish_reason='stop', message={'content': '{"ok":true}'})])
+    post = Mock(side_effect=[Mock(status_code=429), groq])
     monkeypatch.setattr(requests.Session, 'post', post)
     assert routes('batch', 'prompt', {}) == {'ok': True}
     first, second = post.call_args_list
-    assert first.kwargs['headers'] == {'Authorization': 'Bearer groq-secret'}
-    assert second.kwargs['headers'] == {'x-goog-api-key': 'gemini-secret'}
+    assert first.kwargs['headers'] == {'x-goog-api-key': 'gemini-secret'}
+    assert second.kwargs['headers'] == {'Authorization': 'Bearer groq-secret'}
     assert 'secret' not in str(meter) and meter[1]['total_tokens'] == 79
     assert all(not req.kwargs['allow_redirects'] and 'secret' not in req.args[0] for req in (first, second))
-    assert desk.execute('SELECT scope FROM provider_pauses').fetchone()[0] == 'groq'
+    assert desk.execute('SELECT scope FROM provider_pauses').fetchone()[0] == 'gemini'
     with pytest.raises(ValueError):
         routes('review', 'prompt', {})
     assert post.call_count == 2
@@ -1135,15 +1127,12 @@ def test_review_evidence_and_revalidation_without_new_calls(desk):
     options = dict(now=NOW, day=NOW.date(), slot='morning', model=model, dossiers=dossiers, review_cache=cache)
     first = preview(desk, 123, assessments=2, reviews=1, **options)
     entry, = first['evidence'].values()
-    claims, = entry['claims'].values()
-    assert set(entry['sources']) == set(claims) and len(claims) == 2
-    assert all(pair == ['supports', 'два игрока'] for pair in claims.values())
+    assert len(entry['sources']) == 2 and 'claims' not in entry
     model.reset_mock()
     again = preview(desk, 123, reviews=0, **options)
     assert again['messages'] == first['messages'] and again['stats']['review_cache_hits'] == 1
     model.assert_not_called()
-    # Corrupted saved claims are checked again, never directly rendered.
-    next(iter(cache.values()))['claims'] = {'Недостоверно': {'1': ['supports', 'не было в тексте']}}
+    next(iter(cache.values()))['body'] = 'Лишняя ссылка https://example.com'
     assert not preview(desk, 123, reviews=0, **options)['messages']
     next(iter(next(iter(dossiers.values())).values()))['text'] += ' Уточнение.'
     assert list(preview(desk, 123, reviews=0, **options)['skipped'].values()) == [['review_budget']]
@@ -1180,18 +1169,16 @@ def test_local_evidence_never_reuses_namesakes_or_changed_material(desk):
     assert not pending and counts['reused'] == 1 and hit in pages
 
 
-def test_newspaper_rejects_unsupported_number_outside_claims(desk):
+def test_newspaper_preserves_numbers_in_names(desk):
     from news_prototype.editorial_preview import preview
-    class Invented(FixtureEditor):
+    class Writer(FixtureEditor):
         def __call__(self, stage, instructions, data):
-            answer = super().__call__(stage, instructions, data)
             if stage == 'review':
-                answer['impact'] = 'Количество игроков увеличится на 78 процентов.'
-            return answer
-    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Invented(),
+                return dict(headline='Warhammer 40,000', body='Игра переехала на февраль.')
+            return super().__call__(stage, instructions, data)
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Writer(),
                      dossiers=demo_sources(desk), assessments=2, reviews=1)
-    assert not result['messages'] and not result['evidence']
-    assert list(result['skipped'].values()) == [['unsupported_number']]
+    assert result['posts'][0]['headline'] == 'Warhammer 40,000'
 
 
 def test_structured_navigation_not_another_article():
@@ -1341,8 +1328,13 @@ def test_saved_trial_without_prompt(tmp_path, monkeypatch, capsys, multi, fields
                                      '--key-dir', str(tmp_path)] + (['--multi'] if multi else []))
     run = Mock(return_value={'result': 'collection_only'})
     monkeypatch.setattr(worker, 'trial', run)
+    if multi and 'GEMINI_KEYS' not in fields:
+        with pytest.raises(SystemExit):
+            worker.main()
+        run.assert_not_called()
+        return
     worker.main()
-    expected = {field.split('_')[0].lower(): ['private'] for field in fields} if multi else {}
+    expected = {field.split('_')[0].lower(): ['private'] for field in fields if field != 'GROQ_KEYS'} if multi else {}
     run.assert_called_once_with(tmp_path.resolve(), key='', confirmed=expected)
     assert 'private' not in capsys.readouterr().out
 
@@ -1450,18 +1442,15 @@ def test_editorial_conflict_and_sensitive_claims(desk):
         def __call__(self, stage, prompt, data):
             if stage == 'assess':
                 return rate(data, 'games', prompt)
-            return dict(headline='Когда можно будет сыграть вдвоём?', claims={self.statement: {
-                i: ['contradicts' if 'отложен' in d['text'] else 'supports', d['text']]
-                for i, d in data['documents'].items()}})
+            assert 'Если версии расходятся' in prompt and 'не давай медицинских советов' in prompt.lower()
+            assert len(data['documents']) == 2
+            return dict(headline='Когда можно будет сыграть вдвоём?', body='У двух источников разные даты.')
     model = Reporter()
     def run():
         return paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
                              dossiers=docs, assessments=2, reviews=1)
     msg, = run()['messages']
-    assert 'Источники расходятся' in msg and 'отложен до осени' in msg and 'Контекст:' not in msg
-    model.statement = 'Препарат лечит бессонницу.'
-    pair[0]['text'] = model.statement
-    assert list(run()['skipped'].values()) == [['medical_evidence']]
+    assert 'У двух источников разные даты.' in msg and 'Источники:' in msg
 
 
 def test_five_single_source_stories_end_to_end(desk):
@@ -1476,11 +1465,11 @@ def test_five_single_source_stories_end_to_end(desk):
          'Порядок на столе. Пока только в README', 'По словам автора, Desk раскладывает файлы по папкам.'),
         ('github_new', 'github', 'https://github.com/demo/tea', 'demo/tea',
          'Чайник обзавёлся секретарём', 'Автор Tea обещает напоминание о заварке.'),
-        ('variety_film', 'humor', 'https://variety.com/example', 'Юмор: комикс недели',
-         'Совещание наконец отменили', 'В комиксе герои созвали встречу для отмены всех встреч.'),
+        ('variety_film', 'technology', 'https://variety.com/example', 'Смартфон получил календарь',
+         'Совещание наконец отменили', 'Календарь на смартфоне научился отменять встречи.'),
     ]
     for source, topic, url, title, headline, claim in items:
-        summary = 'Отдельная аннотация' if topic == 'humor' else ''
+        summary = 'Отдельная аннотация' if source == 'variety_film' else ''
         ref = store.record_publication(desk, dict(source_id=source, url=url, title=title, summary=summary,
                                       published_at=NOW.isoformat()), observed_at=NOW)
         with desk:
@@ -1489,7 +1478,7 @@ def test_five_single_source_stories_end_to_end(desk):
         meta = dict(article_markup=True, canonical=url, published_at=NOW.isoformat())
         if topic == 'github':
             meta.update(kind='github', author='demo', readme_sha='b'*40)
-        elif topic == 'humor':
+        elif source == 'variety_film':
             meta.update(author='Reporter', matched_article=dict(author='Reporter', title=title,
                                                                 date=NOW.isoformat(), url=url))
         else:
@@ -1507,13 +1496,13 @@ def test_five_single_source_stories_end_to_end(desk):
             if stage == 'batch':
                 return {k: rate(row, row['topic'], prompt) for k, row in data['entries'].items()}
             headline, claim = stories[data['documents']['1']['url']]
-            return dict(headline=headline, claims={claim: {'1': ['supports', claim]}})
+            return dict(headline=headline, body=claim, claims={claim: {'1': ['supports', claim]}})
     result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Sample(),
                            documents=documents, assessments=1, batch_size=5, reviews=5)
     assert result['stats']['included'] == 5 and result['stats']['reviews'] == 5
     text = '\n'.join(result['messages'])
-    assert 'Сообщает: Игромания.' in text and text.count('проект не тестировала') == 2
-    assert 'Независимого подтверждения пока нет' in text
+    assert text.count('Источник: https://') == 5
+    assert 'Независимого подтверждения' not in text and 'проект не тестировала' not in text
     class Partial(Sample):
         def __call__(self, stage, prompt, data):
             if stage == 'review' and data['documents']['1']['url'].endswith('/desk'):
@@ -1538,3 +1527,681 @@ async def test_optional_lookup_failure_keeps_original_and_rejects_unknown_tool(d
     assert list(pages) == [ref]
     group['reports'][0]['tags'] = ['web:private']
     assert 'private' not in str(worker.search_plan(desk, [group], pages, 1))
+
+
+@pytest.mark.asyncio
+async def test_provider_limits_preserve_meter_and_pause_search_across_runs(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from handlers import search_api
+    from news_prototype import editorial_preview as preview, editorial_store as store
+    limits = store.PROVIDER_LIMITS
+    for _ in range(15):
+        assert store.reserve_usage(desk, 'editorial:groq', limits=limits, units=100000)
+    assert not store.reserve_usage(desk, 'editorial:gemini', limits={}, units=1)
+    assert not store.reserve_usage(desk, 'editorial:gemini', limits={86400: (14, 500000)}, units=1)
+    assert store.reserve_usage(desk, 'editorial:gemini', limits=limits, units=1)
+    for _ in range(3):
+        assert store.reserve_usage(desk, 'editorial:tavily', limits=limits, units=1)
+    error = search_api.SearchProviderError('HTTP 429', status=429, headers={'Retry-After': '7200'})
+    tavily, fire = AsyncMock(side_effect=error), AsyncMock(side_effect=[[], error])
+    monkeypatch.setattr(search_api, 'fetch_tavily', tavily)
+    monkeypatch.setattr(search_api, 'fetch_firecrawl', fire)
+    for _ in range(3):
+        search = dict(key='private', paused=False, tavily=0, firecrawl=0)
+        assert await preview.discover_evidence(desk, 'тема', limits=limits, search=search) == []
+    assert tavily.await_count == 1 and fire.await_count == 2
+    assert set(search['resume_at']) == {'tavily', 'firecrawl'}
+    assert min(search['resume_at'].values()) > preview.time.time() + 7100
+    assert desk.execute('SELECT count(*) FROM quota_reservations').fetchone()[0] == 22
+
+
+def test_account_pause_reorder_and_recovery(desk, monkeypatch):
+    from key_rotation import Rotation
+    from news_prototype import editorial_preview as preview, editorial_store
+    from unittest.mock import Mock
+    import requests
+    sleeps = []
+    monkeypatch.setattr(preview.time, "sleep", sleeps.append)
+    now = [1800000000]
+    monkeypatch.setattr(preview.time, 'time', lambda: now[0])
+    limited = Mock(status_code=429, headers={'Retry-After': '120'})
+    limited.json.return_value = {'error': {'message': 'Rate limit reached in organization abc'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = dict(choices=[dict(finish_reason='stop', message=dict(content='{}'))])
+    post = Mock(side_effect=[limited, ok, ok, ok, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+
+    def client(keys):
+        return preview.FreeModel(desk, key=Rotation(keys), model=preview.DIRECT['groq'],
+            provider='groq', confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+
+    client(['first', 'second'])('batch', '', {})
+    model = client(['second', 'first'])
+    model('batch', '', {})
+    model('batch', '', {})
+    now[0] += 122
+    model('batch', '', {})
+    assert [c.kwargs['headers']['Authorization'] for c in post.call_args_list] == [
+        'Bearer first', 'Bearer second', 'Bearer second', 'Bearer second', 'Bearer first']
+    assert len(sleeps) == 1 and 2 <= sleeps[0] <= 3.5
+    assert 'first' not in desk.execute('SELECT scope FROM provider_pauses').fetchone()[0]
+
+
+@pytest.mark.parametrize('code', ['json_validate_failed', 'unknown'])
+def test_review_fallback_keeps_same_story(desk, monkeypatch, code):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    bad = Mock(status_code=400)
+    bad.json.return_value = {'error': {'code': code, 'message': 'private'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = dict(choices=[dict(finish_reason='stop', message=dict(content='{"ok":true}'))])
+    post = Mock(side_effect=[Mock(status_code=503), bad, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    clients = {name: p.FreeModel(desk, key='secret', model=model, provider=name, confirmed=True,
+               limits=editorial_store.PROVIDER_LIMITS) for name, model in dict(p.DIRECT, openrouter='test/a:free').items()}
+    meter = []
+    for client in clients.values():
+        client.meter = meter
+    assert p.ProviderRoutes(clients)('review', 'JSON', {'story': 1}) == {'ok': True}
+    assert [m['provider'] for m in meter] == ['gemini', 'groq', 'openrouter' if code == 'unknown' else 'groq']
+    assert 'response_format' not in post.call_args_list[-1].kwargs['json']
+    assert 'private' not in str(meter)
+
+
+def test_gemini_outage_cooldown(desk, monkeypatch):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    post = Mock(return_value=Mock(status_code=503, headers={}))
+    monkeypatch.setattr(requests.Session, 'post', post)
+    client = p.FreeModel(desk, key='secret', model=p.DIRECT['gemini'], provider='gemini',
+                         confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    for error in (p.RouteUnavailable, p.ProviderPaused):
+        with pytest.raises(error):
+            client('review', 'JSON', {})
+    assert post.call_count == 1
+    assert desk.execute("SELECT resume_at FROM provider_pauses WHERE scope='model:gemini-3.5-flash-lite'").fetchone()[0] >= p.time.time() + 59
+
+
+@pytest.mark.parametrize('attempts,headers,expected', [(3, {}, 2), (1, {}, 1), (3, {'Retry-After': '180'}, 1)])
+def test_gemini_retries_same_story_before_groq(desk, monkeypatch, attempts, headers, expected):
+    from news_prototype import editorial_preview as p, editorial_store
+    from key_rotation import Rotation
+    from unittest.mock import Mock
+    import requests
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
+    post = Mock(side_effect=[Mock(status_code=503, headers=headers), ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    sleeps = []
+    monkeypatch.setattr(p.time, 'sleep', sleeps.append)
+    monkeypatch.setattr(p.time, 'monotonic', lambda: 10)
+    cfg = dict(model='gemini-3.1-flash-lite', attempts=attempts, retry_min_ms=3000, retry_max_ms=3000)
+    client = p.FreeModel(desk, key=Rotation(['a', 'b', 'c']), model=cfg['model'], gemini=cfg,
+                         provider='gemini', confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    backup = Mock(stopped=False, model='backup', return_value={'fallback': True})
+    result = p.ProviderRoutes({'gemini': client, 'groq': backup})('review', 'JSON', {'story': 1})
+    assert post.call_count == expected
+    if expected == 2:
+        assert result == {'ok': True} and sleeps == [3] and not backup.called
+        assert [c.kwargs['headers']['x-goog-api-key'] for c in post.call_args_list] == ['a', 'b']
+        assert post.call_args_list[0].kwargs['json'] == post.call_args_list[1].kwargs['json']
+    else:
+        assert result == {'fallback': True} and not sleeps
+
+
+@pytest.mark.parametrize('bad', [{'model': 'other'}, {'attempts': True}, {'retry_max_ms': 1}, {'unknown': 2}])
+def test_gemini_config_rejects_invalid_settings(bad):
+    from news_prototype.editorial_preview import gemini_settings
+    with pytest.raises(ValueError):
+        gemini_settings(bad)
+
+
+def test_flash_review_then_lite_on_outage(desk, monkeypatch):
+    from news_prototype import editorial_preview as p, editorial_store
+    from unittest.mock import Mock
+    import requests
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'modelVersion': 'gemini-3.5-flash-lite', 'candidates': [
+        {'finishReason': 'STOP', 'content': {'parts': [{'text': '{"ok":true}'}]}}]}
+    post = Mock(side_effect=[Mock(status_code=503, headers={}), ok, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    meter, clients = [], {}
+    for name, model in [('flash', p.FLASH), ('gemini', p.DIRECT['gemini'])]:
+        clients[name] = p.FreeModel(desk, key='fixture', model=model, provider='gemini', confirmed=True,
+            limits=editorial_store.PROVIDER_LIMITS, gemini={'interval_ms': 0})
+        clients[name].meter = meter
+    routes = p.ProviderRoutes(clients)
+    for _ in range(2):
+        assert routes('review', 'JSON', {}) == {'ok': True}
+    assert [m['model'] for m in meter] == [p.FLASH, p.DIRECT['gemini'], p.DIRECT['gemini']]
+    assert meter[-1]['model_version'] == p.DIRECT['gemini']
+
+
+@pytest.mark.parametrize('tone,marker', [('1', 'Живая насмешка'), ('2', 'Будь язвительнее'), ('3', 'Дерзкая сатира')])
+def test_author_voice_and_long_article(desk, tone, marker):
+    from news_prototype.editorial_preview import preview
+    class Columnist(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            result = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                assert marker in instructions and 'во всей статье' in instructions
+                assert "без приветствия, обращения к читателям или приглашения выпить" in instructions
+                result['body'] = 'Вдвоём веселее. ' * 150 + '\nИграть будем или инструкцию дочитаем?'
+            return result
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', tone=tone,
+                     model=Columnist(), dossiers=demo_sources(desk), assessments=2, reviews=1)
+    message, = result['messages']
+    assert 'Играть будем' in message and 'В одной партии' not in message
+
+
+def test_flash_http_200_truncated_uses_lite(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as p, editorial_store
+    cut = Mock(status_code=200)
+    cut.json.return_value = {'usageMetadata': {'thoughtsTokenCount': 2399, 'totalTokenCount': 4297},
+                             'candidates': [{'finishReason': 'MAX_TOKENS'}]}
+    post = Mock(return_value=cut)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    flash = p.FreeModel(desk, key='fixture', model=p.FLASH, provider='gemini', confirmed=True,
+                        limits=editorial_store.PROVIDER_LIMITS)
+    flash.meter = []
+    lite = Mock(stopped=False, last_response=None, model=p.DIRECT['gemini'], return_value={'ok': True})
+    routes = p.ProviderRoutes({'flash': flash, 'gemini': lite})
+    assert routes('review', 'JSON', {}) == {'ok': True}
+    config = post.call_args.kwargs['json']['generationConfig']
+    assert config['thinkingConfig']['thinkingLevel'] == 'MINIMAL' and config['maxOutputTokens'] == 4096
+    assert flash.meter[0]['finish_reason'] == 'MAX_TOKENS' and flash.meter[0]['thinking_tokens'] == 2399
+    lite.assert_called_once_with('review', 'JSON', {})
+
+
+def test_resilient_assessment_keeps_indexes_and_next_batch(desk):
+    from news_prototype.editorial_selection import shortlist
+    for i in range(10):
+        publish(desk, str(i), 'Видеоигра Маяк ' + str(i))
+    batches = []
+    def evaluate(entries):
+        batches.append(entries)
+        results = [rate(*entry) for entry in entries]
+        if len(batches) == 1:
+            results[2]['identity'] = ['bad']
+        return results
+    _, stats = shortlist(desk, now=NOW, model='test', evaluate=evaluate, budget=2, batch_size=5, resilient=True)
+    assert stats['validated'] == 9 and stats['invalid_identity'] == 1
+    assert not desk.execute('SELECT 1 FROM assessments WHERE revision=?', (batches[0][2][0]['revision'],)).fetchone()
+
+
+@pytest.mark.asyncio
+async def test_channel_preview_no_delivery(desk, tmp_path, monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_channel as ch, editorial_preview as p, news_image_fetch
+    from news_prototype.article_fetch import ArticleError
+    paper = p.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                      dossiers=demo_sources(desk), assessments=2, reviews=1)
+    post, = paper['posts']
+    assert post['story'] in paper['messages'][0]
+    posts = [dict(post, id=i+1, topic=t) for i, t in enumerate(p.SECTIONS)]
+    posts[0]['story'] = 'Заголовок\n<script> ' + 'я' * 1500 + '\nИсточник: https://example.org/'
+    cfg = ch.settings(tmp_path) | {'jitter': 0}
+    pages = {post['refs'][0]: {'media': {'kind': 'photo', 'url': 'https://example.org/img'}}}
+    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(side_effect=ArticleError('нет')))
+    summary = await ch.render(tmp_path, posts, pages, NOW.replace(hour=6), cfg, lambda: False)
+    assert summary['none'] == 5 and not summary['drafts']
+    html = (tmp_path / 'channel.html').read_text()
+    assert '<script>' not in html and '&lt;script&gt;' in html and html.count('<article ') == 5
+    plan = json.loads((tmp_path / 'channel-plan.json').read_text())
+    assert plan['dry_run'] and [i['minute'] for i in plan['items']] == [420, 480, 481, 541, 601, 661, 1230]
+    blocks = plan['items'][0]['rich_message']['blocks']
+    assert blocks[1]['type'] == 'paragraph' and len(blocks[1]['text']) > 1024
+    assert all(i['minute'] is None for i in ch.schedule(posts, NOW.replace(hour=23), cfg))
+    assert await ch.picture(post, pages, 'original') == ('', 'none')
+    jpeg = sample_jpeg()
+    monkeypatch.setattr(news_image_fetch, 'fetch_thumbnail', AsyncMock(return_value=jpeg))
+    assert await ch.picture(post, pages, 'auto') == (jpeg, 'original')
+    (tmp_path / 'channel.json').write_text('{"spacing":0}')
+    with pytest.raises(ValueError):
+        ch.settings(tmp_path)
+
+
+def test_channel_gemini_network_next_key(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from key_rotation import Rotation
+    from news_prototype import editorial_preview as p, editorial_store
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': '{}'}]}}]}
+    post = Mock(side_effect=[requests.ConnectTimeout('secret'), ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    monkeypatch.setattr(p.time, 'sleep', lambda _: None)
+    client = p.FreeModel(desk, key=Rotation(['a', 'b']), model=p.FLASH, provider='gemini',
+                         confirmed=True, limits=editorial_store.PROVIDER_LIMITS)
+    client.meter = []
+    assert client('review', 'JSON', {}) == {}
+    assert [s['key_number'] for s in client.meter] == [1, 2]
+    assert client.meter[0]['reason'] == 'connect_timeout' and 'secret' not in str(client.meter)
+
+
+def test_channel_reuse_only_intact_same_revision(desk):
+    from news_prototype import editorial_worker as w
+    ref = publish(desk, 'lost', 'Новый процессор')
+    page = dict(desk.execute('SELECT url, published_at FROM publications WHERE revision=?', (ref,)).fetchone())
+    page.update(flags=[], text='Оригинал')
+    page['digest'] = w._digest(page)
+    for text in ('Оригинал', 'Подмена'):
+        pages = {ref: {'error': 'unavailable'}}
+        w.local_evidence(desk, [], pages, NOW, {}, {ref: page | dict(text=text)})
+        assert ('error' not in pages[ref]) == (text == 'Оригинал')
+
+
+def test_story_free_text_preserves_technical_safety(desk):
+    from news_prototype import editorial_preview as p
+    class Writer(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            if stage == 'review':
+                assert not data['documents']['1']['text'].startswith('[1] ')
+                return dict(headline='Заголовок', body='Ссылка https://example.org')
+            return super().__call__(stage, instructions, data)
+    result = p.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Writer(),
+                       dossiers=demo_sources(desk), assessments=2, reviews=1)
+    assert list(result['skipped'].values()) == [['invalid_prose']]
+
+
+def test_groq_retries_same_batch_on_400(desk, monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    from news_prototype import editorial_preview as p, editorial_store
+    bad = Mock(status_code=400)
+    bad.json.return_value = {'error': {'code': 'json_validate_failed'}}
+    ok = Mock(status_code=200)
+    ok.json.return_value = {'choices': [{'finish_reason': 'stop', 'message': {'content': '{}'}}]}
+    post = Mock(side_effect=[bad, ok])
+    monkeypatch.setattr(requests.Session, 'post', post)
+    model = p.FreeModel(desk, key='fixture', provider='groq', confirmed=True,
+                        model=p.DIRECT['groq'], limits=editorial_store.PROVIDER_LIMITS)
+    assert model('batch', 'JSON', {'entries': {'1': {}}}) == {}
+    first, second = [c.kwargs['json'] for c in post.call_args_list]
+    assert first['messages'] == second['messages'] and 'response_format' not in second and not model.stopped
+
+
+def test_search_without_jsonld_still_requires_full_matching_article(desk):
+    from news_prototype import editorial_store as store, editorial_worker as w
+    src = publish(desk, 'game', 'Видеоигра вышла')
+    url = 'https://press.example/article'
+    ref = store.record_publication(desk, dict(source_id='extra_search', title='Игра', url=url,
+                                   published_at=NOW.isoformat()), observed_at=NOW)
+    meta = dict(author='Desk', canonical=url, published_at=NOW.isoformat(), article_markup=True)
+    page = dict(url=url, requested=url, resolved=url, declared=url, related=[src],
+                text='Подробности о выходе новой игры. ' * 12, published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=meta, flags=['verify_search_hit'])
+    def check():
+        page['digest'] = w._digest(page)
+        return w.automatic_decisions(desk, {src: {}, ref: page}, {})
+    assert check()[ref]['primary'] is False
+    meta['has_structured'] = True
+    assert not check()
+    meta['has_structured'] = False
+    page['text'] += 'Читать далее'
+    assert not check()
+
+
+@pytest.mark.parametrize('failure', ['ok', 'reject', 'timeout'])
+def test_manual_channel_delivery(tmp_path, failure):
+    import json
+    import sqlite3
+    from news_prototype import editorial_publish as pub, editorial_channel as ch
+    db = sqlite3.connect(':memory:')
+    post = dict(headline='Кот', story='Кот\n' + 'я' * 1500 + '\nАвтор пишет: https://t.me/example/12')
+    item = dict(event='cat', id=1, topic='science', draft=True, image='art', attachments={'photo1': sample_jpeg()},
+                rich_message=dict(blocks=ch.rich_blocks(post, 'photo1')))
+    (tmp_path / 'channel-plan.json').write_text(json.dumps(dict(day='test', dry_run=True, items=[item, {'index': []}])))
+    sends = []
+    def call(method, data, files=None):
+        if method == 'getMe':
+            return dict(id=1, username='example')
+        if method == 'getChat':
+            assert data['chat_id'] == '@alcocoola'
+            return dict(id=-1001, type='channel', username='alcocoola')
+        if method == 'getChatMember':
+            return dict(status='administrator', can_post_messages=True)
+        assert method == 'sendRichMessage' and data['chat_id'] == -1001 and data['disable_notification'] == 'true'
+        blocks = json.loads(data['rich_message'])['blocks']
+        assert blocks[0]['text'] == {'type': 'bold', 'text': 'Кот'}
+        assert blocks[1]['photo']['media'] == 'attach://image' and files['image'][1][:2] == b'\xff\xd8'
+        assert blocks[-1]['text'] == '#Наука' and blocks[-2]['text']['type'] == 'url'
+        assert blocks[-2]["text"]["text"] == "Источник"
+        sends.append(method)
+        if failure == 'timeout':
+            raise TimeoutError
+        if failure == 'reject':
+            raise pub.Rejected(400)
+        return dict(chat={'id': -1001}, message_id=44)
+    cid = pub.bind(db, call)
+    pub.publish(tmp_path, db, call, cid, lambda n: False)
+    assert not sends
+    if failure == 'ok':
+        pub.publish(tmp_path, db, call, cid, bool)
+    else:
+        with pytest.raises(TimeoutError if failure == 'timeout' else pub.Rejected):
+            pub.publish(tmp_path, db, call, cid, bool)
+    failure_before, failure = failure, 'ok'
+    pub.publish(tmp_path, db, call, cid, bool)
+    assert len(sends) == (2 if failure_before == 'reject' else 1)
+
+
+def test_channel_mobile_layout():
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    from news_prototype.editorial_layout import html_body, fit_photo, paragraphs
+    line = ('В Steam началась распродажа интересных игр. ' * 12).strip()
+    assert ' '.join(paragraphs([line])) == line
+    html = html_body([line, 'Редакция тоже купила <игру>.'])
+    assert html.count('<p>') >= 3 and html.count('<strong>Steam</strong>') == 1
+    assert '<em>Редакция тоже купила &lt;игру&gt;.</em>' in html
+    raw = BytesIO()
+    Image.new('RGB', (120, 240), 'white').save(raw, format='JPEG')
+    fitted = fit_photo(base64.b64encode(raw.getvalue()))
+    with Image.open(BytesIO(base64.b64decode(fitted))) as img:
+        assert img.size == (240, 240) and img.getpixel((120, 239))[0] > 240
+
+
+def sample_jpeg():
+    from news_prototype.editorial_art import AVATAR, make_thumbnail
+    return make_thumbnail(AVATAR.read_bytes())
+
+
+def test_trial_settings_migrate(tmp_path, monkeypatch, capsys):
+    from news_prototype import editorial_env as env
+    config = tmp_path / 'config'
+    config.mkdir(mode=0o700)
+    old = config / 'editorial.json'
+    old.write_text('{"GROQ_KEYS":"secret1,secret2"}')
+    old.chmod(0o600)
+    responses = iter(['', '', '', '', '123', 'a'*32, 'secret3'])
+    monkeypatch.setattr(env.getpass, 'getpass', lambda _: next(responses))
+    env.setup(tmp_path)
+    assert env.read(tmp_path)['GROQ_KEYS'] == 'secret1,secret2'
+    assert 'NEWS_ART' not in env.read(tmp_path)
+    assert env.accounts(env.read(tmp_path)) == [('a'*32, 'secret3')]
+    assert 'secret' not in capsys.readouterr().out
+    (tmp_path / '.env').chmod(0o644)
+    with pytest.raises(ValueError):
+        env.read(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_artist_budget_and_cache(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_art as art
+    tmp_path = tmp_path / "state"
+    monkeypatch.setenv('NEWS_ART_ROOT', str(tmp_path))
+    fetch = AsyncMock(return_value=art.AVATAR.read_bytes())
+    monkeypatch.setattr(art.image_providers, 'fetch_cloudflare', fetch)
+    monkeypatch.setattr(art, 'read', lambda _: dict(CLOUDFLARE_ACCOUNT_ID='a'*32 + ',' + 'b'*32,
+                                                  CLOUDFLARE_AI_TOKEN='first,second'))
+    artist = art.Artist(tmp_path)
+    post = dict(event='test', scene='A penguin emerges from a smartphone.')
+    jpeg = await artist.draw(post)
+    assert jpeg and await art.Artist(tmp_path).draw(post) == jpeg
+    for i in range(8):
+        assert await artist.draw(dict(post, event=str(i)))
+    assert not await artist.draw(dict(post, event='last'))
+    assert fetch.await_count == 9
+    assert [c.kwargs['credentials'][1] for c in fetch.await_args_list[:3]] == ['first', 'second', 'first']
+
+
+def test_owner_preview_isolated(tmp_path, monkeypatch):
+    import json
+    from news_prototype import editorial_publish as pub, editorial_channel as ch
+    root = tmp_path / 'state'
+    root.mkdir()
+    path = tmp_path / '.env'
+    path.write_text('NEWS_OWNER_ID=123\nTELEGRAM_TOKEN=123:' + 'x'*24 + '\n')
+    path.chmod(0o600)
+    post = dict(headline='Кот', story='Кот\nТекст\nИсточник: https://t.me/example/12')
+    item = dict(event='cat', id=1, topic='science', image='none', rich_message=dict(blocks=ch.rich_blocks(post, None)))
+    (root / 'channel-plan.json').write_text(json.dumps(dict(day='test', dry_run=True, items=[item])))
+    calls = []
+    def call(method, data, files=None):
+        assert data['chat_id'] == 123
+        calls.append(method)
+        chat = dict(id=123, type='private')
+        return chat if method == 'getChat' else dict(message_id=1, chat=chat)
+    monkeypatch.setattr(pub, 'telegram', lambda *_: call)
+    monkeypatch.setattr(pub.sys, 'argv', ['news', str(root), 'preview'])
+    pub.main()
+    assert calls == ['getChat', 'sendRichMessage']
+    assert not (root / 'channel-delivery.db').exists()
+
+
+def test_channel_memory_before_writing(desk, tmp_path):
+    import sqlite3
+    from news_prototype import editorial_preview as p, editorial_worker as w
+    options = dict(now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                   dossiers=demo_sources(desk), assessments=2, reviews=1)
+    post, = p.preview(desk, 123, **options)['posts']
+    with sqlite3.connect(tmp_path / 'channel-delivery.db') as journal:
+        journal.execute('CREATE TABLE posts(event TEXT PRIMARY KEY,status TEXT,message INTEGER)')
+        journal.executemany('INSERT INTO posts VALUES (?,?,?)', [(post['event'], 'sent', 3),
+                            ('uncertain', 'unknown', None), ('retry', 'rejected', None)])
+    blocked, history = w.channel_memory(tmp_path)
+    assert blocked == {post['event'], 'uncertain'} and not history
+    paper = p.preview(desk, 123, blocked=blocked, **options)
+    assert not paper['posts'] and paper['stats']['channel_skipped'] == 1
+
+
+def test_alkokula_brief():
+    from news_prototype.alkokula_style import question
+    assert 'участники' in question('games', 'ModDB: лучшие модификации')
+    assert 'называется' in question('github', 'Image resizer')
+    assert 'подтверждено' in question('technology', 'Утечка в тестовой среде')
+
+
+@pytest.mark.asyncio
+async def test_intake_exact_card_to_dossier(desk, monkeypatch):
+    from collections import Counter
+    from news_prototype import editorial_worker as w, editorial_intake as intake, telegram_post
+    source = 'https://t.me/stopgamenews/42'
+    full = 'https://stopgame.ru/newsdata/321/moddb'
+    card = f'''<div class="tgme_widget_message" data-post="stopgamenews/42">
+        <div class="tgme_widget_message_text js-message_text">Лучшие модификации ModDB. Пользователи и редакция выбрали победителей по результатам голосования.
+        <a href="{full}?utm_source=telegram">Подробнее</a>
+        <div class="tgme_widget_message_reply"><a href="https://stopgame.ru/newsdata/666">reply</a></div></div></div>'''
+    links = []
+    title, text, _ = telegram_post.extract_post_info(card.encode(), 'stopgamenews/42', links=links)
+    assert links == [full + '?utm_source=telegram']
+    ref = w.editorial_store.record_publication(desk, dict(source_id='stopgame', title=text[:40],
+        url=source, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=source, resolved=source, declared=source, text=text, flags=[],
+                published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=dict(kind='telegram', author='stopgamenews', article_links=links))
+    page['digest'] = w._digest(page)
+    pages = {ref: page}
+    async def fetch(url, *, for_review, redirects):
+        assert url == full and for_review and not redirects
+        return dict(title='Лучшие модификации ModDB', summary='Игроки выбрали модификацию Маяк. ' * 10,
+                    resolved_url=url, metadata=dict(author='Автор', published_at=NOW.isoformat(),
+                    canonical=url, article_markup=True))
+    monkeypatch.setattr(intake.article_fetch, 'fetch_article', fetch)
+    counts = Counter()
+    await intake.follow(pages, w.automatic_decisions(desk, pages, {}), NOW, lambda: False, counts,
+                        lambda hit, r: w.register_hit(desk, pages, NOW, hit, [r], set()))
+    accepted = w.automatic_decisions(desk, pages, {})
+    assert len(accepted) == 2 and counts['direct_attempts'] == 1
+    groups = [dict(topic='games', reports=[dict(revision=ref, missing='Победители')])]
+    assert not w.needs_search(desk, groups, pages, {}, counts)
+    assert len(w.linked_dossiers(groups, pages, w.reviewed_documents(pages, accepted))[ref]) == 2
+    groups[0]['event_id'] = 'test-stopgame'
+    class Editor:
+        model = 'fixture'
+        def __call__(self, stage, prompt, data):
+            number = next(n for n, d in data['documents'].items() if d['url'] == full)
+            return dict(headline='ModDB', body='Игроки выбрали модификацию Маяк.',
+                        claims={'ModDB winner': {number: ['supports', 1]}})
+    docs = w.reviewed_documents(pages, accepted)
+    result = w.editorial_preview.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Editor(),
+        prepared=groups, documents=docs, dossiers=w.linked_dossiers(groups, pages, docs), reviews=1)
+    assert result['posts'][0]['urls'] == [full]
+    assert result['review_trace']['test-stopgame']['writer'] == 'fixture'
+    for bad in ['https://stopgame.ru.evil.org/newsdata/123', 'https://127.0.0.1/',
+                'https://stopgame.ru/download/setup', 'https://stopgame.ru/newsdata/1?token=secret']:
+        page['metadata']['article_links'] = [bad]
+        assert not list(intake.links(page))
+
+
+def test_project_distribution_rejected_before_writer(desk):
+    from news_prototype import editorial_worker as w
+    url = 'https://github.com/demo/project'
+    ref = w.editorial_store.record_publication(desk, dict(source_id='github_new', title='demo/project',
+        url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=url, flags=[], published_at=NOW.isoformat(timespec='microseconds'),
+                metadata=dict(kind='github', author='demo', readme_sha='a'*40),
+                text='Unsigned Windows app. ' * 12)
+    page['digest'] = w._digest(page)
+    assert ref in w.automatic_decisions(desk, {ref: page}, {})
+    page['text'] += '<a href="https://&#x65;xample.org/">download</a> P&#97;ss&zwnj;word for archive: ...'
+    page['digest'] = w._digest(page)
+    reasons = {}
+    assert not w.automatic_decisions(desk, {ref: page}, {}, reasons=reasons)
+    assert reasons[ref] == 'suspicious_distribution'
+
+
+def test_individual_question_and_safe_search(desk):
+    from news_prototype import editorial_worker as w, editorial_selection as selection
+    ref = publish(desk, 'game', 'Видеоигра Steamgrator для Nintendo')
+    result = selection._assessment(dict(score=9, confidence=.9, tags=[], summary='Новинка для игроков',
+        reason='Запуск игр', question='Что работает на консоли?', missing='Совместимость',
+        search_query='Steamgrator Nintendo'))
+    assert result['question'] == 'Что работает на консоли?'
+    group = dict(topic='games', reports=[dict(result, revision=ref)])
+    assert list(w.search_plan(desk, [group], {ref: {}}, 1)) == ['Steamgrator Nintendo']
+    group['reports'][0]['search_query'] = 'Steamgrator secret'
+    assert 'secret' not in str(w.search_plan(desk, [group], {ref: {}}, 1))
+
+
+def test_hourly_confirmed_queue(tmp_path):
+    import json
+    from news_prototype import editorial_hourly as q
+    now = datetime(2026, 12, 30, 6, 45, tzinfo=q.ZONE)
+    plan = dict(day='2026-12-30', dry_run=True, items=[dict(event='a', draft=False), dict(index=[]),
+                dict(event='b', draft=False), dict(event='c', draft=True)])
+    q.write_json(tmp_path / 'channel.json', {'jitter': 0})
+    data = q.build(tmp_path, plan, now, lambda i: (i['event'], None, None))
+    assert len(data['slots']) == 2
+    assert not q.due(tmp_path, now.timestamp())
+    q.write_json(tmp_path / 'hourly.json', data)
+    first, second = [s['due'] for s in data['slots']]
+    assert second-first == 3600 and not q.due(tmp_path, first-1)
+    q.write_json(tmp_path / 'channel-plan.json', {})
+    pause = tmp_path / 'PAUSE'
+    pause.touch()
+    assert not q.due(tmp_path, first)
+    pause.unlink()
+    sent = []
+    q.dispatch(tmp_path, *q.due(tmp_path, second), lambda p: sent.append(p) or 1, lambda: second)
+    assert sent[0]['items'] == [plan['items'][0]]
+    assert not q.due(tmp_path, second + 3599)
+    with pytest.raises(TimeoutError):
+        q.dispatch(tmp_path, *q.due(tmp_path, second+3600), lambda p: (_ for _ in ()).throw(TimeoutError()), lambda: second+3600)
+    with pytest.raises(SystemExit):
+        q.due(tmp_path, second+3601)
+    assert not q.due(tmp_path, data['stop'])
+    q.manage(tmp_path, 'cancel', None)
+    assert not q.due(tmp_path, second+3602)
+
+
+def test_known_feed_uses_dated_registry_without_personal_byline(desk):
+    from news_prototype import editorial_worker as w
+    url = 'https://www.sciencedaily.com/releases/test.htm'
+    title = 'Apollo samples explain ancient oceans'
+    ref = w.editorial_store.record_publication(desk, dict(source_id='sciencedaily', title=title,
+        url=url, published_at=NOW.isoformat()), observed_at=NOW)
+    page = dict(url=url, resolved=url, declared=url, text=(title + ' details.\n') * 26,
+                published_at=NOW.isoformat(timespec='microseconds'), metadata={},
+                flags=['check_date', 'check_author', 'check_extraction'])
+    def check():
+        page['digest'] = w._digest(page)
+        return w.automatic_decisions(desk, {ref: page}, {})
+    assert check()[ref]['primary'] is False
+    page['metadata']['restricted'] = True
+    assert not check()
+    page['metadata'].clear()
+    page['resolved'] = 'https://example.org/'
+    assert not check()
+
+
+def test_rdf_news_and_metaphor():
+    from news_prototype import news_sources, editorial_selection
+    xml = f'''<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"><item><title>Science news</title><link>https://www.nature.com/news/42</link>
+    <dc:date>{NOW.isoformat()}</dc:date></item></rdf:RDF>'''
+    assert news_sources.parse_feed(xml.encode(), 'nature', now=NOW, since=NOW, feeds={'nature': ('Nature','')})
+    assert not editorial_selection.medical_claim('Лекарство от багов и профилактика сбоев')
+    assert editorial_selection.medical_claim('Лекарство от багов и препарат от гриппа')
+
+
+def test_paper_jitter_and_punctuation(tmp_path):
+    from news_prototype import editorial_channel as channel, editorial_publish as pub
+    import json
+    cfg = channel.settings(tmp_path)
+    gaps = [channel.interval(cfg, '2026-12-30', str(i)) for i in range(40)]
+    assert 50 <= min(gaps) < 60 < max(gaps) <= 70
+    assert gaps == [channel.interval(cfg, '2026-12-30', str(i)) for i in range(40)]
+    post = dict(headline='Нора — робот', story='Нора — робот\nТест – текст.\nИсточник: https://t.me/example/12')
+    title, rich, _ = pub.prepare(dict(topic='science', rich_message=dict(blocks=channel.rich_blocks(post, None))))
+    assert title == 'Нора - робот' and 'Тест - текст' in rich
+    assert json.loads(rich)['blocks'][-2]['text']['url'] == 'https://t.me/example/12'
+
+
+def test_post_source_uses_actual_channel(desk):
+    from news_prototype.editorial_preview import preview
+    docs = next(iter(demo_sources(desk).values()))
+    ref = next(iter(docs))
+    source = 'https://t.me/ulta_games/42'
+    docs[ref].update(channel_report=True, primary=False, origin=source)
+    result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                     assessments=2, reviews=1, documents={ref: docs[ref]})
+    assert result['posts'][0]['urls'] == [source]
+    assert 'Источник: ' + source in result['messages'][0]
+
+
+def test_automatic_story_minimal_contract(desk):
+    from news_prototype import editorial_preview as paper
+    from unittest.mock import Mock
+    docs = next(iter(demo_sources(desk).values()))
+    selected = dict(score=8, section='games', tags=['games'], reason='Можно сыграть вместе', summary='Появился кооператив')
+    model = Mock(model='fixture', writer='fixture', stopped=False, side_effect=[
+        {'1': selected, '2': selected}, dict(headline='Маяк на двоих', body='Теперь играть можно вдвоём.')])
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                           assessments=1, batch_size=5, reviews=1, documents=docs)
+    assert result['posts'][0]['headline'] == 'Маяк на двоих'
+    assert 'claims' not in model.call_args.args[1]
+    assert 'Источник: https://' in result['messages'][0]
+
+
+def test_ready_queue_stops_writer_not_editor(desk):
+    from news_prototype import editorial_preview as paper
+    from unittest.mock import Mock
+    docs = next(iter(demo_sources(desk).values()))
+    selected = dict(score=8, section='games', tags=['games'], reason='Можно сыграть вместе', summary='Появился кооператив')
+    model = Mock(model='fixture', writer='fixture', stopped=False, side_effect=[
+        {'1': selected, '2': selected}, dict(headline='Маяк', body='Можно играть вдвоём.')])
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                           assessments=1, batch_size=5, reviews=15, ready_limit=1, documents=docs)
+    assert result['stats']['validated'] == 2 and result['stats']['reviews'] == 1
+    assert list(result['skipped'].values()) == [['reserve_full']]
+
+
+def test_shortlist_reuses_minimal_assessment_without_confidence(desk):
+    from news_prototype.editorial_selection import shortlist
+    publish(desk, 'one', 'Вышла видеоигра')
+    def evaluate(*args):
+        return dict(score=9, section='games', tags=['games'], reason='Релиз', summary='Вышла игра')
+    options = dict(now=NOW, model='fixture', evaluate=evaluate)
+    first, _ = shortlist(desk, **options, budget=1)
+    again, stats = shortlist(desk, **options, budget=0)
+    assert first and again == first
+    assert stats['cached'] == 1 and not stats['attempts']

@@ -160,9 +160,9 @@ async def _cloudflare_http_error(response):
     return _cloudflare_failure(response.status, payload)
 
 
-async def fetch_cloudflare(prompt):
-    account = os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip()
-    token = os.getenv('CLOUDFLARE_AI_TOKEN', '').strip()
+async def fetch_cloudflare(prompt, *, reference=None, credentials=None):
+    account, token = credentials if credentials is not None else (
+        os.getenv('CLOUDFLARE_ACCOUNT_ID', '').strip(), os.getenv('CLOUDFLARE_AI_TOKEN', '').strip())
     if not re.fullmatch(r'[0-9a-fA-F]{32}', account) or not token:
         raise ImageProviderError('not configured')
     form = aiohttp.FormData()
@@ -170,6 +170,12 @@ async def fetch_cloudflare(prompt):
     form.add_field('prompt', prompt, content_type='text/plain')
     form.add_field('width', '1024')
     form.add_field('height', '1024')
+    if reference is not None:
+        _validate_image(reference)
+        with Image.open(io.BytesIO(reference)) as ref:
+            if ref.format != "JPEG" or max(ref.size) >= 512:
+                raise ImageProviderError("invalid reference")
+        form.add_field("input_image_0", reference, filename="reference.jpg", content_type="image/jpeg")
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90)) as session:
             async with session.post(CLOUDFLARE_URL.format(account=account), data=form,

@@ -31,7 +31,11 @@ _DATE_ONLY_FORMATS = ('%d %b %Y', '%d %B %Y', '%b %d, %Y', '%B %d, %Y', '%d.%m.%
 
 
 class SearchProviderError(Exception):
-    pass
+    def __init__(self, message, *, status=None, headers=None):
+        super().__init__(message)
+        self.status = status
+        self.retry_headers = {k: v for k, v in (headers or {}).items()
+                              if k.lower() in ('retry-after', 'x-ratelimit-reset')}
 
 
 def keys_configured():
@@ -243,7 +247,8 @@ async def fetch_tavily(query, *, news, days, include_images=False, key=None):
         async with session.post(TAVILY_URL, json=payload,
                                 headers={'Authorization': f'Bearer {key}'}, allow_redirects=False) as response:
             if response.status != 200:
-                raise SearchProviderError(f'HTTP {response.status}')
+                raise SearchProviderError(f'HTTP {response.status}', status=response.status,
+                                          headers=getattr(response, 'headers', None))
             data = await response.json()
     if not isinstance(data, dict) or not isinstance(data.get('results'), list):
         raise SearchProviderError('invalid response')
@@ -264,7 +269,8 @@ async def fetch_firecrawl(query, *, news, days):
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(FIRECRAWL_URL, json=payload, allow_redirects=False) as response:
             if response.status != 200:
-                raise SearchProviderError(f'HTTP {response.status}')
+                raise SearchProviderError(f'HTTP {response.status}', status=response.status,
+                                          headers=getattr(response, 'headers', None))
             data = await response.json()
     if not isinstance(data, dict) or data.get('success') is not True or not isinstance(data.get('data'), dict):
         raise SearchProviderError('invalid response')

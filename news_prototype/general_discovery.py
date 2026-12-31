@@ -50,7 +50,7 @@ FEEDS = {
     'decrypt': (*news_sources.FEEDS['decrypt'], 'crypto'),
     'nasa': ('NASA', 'https://www.nasa.gov/news-release/feed/', 'space'),
     'sciencedaily': ('ScienceDaily', 'https://www.sciencedaily.com/rss/all.xml', 'science'),
-    'nature': ('Nature', 'https://www.nature.com/nature.rss', 'science'),
+    'nature': ('Nature', 'https://feeds.nature.com/nature/rss/current', 'science'),
     'quanta': ('Quanta Magazine', 'https://www.quantamagazine.org/feed/', 'science'),
     # International editorial sources across regions and topics, not a claim of
     # uptime, complete texts, independent verification, or permission for media.
@@ -66,7 +66,7 @@ FEEDS = {
     'polygon': ('Polygon: игры', 'https://www.polygon.com/rss/gaming/index.xml', 'games'),
     'guardian_animals': ('The Guardian: животные', 'https://www.theguardian.com/world/animals/rss', 'animals'),
     'mongabay': ('Mongabay', 'https://news.mongabay.com/feed/', 'nature'),
-    'space_com': ('Space.com', 'https://www.space.com/feeds/all', 'space'),
+    'space_com': ('Space.com', 'https://www.space.com/feeds.xml', 'space'),
     'variety_film': ('Variety: кино', 'https://variety.com/v/film/feed/', 'cinema'),
     'billboard_music': ('Billboard: музыка', 'https://www.billboard.com/c/music/feed/', 'culture'),
     'positive_news': ('Positive News', 'https://www.positive.news/feed/', 'general'),
@@ -120,7 +120,7 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None, cycl
     return await _collect_records(records, now=now, fetch=fetch, cycle=cycle)
 
 
-async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=None, errors=None):
+async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=None, errors=None, scout=None):
     """Only validated registry entries or the fixed legacy source list."""
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None or now.utcoffset() is None:
@@ -151,6 +151,10 @@ async def _collect_records(records, *, now, fetch=None, cycle=None, concurrency=
             async def read_source(source):
                 source_id, name = source['id'], source['name']
                 location = source['location']
+                if scout is not None:
+                    rows = await scout.read(source, lambda url: get(session, url), since, now)
+                    if rows is not None:
+                        return owner_discovery._clean_feed(rows, now)
                 if source['kind'] == 'github':
                     start = since.strftime('%Y-%m-%dT%H:%M:%SZ')
                     params = urlencode({'q': f'created:>={start} fork:false archived:false is:public',
