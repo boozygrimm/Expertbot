@@ -12,6 +12,12 @@ import paper_receiver as studio
 
 
 class Delivery(unittest.TestCase):
+    def test_embedded_host(self):
+        scope = {}
+        exec(Path(lab.__file__).read_text(),scope)
+        self.assertIn("os",scope)
+        self.assertEqual(scope["deliver"]("0","stage","","")["error"],"package")
+
     def test_staging_is_resumable_and_bound_to_preview(self):
         with tempfile.TemporaryDirectory() as d, patch.object(studio,'ROOT',Path(d)):
             root = Path(d)
