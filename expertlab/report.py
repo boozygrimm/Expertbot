@@ -57,7 +57,8 @@ def report(number, expected=None, probe=False):
                 continue
             print(f"  {state}: {text(job['name'])}")
             is_probe = job['name'] == 'ExpertLab / probe' and state == 'success'
-            if not is_probe and state not in ('failure', 'timed_out', 'cancelled'):
+            is_status = run.get('path') == '.github/workflows/expertlab-status.yml' and state == 'success'
+            if not (is_probe or is_status) and state not in ('failure', 'timed_out', 'cancelled'):
                 continue
             check = int(job['check_run_url'].rsplit('/', 1)[1])
             for item in pages(f'check-runs/{check}/annotations'):

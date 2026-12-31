@@ -1,0 +1,39 @@
+name: ExpertLab status
+on: workflow_dispatch
+permissions: {}
+
+jobs:
+  status:
+    if: github.ref == 'refs/heads/main' && github.repository == 'boozygrimm/Expertbot'
+    runs-on: ubuntu-latest
+    environment: expertlab-read
+    timeout-minutes: 2
+    steps:
+      - name: Read only the configured machine state
+        env:
+          LAB_ID: ${{ secrets.INSTABOX_MACHINE_ID }}
+          LAB_KEY: ${{ secrets.INSTABOX_READ_KEY }}
+        run: |
+          python3 -I - <<'PY'
+          import http.client, json, os, re
+
+          ident, key = os.environ['LAB_ID'], os.environ['LAB_KEY']
+          if not re.fullmatch(r'm_[A-Za-z0-9_-]+', ident) or not key:
+              raise SystemExit('Missing or invalid ExpertLab configuration')
+          try:
+              conn = http.client.HTTPSConnection('api.instabox.sh', timeout=20)
+              conn.request('GET', '/v1/machines/' + ident, headers={'X-API-Key': key})
+              response = conn.getresponse()
+              if response.status != 200:
+                  raise SystemExit(f'InstaBox HTTP {response.status}')
+              machine = json.loads(response.read(262144))
+              if machine['id'] != ident or machine['name'] != 'expertlab':
+                  raise SystemExit('Unexpected machine')
+              state = machine['state']
+              if state not in ('running', 'stopped', 'suspended', 'starting', 'stopping',
+                               'suspending', 'resuming', 'creating', 'deleting', 'deleted', 'error'):
+                  raise SystemExit('Invalid machine state')
+          except Exception:
+              raise SystemExit('InstaBox request or response invalid') from None
+          print(f'::notice title=ExpertLab::expertlab-status-v1 {state}')
+          PY
