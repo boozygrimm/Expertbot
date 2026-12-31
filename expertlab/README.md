@@ -68,3 +68,20 @@ python3 expertlab/report.py 52744547402 --sha 15bf50090832851f8c97c931761b3ab1dd
 После отдельного решения о слиянии в main настроить GitHub Environment `expertlab-read`: разрешить deployments только с ветки main (не тегов), включить подтверждение владельцем. Только после проверки этих ограничений добавить **секреты окружения**, не репозитория: `INSTABOX_MACHINE_ID` (ID второй VM) и `INSTABOX_READ_KEY` (короткоживущий Restricted, только `machines:read`, отдельный аккаунт лаборатории). [Права](https://instabox.sh/docs/security/api-keys) распространяются шире одной машины, в том числе на диагностику. Не брать ключ по умолчанию. Не отправлять секреты в чат.
 
 Actions → ExpertLab status → Run workflow → main. [GET машины](https://instabox.sh/docs/api-reference/machines/get-a-sandbox) проверяет имя и ID. В публичной аннотации виден только статус, например `suspended`. Успех означает, что статус прочитан, а не что машина запущена. Проверить через `python3 expertlab/report.py НОМЕР --sha SHA_MAIN` (без `--probe`). После пробы отозвать временный ключ. Не включать доступ к исполнению через этот workflow.
+
+## Локальная мастерская
+
+Python 3.11+, без пакетов, сети и фоновых служб. Действующий [план](PLAN.md) важнее исторических проб. Пример из корня клона, **временная** проверка без записи в Git:
+
+```bash
+lab=$(mktemp -d)
+python3 expertlab/workshop.py --root "$lab" init
+python3 expertlab/workshop.py --root "$lab" record --project expertlab \
+  --sha "$(git rev-parse HEAD)" --question 'Переживёт ли запись повторный init?' \
+  --outcome inconclusive --finding 'Создана контрольная копия' \
+  --next-step 'Повторить init, сверить файл' --file expertlab/PLAN.md
+python3 expertlab/workshop.py --root "$lab" init
+python3 expertlab/workshop.py --root "$lab" verify --sha "$(git rev-parse HEAD)"
+```
+
+Для постоянной установки впоследствии использовать `--root /data/expertlab` от пользователя `expertlab`. `init` добавляет недостающие каталоги, не устанавливает ПО. `record` фиксирует наблюдение, а не исполняет команды; исход `passed`, `failed` или `inconclusive`. Для каждого обычного файла повторять `--file`, имена внутри попытки должны различаться. Не передавать секреты. Результат — ID, запись `research/<ID>.json`, копии в `artifacts/<ID>/`. `list` показывает историю в JSON Lines; `verify` дополнительно проверяет наличие, размер и SHA-256 копий. Без `--sha` читается весь журнал. При отсутствии записей или ошибке код возврата ненулевой. Проверка целостности не подтверждает автора или достоверность записанного вывода. При аварийном выключении до публикации записи возможны временные файлы и осиротевшие каталоги — проверить вручную, не чистить автоматически.
