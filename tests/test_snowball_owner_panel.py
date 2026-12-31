@@ -56,11 +56,10 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         text = args.args[0]
         markup = args.kwargs['reply_markup']
         self.assertIn('Пульт › Снежки', text)
-        self.assertIn('SNOWBALL_ENABLED', text)
+        self.assertNotIn('SNOWBALL_ENABLED', text)
         self.assertIn('Профили 0', text)
-        # Разделы по одному в строке + тумблер режима + обновить + назад/закрыть.
         self.assertEqual([len(row) for row in markup.inline_keyboard],
-                         [1, 1, 1, 1, 1, 1, 1, 1, 1, 2])
+                         [2, 2, 2, 1, 1, 3])
         self.assertEqual(callbacks(markup), {'snowball_owner:status', 'snowball_owner:tops',
                                             'snowball_owner:seasons', 'snowball_owner:journal',
                                             'snowball_owner:chats', 'snowball_owner:loud',
@@ -85,7 +84,7 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
             args = await self.click('snowball_owner:status')
         text = args.args[0]
         self.assertIn('Игра: включена', text)
-        self.assertIn('SNOWBALL_ENABLED=1', text)
+        self.assertNotIn('SNOWBALL_ENABLED', text)
         self.assertIn('snowball.html', text)
         self.assertIn('Кулдаун 12 ч', text)
         self.assertIn('Салво до 10', text)

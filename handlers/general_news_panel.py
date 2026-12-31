@@ -67,7 +67,7 @@ def home_markup(has_failures=False):
     if has_failures:
         b.button(text='⚠️ Недоступные источники', callback_data='gnews:failed:0')
     b.button(text='⬅️ Панель новостей', callback_data='news_panel:home')
-    b.adjust(1)
+    b.adjust(1, 1, 2, 2, 2, 1)
     return b.as_markup()
 
 
@@ -104,10 +104,10 @@ async def home(message):
     state = await db.db.news_general_state.find_one({'_id': 'last_poll'}) or {}
     automatic = await general_auto.enabled(db.db)
     last_run = await db.db.news_general_state.find_one({'_id': 'one_shot_last'}) or {}
-    text = ('📰 Общая подборка\n' + ('🟢 Автосбор включён.\n' if automatic else '🔴 Автосбор выключен.\n')
+    text = ('📰 Общая подборка\n' + ('🟢 Автосбор включён.\n' if automatic else '⚪ Автосбор выключен.\n')
             + f'Источников: {len(sources)} · новостей: {total}.\n'
-            'Иноязычные заголовки при просмотре переводятся через Groq или OpenRouter (используется квота).\n'
-            'Crypto Sensei остаётся отдельно. Рендер и публикация не запускаются.')
+            'Перевод заголовков расходует квоту.\n'
+            'Без автоматической публикации.')
     if last_run.get('at'):
         text += '\nПоследний запуск кнопкой: ' + run_summary(last_run)
     if state.get('at'):

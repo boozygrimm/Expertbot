@@ -248,7 +248,7 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
 
             cb_read = self._cb('fb_owner:mark_read', user_id=owner_id)
             await feedback.owner_feedback_callback(cb_read, self.state)
-            self.assertIn('Новых (непросмотренных): 0', cb_read.message.edit_text.await_args.args[0])
+            self.assertIn('Непрочитанных: 0', cb_read.message.edit_text.await_args.args[0])
 
     async def test_maybe_send_nudge_and_dismiss(self):
         with patch.object(feedback, 'db', self.fake_db):

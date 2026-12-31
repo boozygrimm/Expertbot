@@ -426,12 +426,11 @@ async def owner_home_content() -> tuple[str, types.InlineKeyboardMarkup]:
     counts = await feedback_store.get_overview_counts(db.db)
     text = (
         '💬 Отзывы и тестеры\n'
-        'Пульт › Отзывы и тестеры\n\n'
+        '\n'
         f"· Всего отзывов: {counts['total']}\n"
-        f"· Новых (непросмотренных): {counts['unread']}\n"
+        f"· Непрочитанных: {counts['unread']}\n"
         f"· Отмечено полезными: {counts['useful']}\n"
         f"· Уникальных тестеров: {counts['testers']}\n\n"
-        '«Сводка» выдаёт чистый текст без лишней разметки — удобно скопировать и переслать.'
     )
     b = InlineKeyboardBuilder()
     new_label = f"📋 Сводка новых ({counts['unread']})" if counts['unread'] else '📋 Сводка новых'

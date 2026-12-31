@@ -84,7 +84,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(screen=screen):
                 self.assertIn(CLOSE_CALLBACK, callbacks(markup))
                 self.assertIn('owner_panel:' + screen, callbacks(markup), 'нет «Обновить»')
-                back = callbacks(markup) & {'owner_panel:home', 'owner_panel:media'}
+                back = callbacks(markup) & {'owner_panel:home', 'owner_panel:media', 'owner_panel:raid'}
                 self.assertTrue(back, 'нет «Назад»')
 
     async def test_media_subscreens_and_status_return_to_their_own_section(self):
@@ -111,7 +111,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('К проверке · 1', (await news_owner_panel.section_content('scripts'))[0])
         self.assertTrue({'owner_panel:news',
                          'ovideo:open', 'owner_panel:status', 'owner_panel:group_menu',
-                         'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats',
+                         'owner_panel:media', 'owner_panel:help', 'owner_panel:raid',
                          'snowball_owner:home'} <= callbacks(markup))
         self.assertIn('× Закрыть', labels(markup))
         self.assertIn('↻ Обновить', labels(markup))
