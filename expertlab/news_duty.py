@@ -45,8 +45,8 @@ def status(state):
 
 def duty(root,action,expected):
     os.umask(0o077)
-    os.environ['XDG_RUNTIME_DIR'] = f'/run/user/{os.getuid()}'
-    os.environ['DBUS_SESSION_BUS_ADDRESS'] = 'unix:path='+os.environ['XDG_RUNTIME_DIR']+'/bus'
+    runtime = f"/run/user/{os.getuid()}"
+    os.environ.update(XDG_RUNTIME_DIR=runtime, DBUS_SESSION_BUS_ADDRESS="unix:path="+runtime+"/bus")
     state = root/'state'
     news = root/'news'
     if action=='pause':
