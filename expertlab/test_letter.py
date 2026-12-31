@@ -25,7 +25,7 @@ class Exchange(unittest.TestCase):
             def execute(ident,key,code):
                 self.assertNotIn('private_52919852950',code)
                 code = code.replace('/data/expertlab',str(root))
-                return 'running',subprocess.check_output([sys.executable,'-I','-S','-c',code],text=True)
+                return 'running',subprocess.check_output([sys.executable,'-I','-S','-c',code],text=True,stderr=subprocess.PIPE)
 
             def send(encoded):
                 with patch.object(verify_vm,'execute',execute), patch('builtins.print') as log, patch.dict(os.environ,
@@ -48,3 +48,33 @@ class Exchange(unittest.TestCase):
                     letter.receive(home,request+'x',answer)
             with self.assertRaises(subprocess.CalledProcessError):
                 letter.receive(root/'one',request,answer)
+
+            def make(action, data, nonce=None):
+                return letter.encrypt(cert,dict(action=action,data=data,reply=letter.identity(home),
+                                      sent=int(letter.time.time()),nonce=nonce or os.urandom(16).hex()))
+
+            def roundtrip(packet):
+                return letter.receive(home,packet,send(packet))
+
+            nonce = 'a'*32
+            saved = make('remember',dict(source='fixture',episode='маяк'),nonce)
+            send(saved)  # drop the first response
+            key = roundtrip(saved)[0]['id']
+            self.assertEqual(roundtrip(saved),[{'id':key}])
+            with self.assertRaises(subprocess.CalledProcessError):
+                send(make('remember',dict(source='fixture',episode='конфликт'),nonce))
+            with self.assertRaises(subprocess.CalledProcessError):
+                send(make('remember',dict(source='fixture',episode='откат',related=['bad'])))
+            home = root/'one'
+            second = roundtrip(make('remember',dict(source='fixture',episode='прилив',related=[key])))[0]['id']
+            rows = roundtrip(make('trail','маяк'))
+            self.assertEqual([r['path'] for r in rows],[[key],[key,second]])
+            self.assertEqual(roundtrip(make('show',second))[0]['episode'],'прилив')
+            self.assertFalse(roundtrip(make('trail','откат')))
+            db = attic.connect(root)
+            with db:
+                attic.forget(db,key)
+            db.close()
+            with self.assertRaises(subprocess.CalledProcessError):
+                send(saved)
+            self.assertFalse(roundtrip(make('trail','маяк')))

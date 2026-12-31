@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: expertlab
-      - name: Read encrypted question or initialize public address
+      - name: Handle encrypted notebook request or initialize public address
         env:
           LETTER: ${{ inputs.letter }}
           LAB_ID: ${{ secrets.INSTABOX_MACHINE_ID }}

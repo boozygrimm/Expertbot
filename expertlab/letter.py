@@ -1,5 +1,6 @@
 """Private recall over an owner-only relay. Only CMS envelopes cross the relay."""
 import argparse
+from contextlib import closing
 import base64
 import hashlib
 import json
@@ -62,6 +63,43 @@ def receive(home, request, response):
     return answer['rows']
 
 
+def transact(db, msg, recall):
+    if 'query' in msg:
+        if msg['query'] != '52919852950':
+            raise ValueError('invalid query')
+        rows = [row for row in recall(db,msg['query'])
+                if row['source'] == 'workshop:20261231T065931000000Z-52919852950']
+        if len(rows) != 1:
+            raise ValueError('missing first light')
+        return [{k: rows[0][k] for k in ('source','question','episode')}]
+
+    action, data = msg['action'], msg['data']
+    if action == 'trail':
+        if not isinstance(data,str) or not 1 <= len(data) <= 256:
+            raise ValueError('invalid search')
+        return list(trail(db,data))
+    if action == 'show':
+        return [entry(db,data)]
+    if action != 'remember' or not isinstance(data,dict):
+        raise ValueError('unsupported operation')
+    nonce = msg['nonce']
+    if not re.fullmatch('[0-9a-f]{32}',nonce):
+        raise ValueError('invalid delivery ID')
+    fingerprint = hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
+    db.execute('''CREATE TABLE IF NOT EXISTS deliveries (
+        nonce TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, memory TEXT NOT NULL)''')
+    old = db.execute('SELECT fingerprint,memory FROM deliveries WHERE nonce=?',(nonce,)).fetchone()
+    if old:
+        if old[0] != fingerprint:
+            raise ValueError('conflicting delivery')
+        key = old[1]
+        entry(db,key)  # A deleted memory must not be recreated or reported as live.
+    else:
+        key = remember(db,data)
+        db.execute('INSERT INTO deliveries VALUES (?,?,?)',(nonce,fingerprint,key))
+    return [{'id':key}]
+
+
 def serve(root, encoded, recall):
     home = root/'.attic'
     if not encoded:
@@ -69,23 +107,23 @@ def serve(root, encoded, recall):
     if home.is_symlink() or home.stat().st_mode & 0o077:
         raise ValueError('private directory required')
     msg = decrypt(home,encoded)
-    if set(msg) != {'query','reply','sent','nonce'} or not -60 <= time.time()-msg['sent'] <= 900:
+    fields = set(msg) - {'reply','sent','nonce'}
+    if fields not in ({'query'}, {'action','data'}) or not -60 <= time.time()-msg['sent'] <= 900:
         raise ValueError('expired or invalid')
-    if msg['query'] != '52919852950':
-        raise ValueError('invalid query')
     path = home/'memory.sqlite'
     if path.is_symlink() or not path.is_file():
         raise ValueError('no notebook')
-    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True) as db:
+    writing = msg.get('action') == 'remember'
+    uri = path.resolve().as_uri() + ('?mode=rw' if writing else '?mode=ro')
+    with closing(sqlite3.connect(uri,uri=True)) as db, db:
         db.row_factory = sqlite3.Row
-        db.execute('BEGIN')
-        rows = [row for row in recall(db,msg['query'])
-                if row['source'] == 'workshop:20261231T065931000000Z-52919852950']
-        if len(rows) != 1:
-            raise ValueError('missing first light')
-        rows = [{k: rows[0][k] for k in ('source','question','episode')}]
-    db.close()
-    return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(), rows=rows))
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute('BEGIN IMMEDIATE' if writing else 'BEGIN')
+        rows = transact(db,msg,recall)
+        response = encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(), rows=rows))
+        if len(response)>48000:
+            raise ValueError('response too large')
+    return response
 
 
 def relay(encoded):
@@ -127,7 +165,7 @@ def fetch(number, sha, mode):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser()
-    parser.add_argument('action',choices=['relay','ask','read'])
+    parser.add_argument('action',choices=['relay','ask','read','remember','trail','show','retry'])
     parser.add_argument('--run',type=int)
     parser.add_argument('--sha')
     parser.add_argument('--home',type=Path)
@@ -138,11 +176,24 @@ def main():
     if not args.run or not args.home or not re.fullmatch('[0-9a-f]{40}',args.sha or ''):
         parser.error('need --home --run --sha')
     home = args.home
-    if args.action == 'ask':
+    if args.action != 'read':
+        import report
         cert = base64.b64decode(fetch(args.run,args.sha,'address'),validate=True).decode('ascii')
-        home.mkdir(mode=0o700)
-        encoded = ask(home,cert,sys.stdin.read().strip())
-        (home/'request').write_text(encoded)
+        if args.action == 'retry':
+            encoded = (home/'request').read_text()
+        else:
+            home.mkdir(mode=0o700)
+            if args.action == 'ask':
+                encoded = ask(home,cert,sys.stdin.read().strip())
+            else:
+                data = json.load(sys.stdin) if args.action == 'remember' else sys.stdin.read().strip()
+                encoded = encrypt(cert, dict(action=args.action,data=data,reply=identity(home),
+                                             sent=int(time.time()),nonce=os.urandom(16).hex()))
+            if len(encoded)>8192:
+                raise ValueError('request too large')
+            (home/'request').write_text(encoded)
+        if report.get('commits/main')['sha'] != args.sha:
+            raise ValueError('main changed')
         body = json.dumps({'ref':'main','inputs':{'letter':encoded}})
         subprocess.run(['gh','api','repos/boozygrimm/Expertbot/actions/workflows/expertlab-letter.yml/dispatches',
                         '--method','POST','--input','-'],input=body.encode(),check=True)
