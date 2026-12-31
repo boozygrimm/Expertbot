@@ -282,8 +282,9 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
         buttons = {b.callback_data for row in markup.inline_keyboard for b in row if b.callback_data}
         self.assertIn('gnews:home', buttons)
         self.assertIn('news_panel:collection', buttons)
-        self.assertIn('отдельные сборы', text)
-        self.assertIn('Общая подборка', text)
+        self.assertIn('news_panel:delivery', buttons)
+        self.assertIn('Алкокула', text)
+        self.assertLessEqual(len(markup.inline_keyboard), 5)
 
 
 class NewsStatusDisplayTests(unittest.IsolatedAsyncioTestCase):

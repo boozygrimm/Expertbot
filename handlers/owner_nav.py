@@ -74,3 +74,13 @@ def ensure_nav(markup: types.InlineKeyboardMarkup | None, *, back: str | None = 
     if not added:
         return markup
     return markup.model_copy(update={'inline_keyboard': rows})
+
+
+def compact_menu(rows, refresh, back=None):
+    """Two short actions per row, with navigation on a single bottom row."""
+    builder = InlineKeyboardBuilder()
+    nav = [('‹ Назад', back)] if back else []
+    nav.extend([('↻ Обновить', refresh), ('× Закрыть', CLOSE_CALLBACK)])
+    for row in [*rows, nav]:
+        builder.row(*(types.InlineKeyboardButton(text=label, callback_data=target) for label, target in row))
+    return builder.as_markup()

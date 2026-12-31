@@ -15,7 +15,7 @@ from config import ADMIN_ID
 from database import db
 import owner_preferences
 import raid_player_stats
-from handlers.owner_nav import add_nav, HOME_CALLBACK
+from handlers.owner_nav import add_nav, HOME_CALLBACK, compact_menu
 from news_prototype import owner_daily, owner_trial
 
 router = Router()
@@ -39,74 +39,47 @@ async def home_content():
     # Migrate old defaults only when opening the panel, preserving current modes.
     await owner_trial.migrate_panel_defaults(db.db)
     await owner_preferences.migrate(db.settings)
-    prefs = await owner_preferences.get(db.settings)
-    daily = await owner_daily.enabled(db.db)
-    drafts = await owner_trial.drafts_enabled(db.db)
-    ready = await db.db.news_owner_drafts.count_documents({'owner_id': ADMIN_ID, 'stage': 'draft_ready'})
-    unread_fb = await db.db.user_feedback.count_documents({'reviewed': {'$ne': True}})
-    image = 'Cloudflare + OVHcloud' if prefs['image_provider'] == 'cloudflare' else 'Pollinations'
-    search = 'включены' if prefs['search_images'] else 'выключены'
-    text = ('🎛 Пульт владельца\nПульт › Главная\n\n'
-            '📌 Сейчас\n'
-            f'· Сбор новостей: {"включён" if daily else "выключен"}\n'
-            f'· Сценарии: {"включены" if drafts else "выключены"} · готово к проверке: {ready}\n'
-            f'· Новых отзывов: {unread_fb}\n'
-            f'· Рисование: {image} · картинки в поиске: {search}\n\n'
-            'Разделы: новости и выпуски, игры («Статистика RAID» и «Снежки»), группы, настройки и «Сообщение в чат».\n'
-            'Картинки и поиск настраиваются во всех чатах; модули группы — через /panel в её чате.')
-    builder = InlineKeyboardBuilder()
-    # В каждой строке — связанные разделы; прежние callback-адреса сохранены.
-    builder.row(
-        types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'),
-        types.InlineKeyboardButton(text='✉️ Сообщение в чат', callback_data='ovideo:open'))
-    builder.row(
-        types.InlineKeyboardButton(text='🎮 RAID · статистика', callback_data='owner_panel:raid_stats'),
-        types.InlineKeyboardButton(text='❄️ Снежки', callback_data='snowball_owner:home'))
-    builder.row(
-        types.InlineKeyboardButton(text='👥 Группы', callback_data='owner_panel:group_menu'),
-        types.InlineKeyboardButton(text='🎨 Картинки и поиск', callback_data='owner_panel:media'))
-    fb_label = f'💬 Отзывы и тестеры ({unread_fb})' if unread_fb else '💬 Отзывы и тестеры'
-    builder.row(types.InlineKeyboardButton(text=fb_label, callback_data='fb_owner:home'))
-    builder.row(
-        types.InlineKeyboardButton(text='📊 Статус', callback_data='owner_panel:status'),
-        types.InlineKeyboardButton(text='❓ Справка', callback_data='owner_panel:help'))
-    add_nav(builder, refresh='owner_panel:home')
-    return text, builder.as_markup()
+    unread = await db.db.user_feedback.count_documents({'reviewed': {'$ne': True}})
+    from handlers.news_owner_panel import paper_summary
+    summary = await paper_summary()
+    text = '🎛 Пульт владельца\n\n🦈 Алкокула · ' + summary
+    feedback = f'💬 Отзывы · {unread}' if unread else '💬 Отзывы'
+    return text, compact_menu([
+        [('📰 Новости', 'owner_panel:news'), ('✉️ Написать в чат', 'ovideo:open')],
+        [('🎮 RAID', 'owner_panel:raid_stats'), ('❄️ Снежки', 'snowball_owner:home')],
+        [('👥 Группы', 'owner_panel:group_menu'), ('🎨 Медиа', 'owner_panel:media')],
+        [(feedback, 'fb_owner:home'), ('📊 Статус', 'owner_panel:status')],
+        [('❓ Справка', 'owner_panel:help')],
+    ], 'owner_panel:home')
 
 
 def section_content(section):
     """Navigation only; existing action callbacks and confirmations stay intact."""
     menus = {
-        'group_menu': ('👥 Группы\nПульт › Группы', 'Доступ к группам, расписания отчётов и очки участников.', [
+        'group_menu': ('👥 Группы', [
             ('🔐 Доступ к группам', 'owner_panel:groups'),
             ('⏱ Расписания отчётов', 'owner_tools:reports'),
-            ('🏅 Очки игрока в группе', 'owner_tools:points'),
-        ], 'owner_panel:home'),
-        'media': ('🎨 Картинки и поиск\nПульт › Картинки и поиск', 'Настройки действуют во всех чатах.', [
+            ('🏅 Очки игрока', 'owner_tools:points'),
+        ]),
+        'media': ('🎨 Картинки и поиск\nНастройки для всех чатов', [
             ('🖌 Рисование', 'owner_panel:images'),
             ('🌐 Картинки в поиске', 'owner_panel:search'),
-        ], 'owner_panel:home'),
-        'help': ('❓ Справка\nПульт › Справка', 'Всё, что можно сделать, доступно кнопками. '
-                          'Команды ниже — резерв, если экран не отвечает.', [
+        ]),
+        'help': ('❓ Справка', [
             ('📖 Справка по боту', 'owner_tools:help'),
             ('⌨️ Все команды', 'owner_panel:commands'),
-        ], 'owner_panel:home'),
-        # Keep the old route usable from already-sent keyboards and video flow.
-        'tools': ('🧰 Инструменты\nПульт › Инструменты', 'Выбери раздел.', [
+        ]),
+        'tools': ('🧰 Инструменты', [
             ('✉️ Сообщение в чат', 'ovideo:open'),
             ('👥 Группы', 'owner_panel:group_menu'),
-        ], 'owner_panel:home'),
+        ]),
     }
-    head, lead, actions, back = menus[section]
-    text = head + (f'\n\n{lead}' if lead else '')
-    b = InlineKeyboardBuilder()
-    for label, callback in actions:
-        b.button(text=label, callback_data=callback)
+    text, actions = menus[section]
+    markup = compact_menu([[action] for action in actions], 'owner_panel:' + section, HOME_CALLBACK)
     if section == 'help':
-        b.button(text='💬 Связь с владельцем', url='https://t.me/boozygrimm')
-    b.adjust(1)
-    add_nav(b, back=back, refresh='owner_panel:' + section)
-    return text, b.as_markup()
+        markup.inline_keyboard.insert(-1, [types.InlineKeyboardButton(
+            text='💬 Связь с владельцем', url='https://t.me/boozygrimm')])
+    return text, markup
 
 
 # One screen with every reserved text command, grouped the same way as the
@@ -463,7 +436,13 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
             text, markup = await status_content()
         elif action == 'worker':
             text, markup = await worker_content()
-        elif action in ('tools', 'group_menu', 'media', 'help'):
+        elif action == 'media':
+            prefs = await owner_preferences.get(db.settings)
+            provider = 'Cloudflare + OVHcloud' if prefs['image_provider']=='cloudflare' else 'Pollinations'
+            search = '🟢 включены' if prefs['search_images'] else '⚪ выключены'
+            text, markup = section_content(action)
+            text += f'\n\n🖌 Рисование · {provider}\n🔎 Картинки в поиске · {search}'
+        elif action in ('tools', 'group_menu', 'help'):
             text, markup = section_content(action)
         elif action == 'commands':
             text, markup = commands_content()
