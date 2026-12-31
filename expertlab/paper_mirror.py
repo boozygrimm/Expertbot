@@ -31,7 +31,7 @@ def main():
         session.trust_env = False
 
         channel = storage_id()
-        probe = session.post(url, json={}, headers={'Authorization':'Bearer '+key},
+        probe = session.post(url, json={'probe':channel}, headers={'Authorization':'Bearer '+key},
                              allow_redirects=False, timeout=15)
         if probe.status_code!=200 or probe.json()!=dict(trial=True, channel=channel):
             raise ValueError('trial disabled or storage mismatch')
