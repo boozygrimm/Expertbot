@@ -24,8 +24,11 @@ def main():
         parser.error('Specify one event')
     root = Path('/data/expertbot-news-trial')
     state = root/'state'
-    key = os.environ['PAPER_SHADOW_KEY']
-    url = os.environ['PAPER_SHADOW_URL']
+    key = os.getenv('PAPER_SHADOW_KEY')
+    if not key:
+        from expertlab.shadow_check import read_key
+        key = read_key(root)
+    url = os.getenv('PAPER_SHADOW_URL') or 'https://expertbot-mgiw.onrender.com/paper-shadow'
     if len(key)<32 or not re.fullmatch(r'https://[a-zA-Z0-9.-]+/paper-shadow', url):
         raise ValueError('configuration')
     os.umask(0o077)
