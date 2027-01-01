@@ -228,12 +228,19 @@ async def _save_sent_media_history(item, sent):
         'reactions': [],
         'createdAt': get_msk_now(),
     }
-    try:
-        await asyncio.wait_for(db.messages.update_one(
-            {'_id': document['_id']}, {'$setOnInsert': document}, upsert=True), timeout=1.0)
-    except Exception as exc:
-        # The message is already delivered: a DB failure must never trigger a resend.
-        logger.warning('Не удалось сохранить отправленное медиа в историю: %s', type(exc).__name__)
+    # Telegram already confirmed delivery. Retry only the idempotent upsert:
+    # a timeout can mean either a slow write or a lost acknowledgement.
+    for timeout in (1.0, 2.0):
+        try:
+            await asyncio.wait_for(db.messages.update_one(
+                {'_id': document['_id']}, {'$setOnInsert': document}, upsert=True), timeout=timeout)
+            return
+        except asyncio.TimeoutError:
+            continue
+        except Exception as exc:
+            logger.warning('Не удалось сохранить отправленное медиа в историю: %s', type(exc).__name__)
+            return
+    logger.warning('История отправленного медиа не подтверждена после двух попыток')
 
 
 async def process_queued_video(queue, bot, item):

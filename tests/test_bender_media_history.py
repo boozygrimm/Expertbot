@@ -98,6 +98,45 @@ class MediaHistoryTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_video_note.assert_awaited_once()
         self.assertEqual(self.queue.items, [])
 
+    async def test_history_timeout_before_or_after_commit_never_resends(self):
+        for committed in (False, True):
+            with self.subTest(committed=committed):
+                item = self.item('video')
+                item.update(stage='file_ready', answer='Ответ', file_id='video-id')
+                self.queue.items.append(item.copy())
+                sender = self.bot.send_video_note
+                sender.reset_mock()
+                mid = 200 + int(committed)
+                sender.return_value = SimpleNamespace(message_id=mid)
+                write = self.db.messages.update_one
+                attempts = []
+
+                async def delayed(*args, **kwargs):
+                    attempts.append(args[0]['_id'])
+                    if len(attempts) == 1:
+                        if committed:
+                            await write(*args, **kwargs)
+                        raise asyncio.TimeoutError
+                    return await write(*args, **kwargs)
+
+                with patch.object(self.db.messages, 'update_one', side_effect=delayed):
+                    await bender_clip.process_queued_video(self.queue, self.bot, item)
+                sender.assert_awaited_once()
+                self.assertEqual(self.queue.items, [])
+                self.assertEqual(attempts, [f'bender-media:-1001:{mid}'] * 2)
+                self.assertEqual(await self.db.messages.count_documents({'message_id': mid}), 1)
+
+    async def test_history_retries_are_bounded(self):
+        item = self.item('voice')
+        item.update(stage='file_ready', answer='Ответ', file_id='voice-id')
+        self.queue.items.append(item.copy())
+        self.bot.send_voice.return_value = SimpleNamespace(message_id=99)
+        with patch.object(self.db.messages, 'update_one', new=AsyncMock(side_effect=asyncio.TimeoutError)) as write:
+            await bender_clip.process_queued_video(self.queue, self.bot, item)
+        self.assertEqual(write.await_count, 2)
+        self.bot.send_voice.assert_awaited_once()
+        self.assertEqual(self.queue.items, [])
+
     async def test_database_failure_does_not_repeat_or_report_failed_delivery(self):
         for kind in ('voice', 'video'):
             with self.subTest(kind=kind):
