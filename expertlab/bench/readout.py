@@ -12,6 +12,7 @@ def report(path, sha):
     version, seconds, rows, *extra = json.loads(path.read_text())
     if not re.fullmatch(r'7\.\d+\.\d+', version) or type(seconds) is not int or not rows:
         raise ValueError('Missing results or unexpected MongoDB version')
+    observations = []
     if extra:
         hits, = extra
         if not isinstance(hits, dict) or not hits or len(hits) > 30:
@@ -21,7 +22,7 @@ def report(path, sha):
                     or not isinstance(files, list) or len(files) > 300
                     or not all(re.fullmatch(r'tests/test_[a-z_0-9]+\.py', name) for name in files)):
                 raise ValueError('Invalid impact path')
-            print(f'::notice title=Impact::{source} {",".join(files)}')
+            observations.append(f'{source} {",".join(files)}')
     counts = Counter()
     for suite, name, state in rows:
         if state not in ('passed', 'failure', 'error', 'skipped'):
@@ -32,6 +33,9 @@ def report(path, sha):
             print(f'::notice title=ExpertLab {state}::{label}')
     totals = ' '.join(f'{s}={counts[s]}' for s in ('passed','skipped','failure','error'))
     print(f'::notice title=ExpertLab Mongo::{sha} mongo={version} seconds={seconds} {totals}')
+    # Keep the totals and all observations within the runner annotation limit.
+    if observations:
+        print('::notice title=Impact::' + '%0A'.join(observations))
     if counts['failure'] or counts['error'] or not counts['passed']:
         raise SystemExit(1)
 

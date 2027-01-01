@@ -23,7 +23,8 @@ CONTRACTS = {
     'handlers/image_gen.py': 'image_providers',
     'handlers/bender_clip.py': 'bender_clip bender_fallback_integration bender_media_history outgoing_voice voice_studio_integration',
     'handlers/voice_rec.py': 'outgoing_voice voice_bot_reply',
-    'key_rotation.py': 'general_editorial general_reserve',
+    'key_rotation.py': ('general_editorial general_reserve general_bulletin_selection news_owner_panel '
+                        'owner_daily owner_discovery owner_news_actions owner_panel_status_navigation'),
     'news_prototype/editorial_meeting.py': 'general_editorial',
     'news_prototype/editorial_worker.py': 'general_editorial general_cycle',
     'news_prototype/paper_dispatch.py': 'paper_shadow news_owner_panel paper_bridge',

@@ -880,8 +880,10 @@ class ImpactObserverTests(unittest.TestCase):
         for path, names in CONTRACTS.items():
             self.assertTrue((split.ROOT/path).is_file(), path)
             self.assertLessEqual({'tests/test_'+n+'.py' for n in names.split()}, tests)
-        sources = dict.fromkeys(tests | {'handlers/music.py', 'news_prototype/editorial_meeting.py'}, '')
+        sources = dict.fromkeys(tests | {'key_rotation.py', 'handlers/music.py', 'news_prototype/editorial_meeting.py'}, '')
         for path, required in [('handlers/music.py', {'music', 'response_choice', 'outgoing_voice', 'user_menu', 'voice_bot_reply'}),
+                               ('key_rotation.py', {'owner_daily', 'owner_discovery', 'owner_news_actions',
+                                                    'owner_panel_status_navigation', 'general_bulletin_selection', 'news_owner_panel'}),
                                ('news_prototype/editorial_meeting.py', {'general_editorial'})]:
             chosen, _, reason = select([path], sources, tests)
             self.assertFalse(reason)
