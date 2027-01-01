@@ -61,7 +61,7 @@ async def normalize_music_query(
         model=OPENROUTER_TEXT_MODEL,
         max_tokens=128,
     )
-    if status == 200 and res:
+    if status == 200 and res and res.strip():
         normalized = " ".join(res.strip().splitlines()[0].split())
         normalized = normalized.strip(" '\"`")
         if normalized:
