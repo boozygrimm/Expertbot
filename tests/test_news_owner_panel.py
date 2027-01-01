@@ -324,6 +324,23 @@ class StudioSettingsTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('⏳',message.edit_text.await_args.args[0])
             self.assertIn('35–55',message.edit_text.await_args.args[0])
 
+    async def test_stock_confirmation_owner_only(self):
+        from news_prototype.paper_shadow import KEY
+        c = self.db.paper_shadow
+        item = dict(channel=-1001234567890, message=42, state='ready', due=100, expires=300)
+        await c.insert_one(dict(_id=KEY, rev=1, batch=True, storage=item['channel'], items=[item]))
+        self.callback.data = 'news_panel:delivery:stock:ask:1001234567890:42'
+        await panel.news_panel_action(self.callback, self.state)
+        buttons = self.message.edit_text.await_args.kwargs['reply_markup'].inline_keyboard[0]
+        self.assertEqual(buttons[0].url,'https://t.me/c/1234567890/42')
+        self.callback.data = buttons[1].callback_data
+        self.callback.from_user.id += 1
+        await panel.news_panel_action(self.callback, self.state)
+        self.assertEqual((await c.find_one())['items'][0]['state'],'ready')
+        self.callback.from_user.id = panel.ADMIN_ID
+        await panel.news_panel_action(self.callback, self.state)
+        self.assertEqual((await c.find_one())['items'][0]['state'],'withdrawn')
+
     async def test_delivery_renders_blocking_states_and_actual_guard(self):
         item = dict(state='ready', due=100, expires=300)
         doc = dict(batch=True, items=[item], next_slot=200)

@@ -34,7 +34,7 @@ def status(state):
     with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
         sent,last = db.execute("SELECT count(*),max(message) FROM posts WHERE status='sent'").fetchone()
         unknown = db.execute("SELECT count(*) FROM posts WHERE status='unknown'").fetchone()[0]
-    return dict(panel_sync=load(state/'panel-sync.json'),courier=load(state/'courier.json'),timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
+    return dict(release=(state.parent/'news').resolve().parent.parent.name, panel_sync=load(state/'panel-sync.json'),courier=load(state/'courier.json'),timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
                 settings={k:cfg.get(k) for k in WINDOW},result=permit.get('result'),retry=permit.get('retry'),
                 waiting=len(waiting),due=waiting[0]['due'] if waiting else None,now=int(time.time()),
                 started=sum(s.get('state')=='started' for s in slots),sent=sent,last=last,unknown=unknown,

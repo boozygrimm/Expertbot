@@ -161,6 +161,31 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(reconcile(db, item))
             self.assertEqual(db.execute("SELECT message FROM posts WHERE status='sent'").fetchone()[0],35)
 
+            other = (await self.c.find_one({'_id':KEY}))['items'][1] | dict(state='withdrawn')
+            self.assertFalse(reconcile(db, other | dict(message=999)))
+            self.assertTrue(reconcile(db, other))
+            self.assertFalse(reconcile(db, other))
+            self.assertEqual(db.execute("SELECT status,message FROM posts WHERE event='2'").fetchone(), ('withdrawn',None))
+
+    async def test_owner_veto_is_terminal_without_affecting_neighbours(self):
+        from news_prototype.paper_dispatch import accept, dispatch, withdraw
+        from types import SimpleNamespace
+        await self.c.update_one({'_id':KEY},{'$set':{'storage':-321}})
+        rows = [['a',1,-321,1,100,3400],['b',1,-321,2,3400,6600]]
+        self.assertTrue(await accept(self.c,rows,5))
+        await control(self.c,'stop')
+        self.assertFalse(await withdraw(self.c,-999,1,7))
+        results = await asyncio.gather(*(withdraw(self.c,-321,1,8) for _ in range(2)))
+        self.assertEqual(results.count(True),1)
+        copy = AsyncMock(return_value=SimpleNamespace(message_id=35))
+        self.assertFalse(await dispatch(self.c,3401,copy))
+        await control(self.c,'resume')
+        self.assertFalse(await accept(self.c,rows,9))
+        self.assertTrue(await accept(self.c,[rows[1], ['c',1,-321,3,6600,9900]],10))
+        self.assertEqual(await dispatch(self.c,3402,copy),'sent')
+        self.assertEqual(copy.await_args.kwargs['message_id'],2)
+        self.assertFalse(await withdraw(self.c,-321,2,3403))
+
     async def test_live_protocol_replay_refill_and_pause(self):
         from news_prototype.paper_dispatch import accept, dispatch, replenish
         from types import SimpleNamespace

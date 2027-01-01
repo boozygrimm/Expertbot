@@ -57,6 +57,13 @@ def reserve(state, db, archive, receipts, now, prepare):
 
 def reconcile(db, item):
     """Only a matching positive Telegram receipt can complete a reservation."""
+    if item.get('state') == 'withdrawn':
+        # Not a Telegram rejection: this event must remain blocked in channel_memory.
+        with db:
+            return bool(db.execute("""UPDATE posts SET status='withdrawn'
+                WHERE event=? AND status='delegated' AND event IN (
+                SELECT event FROM handoffs WHERE version=? AND source=? AND stored=?)""",
+                (item['event'], item['version'], item['channel'], item['message'])).rowcount)
     message = item.get('receipt')
     if item.get('state')!='sent' or type(message)!=int or message<=0:
         return False

@@ -403,6 +403,8 @@ async def delivery_panel(message, args):
     from news_prototype.paper_shadow import KEY, control
     collection = db.db.paper_shadow
     available = bool(configuration())
+    if args and args[0] == 'stock':
+        return await stock_panel(message, collection, args[1:])
     if len(args)==1 and args[0] in ('stop','resume'):
         await control(collection, args[0])
     doc = await collection.find_one({'_id':KEY}) or {}
@@ -429,6 +431,7 @@ async def delivery_panel(message, args):
         text = '📦 Доставка · ' + summary + '\n\nОтправитель · Эксперт'
         if any(item['state']=='unknown' for item in doc.get('items', [])):
             text += '\nДо сверки с каналом отправки заблокированы. Снятие паузы не заменяет сверку.'
+        rows.append([('📦 Склад', 'news_panel:delivery:stock')])
         rows.append([('▶ Возобновить' if paused else '⏸ Приостановить',
                       'news_panel:delivery:' + ('resume' if paused else 'stop'))])
     rows.append([('🕰 Настроить интервалы и часы', 'news_panel:paper')])
@@ -798,3 +801,46 @@ async def owner_story(message: types.Message):
         return
     for i in range(0, len(story), 2000):
         await message.answer(story[i:i+2000], parse_mode=None, disable_web_page_preview=True)
+
+
+async def stock_panel(message, collection, args):
+    from news_prototype.paper_dispatch import withdraw
+    from news_prototype.paper_shadow import KEY
+    base = 'news_panel:delivery:stock'
+    now = int(datetime.now(timezone.utc).timestamp())
+    notice = ''
+    target = None
+    if len(args) == 3 and args[0] in ('ask', 'drop') and all(v.isdecimal() for v in args[1:]):
+        target = (-int(args[1]), int(args[2]))
+        if args[0] == 'drop':
+            ok = await withdraw(collection, *target, now)
+            notice = f'Снято с публикации: №{target[1]}.' if ok else 'Не снято: запись уже изменилась.'
+            target = None
+    doc = await collection.find_one({'_id': KEY}) or {}
+    ready = sorted((i for i in doc.get('items', []) if doc.get('batch') and i['state'] == 'ready'
+                    and i['channel'] == doc.get('storage')), key=lambda i: i['due'])
+    lines = ['📦 Склад' + (' · ⏸ Пауза' if doc.get('paused') else '')]
+    buttons = InlineKeyboardBuilder()
+    for item in ready:
+        channel, mid = item['channel'], item['message']
+        if target and target != (channel, mid):
+            continue
+        due = datetime.fromtimestamp(item['due'], timezone(timedelta(hours=7)))
+        when = 'срок истёк' if item['expires'] <= now else due.strftime('%H:%M НСК')
+        lines.append(f'№{mid} · {when}')
+        row = []
+        if str(channel).startswith('-100'):
+            row.append(types.InlineKeyboardButton(text=f'Открыть №{mid}', url=f'https://t.me/c/{str(channel)[4:]}/{mid}'))
+        action = 'drop' if target else 'ask'
+        row.append(types.InlineKeyboardButton(text=f'Снять №{mid}' if not target else 'Да, снять',
+                   callback_data=f'{base}:{action}:{-channel}:{mid}'))
+        buttons.row(*row)
+    if target:
+        lines.append('Снять с публикации? Сообщение останется на складе.' if len(lines)>1 else 'Запись уже изменилась.')
+    elif not ready:
+        lines.append('Нет материалов в очереди.')
+    if notice:
+        lines.append(notice)
+    buttons.row(types.InlineKeyboardButton(text='Отмена' if target else '‹ К доставке',
+                callback_data=base if target else 'news_panel:delivery'))
+    await edit_panel(message, '\n'.join(lines), buttons.as_markup())

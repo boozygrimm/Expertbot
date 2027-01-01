@@ -22,8 +22,8 @@ def activate(root, files, sha):
     if root.resolve()!=root or not news.is_symlink() or (state/'PAUSE').exists():
         return dict(error='path')
     old = news.resolve().parent.parent
-    upgrade = old.name=='courier.4c86147d5c0038c97d8cecaed768fb212e5df1d0'
-    if old.parent!=root or not (upgrade or old.name.startswith('release.')):
+    editorial = old.name == 'courier.45cdceed012370891c1f915a43a125d494e49352'
+    if old.parent!=root or not editorial:
         return dict(error='release')
     key = studio_key(root.parent/'video-prototype/.env', b'Expertbot/paper-delivery/v1')
     request = urllib.request.Request('https://expertbot-mgiw.onrender.com/paper-delivery',data=b'{}',
@@ -34,9 +34,11 @@ def activate(root, files, sha):
             info = json.load(response)
     except urllib.error.HTTPError as exc:
         return dict(error='render',code=exc.code)
-    if upgrade and (not info['batch'] or info.get('settings_protocol')!=1 or info['paused']):
+    if not info.get('paused') or info.get('trial'):
+        return dict(error='pause_required')
+    if not info['batch'] or info.get('settings_protocol')!=1:
         return dict(error='not_ready')
-    if (not upgrade and (not info['trial'] or info['batch'])) or info['storage']!=storage_id() or info['unknown']:
+    if info['storage']!=storage_id() or info['unknown']:
         return dict(error='not_trial')
     with (root/'bootstrap.lock').open('rb') as lock, tempfile.TemporaryDirectory(dir=root) as tmp:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -53,15 +55,14 @@ def activate(root, files, sha):
             (package/name).write_text(source)
         script = package/'trial.sh'
         text = script.read_text()
-        if not upgrade:
-            start = text.index('        if [[ -f $root/state/hourly.json ]]; then',text.index('    tick)'))
-            end = text.index('        if [[ -f $root/state/automatic.json ]]; then',start)
-            text = text[:start]+'        "$py" -m news_prototype.courier "$root"\n'+text[end:]
-            script.write_text(text)
         if text.count('-m news_prototype.courier "$root"')!=1 or 'editorial_publish "$root/state" tick' in text:
             return dict(error='sender')
         subprocess.run(['bash','-n',script],check=True)
         subprocess.run([root/'venv/bin/python','-E','-s','-c','from news_prototype import courier, paper_bridge, paper_handoff, editorial_publish, paper_settings; from pathlib import Path; paper_settings.snapshot(Path("../../state"))'],cwd=work,check=True,capture_output=True)
+        subprocess.run([root/'venv/bin/python','-E','-s','-c',
+            'from datetime import datetime,timezone; from news_prototype import editorial_worker, editorial_preview as p; '
+            'assert "2027-01-01" in p.editorial_rules(datetime(2026,12,31,18,tzinfo=timezone.utc)); '
+            'assert "статус каждого продукта" in p.REVIEW'],cwd=work,check=True,capture_output=True)
         backup = root/('before-courier.'+sha)
         backup.mkdir(mode=0o700,exist_ok=True)
         for name in ('hourly.json','automatic.json','channel.json'):
@@ -81,4 +82,6 @@ def activate(root, files, sha):
         link = Path(tmp)/'news'
         link.symlink_to(dest/'news_prototype/trial.sh')
         link.replace(news)
-    return dict(result='installed',waiting=sum(not s.get('state') for s in queue['slots']))
+    return dict(result='installed', waiting=sum(not s.get('state') for s in queue['slots']),
+                paused=info['paused'], stock=[dict(message=i['message'], due=i['due'], expires=i['expires'])
+                    for i in info['items'] if i['state']=='ready'])
