@@ -2452,3 +2452,92 @@ def test_writer_separates_old_status_from_fresh_comparison(desk):
         assert {page['text'] for page in data['documents'].values()} == {text}
         assert result['posts'] == [] and result['skipped'][group['event_id']] == ['insufficient_facts']
     assert writer.call_count == 2
+
+
+def test_radar_private_review_replay_and_receipt(desk, tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from expertlab import cards, cards_seed, news_radar
+    from news_prototype import editorial_preview as p
+
+    quote = 'Для персонажей добавили скелетную анимацию.'
+    dossiers = demo_sources(desk)
+    for doc in next(iter(dossiers.values())).values():
+        doc['text'] += ' ' + quote
+    calls = []
+
+    class Writer(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            reply = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                calls.append(instructions)
+                if 'radar' in instructions:
+                    reply['radar'] = dict(doc='1', topic='motion', kind='method',
+                                          fact=quote)
+            return reply
+
+    cache = {}
+    opts = dict(now=NOW, day=NOW.date(), slot='morning', model=Writer(), dossiers=dossiers,
+                assessments=2, reviews=1, review_cache=cache)
+    control = p.preview(desk, 123, **opts)
+    trial = news_radar.Trial(tmp_path/'radar.db')
+    result = trial.preview(desk, 123, **opts)
+    assert result['posts'] == control['posts'] and result['messages'] == control['messages']
+    assert 'radar' not in str(result) and 'radar' not in str(cache)
+    assert p.preview(desk, 123, radar=trial, **opts)['stats']['review_cache_hits'] == 1
+    assert len(calls) == 2 and 'radar' not in calls[0] and calls[1].endswith(news_radar.PROMPT)
+    event = result['posts'][0]['event']
+    receipts = tmp_path/'channel-delivery.db'
+    path = tmp_path/'cards.sqlite'
+    cards.registry(path, dict(op='seed'), cards_seed.inventory())
+    snapshot = cards.registry(path, dict(op='export'))
+    with closing(sqlite3.connect(receipts)) as db:
+        db.executescript('CREATE TABLE posts(event,status,message); CREATE TABLE headlines(event,headline);')
+        for status, title in [('delegated', True), ('unknown', True), ('rejected', True), ('sent', False), ('sent', True)]:
+            with db:
+                db.execute('DELETE FROM posts')
+                db.execute('DELETE FROM headlines')
+                db.execute('INSERT INTO posts VALUES (?,?,?)', (event,status,101))
+                db.execute('INSERT INTO headlines VALUES (?,?)', (event,result['posts'][0]['headline'] if title else 'old'))
+            trial.reconcile(receipts, snapshot)
+            assert len(trial.findings()) == int(status == 'sent' and title)
+    trial.stage(result)
+    trial.reconcile(receipts, snapshot)
+    finding, = trial.findings()
+    assert finding['number'] == 'Р-0001' and 10 in finding['targets'] and finding['message'] == 101
+    assert finding['interest'] == 'direct'
+    assert finding['status'] == 'unverified' and cards.registry(path, dict(op='export')) == snapshot
+
+
+def test_radar_failure_does_not_retry_or_hide_article(desk):
+    from news_prototype import editorial_preview as p
+    class Broken:
+        prompt = ' radar'
+
+        def capture(self, *args):
+            raise OSError('no space')
+    result = p.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
+                       dossiers=demo_sources(desk), assessments=2, reviews=1, radar=Broken())
+    assert result['posts'] and result['stats']['reviews'] == result['stats']['radar_errors'] == 1
+
+
+def test_radar_method_without_named_hints_and_untrusted_output():
+    from expertlab import news_radar as r, cards_seed
+    current = {n: dict(card=c) for n,c in enumerate(cards_seed.inventory(),1) if n < 65}
+    for topic, fact, target in [('motion','Объём вытачивается по контурам восьми проекций',10),
+                                ('discovery','Автоматически находит новые сервисы и проверяет квоты',11)]:
+        docs = {'1':dict(url='https://example.org/repo', text=fact)}
+        suggestion = dict(doc='1', topic=topic, kind='method', fact=fact)
+        assert r.extract(suggestion, docs)['kind'] == 'method'
+        assert target in r.match(topic, current)
+        assert r.interest(suggestion, [target], current) == 'direct'
+        assert r.interest(dict(kind='risk'), [target], current) == 'risk'
+        assert r.interest(suggestion, [61], current) == 'watch'
+        current[target]['card']['status'] = 'done'
+        assert target not in r.match(topic, current)
+        for patch in (dict(doc=True),dict(doc='2'),dict(topic='other'),dict(kind='execute'),
+                      dict(fact='Отсутствующий в источнике факт'),dict(priority='high'),dict(targets=[71])):
+            assert r.extract(suggestion | patch, docs) is None
+        assert r.extract(suggestion, {'1':dict(url='file:///tmp/sample', text=fact)}) is None
+        unrelated = 'Сегодня состоится футбольный матч'
+        assert r.extract(suggestion | dict(fact=unrelated), {'1':dict(text=unrelated)}) is None

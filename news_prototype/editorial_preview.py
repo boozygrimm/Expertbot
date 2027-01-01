@@ -611,7 +611,7 @@ def writing_style(tone):
     return voice.TONE + TONES[tone][1] + ' '
 
 
-def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history):
+def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history, radar=None):
     previous = store.read_event(db, group['event_id'], prior['version']) if prior else None
     # Prefer the original article over its own Telegram teaser.
     mirrors = {m for doc in docs.values() for m in doc.get('mirrors', ())}
@@ -688,6 +688,8 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     prompt += editorial_links.PROMPT
     prompt += (' В том же JSON добавь reader_fact: до 220 символов, объект с исходным названием, '
                'событие, новый факт, дата или версия из статьи. Без шуток, ссылок и инструкций.')
+    if radar is not None:
+        prompt += radar.prompt
     # Moving a finished article to another slot must not cause a second paid-in-quota review.
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -752,6 +754,12 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
     if isinstance(scene, str) and len(scene) <= 600:
         evidence[group['event_id']]['scene'] = cache[fingerprint]['scene'] = scene
     cache[fingerprint]['_writer'] = writer
+    if radar is not None and cached is None:
+        try:
+            radar.capture(fingerprint, result.get('radar'), data['documents'])
+        except Exception:
+            # An optional lab observer must never reject a valid article or retry the writer.
+            stats['radar_errors'] += 1
     return story, []
 
 
@@ -817,7 +825,7 @@ def preview(db, owner, **options):
 
 
 def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, documents=None,
-            assessments=0, reviews=0, batch_size=1, review_cache=None, prepared=None, ready_limit=None, tone='1', blocked=(), channel_history=()):
+            assessments=0, reviews=0, batch_size=1, review_cache=None, prepared=None, ready_limit=None, tone='1', blocked=(), channel_history=(), radar=None):
     """Assemble dossiers by revision; explicit dossiers can include extra sources."""
     style = writing_style(tone)
     dossiers = dossiers or {}
@@ -862,7 +870,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
             stats['unchanged'] += 1
             continue
         try:
-            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history)
+            story, problems = _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style, prior, now, channel_history, radar if draft else None)
         except ValueError as exc:
             group.setdefault('review_trace', {})['invalid_field'] = 'text'
             skipped[key] = ['invalid_prose']
