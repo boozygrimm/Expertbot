@@ -41,14 +41,15 @@ def daily_button():
 
 def stock_lines(doc, now, detail=False):
     if not doc.get('trial') and not doc.get('batch'):
-        return 'студия'
+        return 'студия' if doc else 'Нет данных о доставке'
     items = doc.get('items', [])
     ready = sorted((i for i in items if i['state']=='ready' and i['expires']>now), key=lambda i:i['due'])
     def local(timestamp):
         return datetime.fromtimestamp(timestamp, timezone(timedelta(hours=7))).strftime('%H:%M')
     mode = 'На складе' if doc.get('batch') else 'Студия'
     lines = [f'{mode} · {len(ready)}/3']
-    if any(i['state']=='unknown' for i in items):
+    uncertain = any(i['state']=='unknown' for i in items)
+    if uncertain:
         lines.append('🔴 Нужна сверка отправки')
     if doc.get('paused'):
         lines[0] = '⏸ Пауза · ' + str(len(ready)) + '/3'
@@ -56,7 +57,19 @@ def stock_lines(doc, now, detail=False):
         lines.append('🟠 Нет готовых статей')
     if ready:
         times = [local(i['due']) for i in ready]
-        lines.append(('🕒 ' + '  ·  '.join(times) if detail else 'Следующий пост · ' + times[0]) + ' НСК')
+        if doc.get('paused') or uncertain:
+            if detail:
+                lines.append('План до остановки · ' + ' · '.join(times) + ' НСК')
+        else:
+            earliest = max(ready[0]['due'], doc.get('next_slot', 0))
+            if earliest >= ready[0]['expires']:
+                lines.append('🟠 Первая статья не успеет выйти до истечения срока')
+            elif earliest <= now:
+                lines.append('🕒 Ожидает отправки')
+            else:
+                lines.append('Следующий пост · не раньше ' + local(earliest) + ' НСК')
+            if detail:
+                lines.append('План · ' + ' · '.join(times) + ' НСК')
     if detail:
         sent = [i for i in items if i['state']=='sent' and i.get('receipt')]
         if sent:
@@ -150,7 +163,7 @@ async def section_content(section):
         ]
     elif section == 'editions':
         text = (section_title('🎞', 'Вестники и выпуски', 'Пульт', 'Новости') + '\n\n'
-                'Публикация — по подтверждению.')
+                'Видеоновости, не сводка беседы /vest. Публикация — по подтверждению.')
         buttons = [
             ('📡 Вестник из Crypto Sensei и RSS', 'nb:daily'),
             ('🗂 Вестник из черновиков', 'nb:choose'),
@@ -185,17 +198,23 @@ async def render_diagnostics(message, download):
     try:
         from news_prototype.paper_settings import KEY
         cached = await db.db.paper_shadow.find_one({'_id':KEY}) or {}
-        report = cached.get('report') or await editorial_worker.panel_diagnostics()
+        brief = bool(cached.get('report'))
+        report = cached['report'] if brief else await editorial_worker.panel_diagnostics()
         text = editorial_diagnostics.summary(report)
+        if brief:
+            stamp = datetime.fromtimestamp(cached['seen'], timezone(timedelta(hours=7)))
+            text += f'\n\nКраткая сводка · получена {stamp:%d.%m %H:%M} НСК'
+        else:
+            text += '\n\nОтчёт напрямую из редакции'
     except Exception as exc:
         logger.warning('Отчёт редакции недоступен: %s', type(exc).__name__)
         text = '📊 Диагностика газеты\nНет доступного отчёта. Обнови экран позже.'
     else:
         if download:
             data = json.dumps(report, ensure_ascii=False, indent=2).encode()
-            await message.answer_document(types.BufferedInputFile(data, filename='news-diagnostics.json'))
+            await message.answer_document(types.BufferedInputFile(data, filename='news-brief.json' if brief else 'news-diagnostics.json'))
             return
-        builder.button(text='📎 Скачать отчёт', callback_data='news_panel:diagnostics:file')
+        builder.button(text='📎 Скачать сводку' if brief else '📎 Скачать отчёт', callback_data='news_panel:diagnostics:file')
     builder.adjust(1)
     add_nav(builder, back='news_panel:home', refresh='news_panel:diagnostics')
     await edit_panel(message, text, builder.as_markup())
@@ -216,7 +235,7 @@ PAPER_FIELDS = {
     'batches': ('🗂 Пакеты отбора', (2, 4, 6, 8, 12, 16)),
     'reviews': ('✍️ Материалы на разбор', (3, 5, 8, 10, 12, 15, 20)),
     'threshold': ('⭐ Порог', (6, 7, 8, 9)),
-    'shelf': ('🗃 Запас', (1, 2, 3, 5, 7)),
+    'shelf': ('🗃 Срок хранения', (1, 2, 3, 5, 7)),
     'spread': ('🕊 Разнести редкие посты', (0, 1)),
 }
 
@@ -334,7 +353,7 @@ async def render_tone(message, level):
         current = None
     status = ('Выбрано: ' + TONES[current][0] + note if current else
               'Нет связи с редакцией. Обнови экран, чтобы проверить настройку.')
-    text = ('Пульт › Новости › Настройки › 🌶 Хулиганство газеты\n' + status +
+    text = ('Пульт › Новости › Алкула пера › 🌶 Характер автора\n' + status +
             '\n\nВ Mindustry исправили поджог зданий лечебным лазером. Как об этом написать?'
             '\n\n1 · Ирония — В Mindustry починили здравоохранение. Нет здания — нет и повреждений.'
             '\n\n2 · Ехидство — Лечебный лазер больше не поджигает здания. А ведь как удобно было: один луч — и пациенту уже ничего не нужно.'
@@ -381,7 +400,9 @@ async def delivery_panel(message, args):
         await control(collection, args[0])
     doc = await collection.find_one({'_id':KEY}) or {}
     summary = stock_lines(doc, datetime.now(timezone.utc).timestamp(), detail=True)
-    text = '📦 Доставка · ' + summary + '\n\nПубликует студия.'
+    text = '📦 Доставка · ' + summary
+    if doc and not doc.get('batch'):
+        text += '\n\nПубликует студия.'
     rows = []
     if doc.get('batch'):
         from news_prototype.paper_settings import KEY as settings_key
@@ -395,11 +416,17 @@ async def delivery_panel(message, args):
         else:
             summary += '\nСвязь с редакцией ещё не подтверждена'
         paused = doc.get('paused')
-        text = '📦 Доставка · ' + summary + ('\n\nОтправитель · Эксперт' if paused else '\n\n🟢 Отправитель · Эксперт')
+        if settings.get('values'):
+            cfg = settings['values']
+            summary += f"\nДля новых статей · {cfg['spacing']} мин, разброс до ±{min(cfg['jitter'],cfg['spacing']//3)} мин"
+        text = '📦 Доставка · ' + summary + '\n\nОтправитель · Эксперт'
+        if any(item['state']=='unknown' for item in doc.get('items', [])):
+            text += '\nДо сверки с каналом отправки заблокированы. Снятие паузы не заменяет сверку.'
         rows.append([('▶ Возобновить' if paused else '⏸ Приостановить',
                       'news_panel:delivery:' + ('resume' if paused else 'stop'))])
+    rows.append([('🕰 Настроить интервалы и часы', 'news_panel:paper')])
     if not available:
-        text += '\n🟠 Нет связи с настройками склада.'
+        text += '\n🟠 Не настроена связь со складом.'
     await edit_panel(message, text, compact_menu(rows, 'news_panel:delivery', 'news_panel:home'))
 
 
