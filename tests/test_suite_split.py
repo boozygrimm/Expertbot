@@ -920,14 +920,34 @@ class ImpactObserverTests(unittest.TestCase):
 
 
 class MusicPilotTests(unittest.TestCase):
+    def test_media_profiles_cover_contracts_and_reject_mixed_changes(self):
+        from tests._pr_pilot import MEDIA, audited
+        from tests import _impact as impact
+        for source, profile in MEDIA.items():
+            with self.subTest(source=source):
+                self.assertEqual(audited({source}), profile)
+                self.assertIsNone(audited({source, 'handlers/music.py'}))
+                self.assertIsNone(audited({source, 'README.md'}))
+                self.assertTrue(all((split.ROOT / name).is_file() for name in profile))
+                for name in impact.CONTRACTS[source].split():
+                    self.assertIn('tests/test_' + name + '.py', profile)
+        self.assertIsNone(audited(set(MEDIA)))
+
+
     def test_real_git_gate(self):
-        from tests._music_pilot import AUDITED
+        from tests._pr_pilot import AUDITED, MEDIA
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             _git(root, 'init', '-q')
             for path in AUDITED | {'handlers/music.py', 'ai_music_query.py', 'tests/__init__.py'}:
                 _put(root, path, '')
-            for name in ('_music_pilot.py', '_impact.py', '_suite_split.py'):
+            for source, profile in MEDIA.items():
+                _put(root, source, '')
+                for test in profile:
+                    path = root / test
+                    previous = path.read_text() if path.exists() else ''
+                    _put(root, test, previous + 'import ' + source[:-3].replace('/', '.') + '\n')
+            for name in ('_pr_pilot.py', '_impact.py', '_suite_split.py'):
                 _put(root, 'tests/' + name, (split.ROOT / 'tests' / name).read_text())
             base = _commit(root)
 
@@ -936,10 +956,15 @@ class MusicPilotTests(unittest.TestCase):
                 (root / '.git/HEAD').write_text(head + '\n')
                 env = dict(os.environ, CI_EVENT_NAME='pull_request', CI_PR_BASE_SHA=base,
                            CI_SCHEDULER_SMOKE='false')
-                return set(subprocess.check_output(['python3', '-B', '-m', 'tests._music_pilot'], cwd=root,
+                return set(subprocess.check_output(['python3', '-B', '-m', 'tests._pr_pilot'], cwd=root,
                                                    env={**env, **overrides}, text=True).split())
 
             self.assertFalse(run())
+            for source, profile in MEDIA.items():
+                _put(root, source, 'pass\n')
+                self.assertEqual(run(), profile)
+                self.assertFalse(run(CI_EVENT_NAME='push'))
+                _put(root, source, '')
             _put(root, 'handlers/music.py', 'pass\n')
             self.assertEqual(run(), AUDITED)
             self.assertFalse(run(CI_EVENT_NAME='push'))

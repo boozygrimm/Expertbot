@@ -138,9 +138,9 @@ jobs:
           CI_SCHEDULER_SMOKE: ${{ needs.changes.outputs.python_scheduler_smoke }}
         run: |
           set +e
-          if pilot=$(python3 -m tests._music_pilot) && [[ -n "$pilot" ]]; then
+          if pilot=$(python3 -m tests._pr_pilot) && [[ -n "$pilot" ]]; then
             read -ra CORE_TESTS <<< "$pilot"
-            echo "Music PR pilot: $pilot"
+            echo "Selective PR pilot: $pilot"
           else
             mapfile -t CORE_TESTS < <(python3 -m tests._suite_split list core)
           fi
