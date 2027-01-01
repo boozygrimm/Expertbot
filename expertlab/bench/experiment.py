@@ -22,15 +22,22 @@ def main(paths):
         db.drop_database('lab_probe')
     if not paths:
         paths = Path(__file__).with_name('block1.txt').read_text().splitlines()
+    trace = paths == ['@impact']
+    plugins = ['-p', 'expertlab.bench.impact'] if trace else []
+    if trace:
+        paths = ['tests']
     start = time.monotonic()
-    result = subprocess.run([sys.executable, '-m', 'pytest', '-q', '-W', 'error::RuntimeWarning',
+    result = subprocess.run([sys.executable, '-m', 'pytest', *plugins, '-q', '-W', 'error::RuntimeWarning',
                              '-W', 'error::pytest.PytestUnraisableExceptionWarning',
                              '--junitxml=/tmp/results.xml', '--', *paths], check=False)
     rows = []
     for test in ET.parse('/tmp/results.xml').iter('testcase'):
         state = next((s for s in ('error', 'failure', 'skipped') if test.find(s) is not None), 'passed')
         rows.append([test.get('classname', ''), test.get('name', ''), state])
-    Path('/tmp/result.json').write_text(json.dumps([version, int(time.monotonic()-start), rows]))
+    payload = [version, int(time.monotonic()-start), rows]
+    if trace:
+        payload.append(json.loads(Path('/tmp/impact.json').read_text()))
+    Path('/tmp/result.json').write_text(json.dumps(payload))
     return result.returncode
 
 

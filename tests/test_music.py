@@ -117,6 +117,16 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session['user_id'], 7)
         self.assertEqual(len(session['candidates']), 2)
 
+    async def test_real_normalisation_reaches_search_on_success_and_quota(self):
+        for answer, expected in [(('"Queen Bohemian Rhapsody"\nextra', 200), 'Queen Bohemian Rhapsody'),
+                                 ((None, 429), 'queen bohemian')]:
+            with self.subTest(answer=answer), patch('ai_logic.try_openrouter', AsyncMock(return_value=answer)) as api, \
+                    patch.object(music, 'search_track_candidates_sync', return_value=[]) as search:
+                await music.handle_music_request(message(), '  найди  Queen Bohemian official audio  ')
+                api.assert_awaited_once()
+                self.assertIn('Запрос: queen bohemian', api.await_args.args[0])
+                search.assert_called_once_with(expected)
+
     async def test_failed_normalisation_falls_back_to_the_raw_query(self):
         status = AsyncMock()
         msg = message()

@@ -9,9 +9,19 @@ import sys
 def report(path, sha):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
         raise ValueError('Invalid report')
-    version, seconds, rows = json.loads(path.read_text())
+    version, seconds, rows, *extra = json.loads(path.read_text())
     if not re.fullmatch(r'7\.\d+\.\d+', version) or type(seconds) is not int or not rows:
         raise ValueError('Missing results or unexpected MongoDB version')
+    if extra:
+        hits, = extra
+        if not isinstance(hits, dict) or not hits or len(hits) > 30:
+            raise ValueError('Invalid impact report')
+        for source, files in sorted(hits.items()):
+            if (not re.fullmatch(r'(?:handlers/|news_prototype/)?[a-z_0-9]+\.py', source)
+                    or not isinstance(files, list) or len(files) > 300
+                    or not all(re.fullmatch(r'tests/test_[a-z_0-9]+\.py', name) for name in files)):
+                raise ValueError('Invalid impact path')
+            print(f'::notice title=Impact::{source} {",".join(files)}')
     counts = Counter()
     for suite, name, state in rows:
         if state not in ('passed', 'failure', 'error', 'skipped'):
