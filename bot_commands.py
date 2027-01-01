@@ -29,10 +29,13 @@ GROUP_COMMAND_SPECS = [
     ("pole", "Поле чудес"),
     ("topgame", "Топ игроков"),
     ("stop", "Остановить игру"),
-    ("voice", "Настройка голосовых"),
+    ("voice", "Публикация расшифровок (админы)"),
     ("panel", "Панель модулей чата"),
 ]
 
 
 def build_bot_commands(specs: list[tuple[str, str]]) -> list[BotCommand]:
-    return [BotCommand(command=command, description=description) for command, description in specs]
+    from snowball.settings import snowball_enabled
+    enabled = snowball_enabled()
+    return [BotCommand(command=command, description=description) for command, description in specs
+            if command != "snowball" or enabled]

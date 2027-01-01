@@ -54,7 +54,10 @@ async def test_uk_voice_screen_and_help_use_original_callbacks():
     assert 'УВІМКНЕНО' in text
     assert '🔴 Вимкнути' in [b.text for b in _buttons(keyboard)]
     assert 'umenu:voice_toggle:off' in {b.callback_data for b in _buttons(keyboard)}
-    text, keyboard = user_menu._help_screen_content('uk')
+    with patch.object(user_menu, 'snowball_enabled', return_value=False):
+        assert '/snowball' not in user_menu._help_screen_content('uk')[0]
+    with patch.object(user_menu, 'snowball_enabled', return_value=True):
+        text, keyboard = user_menu._help_screen_content('uk')
     assert 'Коротка довідка' in text and '/snowball' in text
     assert 'umenu:home' in {b.callback_data for b in _buttons(keyboard)}
 

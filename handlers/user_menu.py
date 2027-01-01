@@ -208,6 +208,8 @@ def _group_menu_content(bot_username: str | None) -> tuple[str, types.InlineKeyb
         '• <code>/img запрос</code>, <code>/song трек</code>, <code>/gossip</code> — картинки, музыка, сплетни\n'
         '• <code>Экс, вопрос</code> — пообщаться с Экспертом'
     )
+    if snowball_enabled():
+        text += '\n• <code>/snowball</code> — Снежки, если разрешены в чате'
     rows: list[list[types.InlineKeyboardButton]] = []
     if bot_username:
         rows.append([types.InlineKeyboardButton(
@@ -274,7 +276,7 @@ def _help_screen_content(lang: str = 'ru') -> tuple[str, types.InlineKeyboardMar
     text = (
         'ℹ️ <b>Краткая справка</b>\n\n'
         '<b>В личке бота:</b>\n'
-        '• Открой <code>/menu</code> — здесь все функции по кнопкам\n'
+        '• Открой <code>/menu</code> — основные действия и настройки\n'
         '• Напиши <code>Экс, вопрос</code> (или ответь на сообщение бота) — диалог с ИИ\n'
         '• <code>/raid</code> — запуск игры RAID: Магия стали\n'
         '• <code>/raid_top</code> — общий рейтинг игроков\n'
@@ -302,6 +304,8 @@ def _help_screen_content(lang: str = 'ru') -> tuple[str, types.InlineKeyboardMar
         )
     if menu_locale_drafts.is_draft(lang):
         text = menu_locale_drafts.text(lang, 'help_screen', text)
+    if not snowball_enabled():
+        text = '\n'.join(line for line in text.splitlines() if '/snowball' not in line)
     b = InlineKeyboardBuilder()
     b.row(
         types.InlineKeyboardButton(text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'), callback_data=f'{USER_MENU_PREFIX}home'),
