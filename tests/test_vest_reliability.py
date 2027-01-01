@@ -34,6 +34,7 @@ class VestReliability(unittest.IsolatedAsyncioTestCase):
                 patch.object(ai_logic, 'collect_chunk_summaries', AsyncMock(return_value=['сводка'])) as collect, \
                 patch.object(ai_logic, 'try_openrouter', AsyncMock(return_value=('готово', 200))) as final:
             self.assertEqual(await ai_logic.get_daily_summary(-123), 'готово')
+            db.messages.find.assert_called_once_with({'chat_id': -123})
             text = collect.await_args.args[0][0]
             self.assertLess(text.index('вчера'), text.index('час назад'))
             self.assertLess(text.index('час назад'), text.index('сейчас'))

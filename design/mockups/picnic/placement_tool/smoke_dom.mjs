@@ -41,9 +41,19 @@ const fail = message => { console.error('✗ ' + message); process.exitCode = 1;
 const ok = message => console.log('✓ ' + message);
 const tick = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
 
+async function waitForSave(win) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const saved = JSON.parse(win.localStorage.getItem('picnicPlacementV10'));
+    if (saved?.v === 2 && saved.t > 0 && saved.items?.length === 23) return;
+    await tick();
+  }
+  throw new Error('Нет сохранения v2 с отметкой времени и 23 предметами за 5 с');
+}
+
 window.eval(defaults);
 window.eval(app);
-await tick(300);  // отложенное сохранение в localStorage — 200 мс
+await waitForSave(window);
 
 const doc = window.document;
 const cards = [...doc.querySelectorAll('#items .item')];
@@ -284,7 +294,7 @@ probe.x = 222;                                   // метка «правка в
 w2.localStorage.setItem('picnicPlacementV10', JSON.stringify(legacy));  // формат до v2
 w2.eval(defaults);
 w2.eval(app);
-await tick(300);
+await waitForSave(w2);
 const reopened = w2.localStorage.getItem('picnicPlacementV10');
 const reopenedX = JSON.parse(reopened).items.find(it => it.id === 'washbasin').x;
 if (reopenedX === 222) ok('после перезагрузки подхватилась сохранённая расстановка (старый формат)');

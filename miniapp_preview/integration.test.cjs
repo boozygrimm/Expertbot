@@ -6623,7 +6623,7 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
 });
 
 test('Garage Wardrobe is a standalone visible tool, separate from Advent tabs and branding', async () => {
-  const b = await openMagitech({ start: false });
+  const b = await openMagitech({ start: false, setup(w) { wardrobeClock(w, '2026-12-15T12:00:00Z'); } });
   try {
     const doc = b.dom.window.document;
     const wardrobeButton = doc.querySelector('#picker-wardrobe');
@@ -13475,6 +13475,7 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
   const b2 = await openMagitech({
     start: false,
     setup: window => {
+      wardrobeClock(window, '2026-12-15T12:00:00Z');
       window.RaidDebug = { toolsEnabled: () => true };
       window.fetch = () => Promise.reject(new Error('offline'));
       for (const name of ['raid:valentine-pack-status', 'raid:spring-pack-status', 'raid:tree-pack-status']) {
@@ -13518,7 +13519,7 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
     };
     const valentineStatusesBefore = packStatuses.filter(name => name === 'raid:valentine-pack-status').length;
     settleDrumTo(yearDrum, 2027);
-    settleDrumTo(monthDrum, new Date().getMonth() === 2 ? 4 : 3);
+    settleDrumTo(monthDrum, 4);
     const storedOffset = Number(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'));
     assert.ok(Number.isFinite(storedOffset) && storedOffset !== 0, 'drum date persists as a clock offset');
     assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the drums');

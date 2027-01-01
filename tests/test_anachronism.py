@@ -73,10 +73,10 @@ class AnachronismTests(unittest.IsolatedAsyncioTestCase):
         await anachronism.start_anachronism(message)
         rows = await self.db.economy.find({'game_type': 'anachronism', 'user_id': 7}).to_list(10)
         self.assertEqual([row['score'] for row in rows], [-1000], 'первый вход бесплатный')
-        self.assertIn('АРХИВ', game.answer.await_args.args[0] if game.answer.await_args else 'АРХИВ')
+        self.assertIn('АРХИВ', message.answer.await_args.args[0])
         stats = await self.db.game_data.find_one({'type': 'anach_stats'})
         self.assertEqual(stats['attempts'], 1)
-        self.assertIn(game.message_id, anachronism.active_anachronism_games)
+        self.assertIn((-1001, game.message_id), anachronism.active_anachronism_games)
 
     async def test_fee_grows_exponentially_for_later_attempts_today(self):
         await self.give_points(100_000)
@@ -116,21 +116,48 @@ class AnachronismTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('ноль на балансе', message.answer.await_args.args[0])
         self.assertEqual(await self.db.anachronism_cache.count_documents({}), 1)
 
+    async def test_same_message_numbers_in_two_chats_keep_independent_bets_and_payouts(self):
+        await self.db.anachronism_cache.insert_many([question() for _ in range(4)])
+        with patch.object(anachronism.random, 'shuffle'), patch.object(anachronism, 'spawn', side_effect=lambda coro, **kw: coro.close()):
+            for chat in (-1001, -1002):
+                await self.give_points(chat_id=chat)
+                message, _, _ = self.message()
+                message.chat.id = chat
+                await anachronism.start_anachronism(message)
+        for chat in (-1001, -1002):
+            cb = self.callback(901)
+            cb.message.chat.id = chat
+            await anachronism.process_anachronism_answer(cb)
+            rows = await self.db.economy.find({'game_type': 'anachronism', 'chat_id': chat}).to_list(10)
+            key = f'anachronism:{chat}:900'
+            self.assertCountEqual([(row['key'], row['score']) for row in rows], [(key+':bet', -1000), (key, 2500)])
+
+    async def test_existing_payment_does_not_announce_new_credit(self):
+        key = anachronism.game_key(-1001, 900)
+        await anachronism.pay_once(key, chat_id=-1001, user_id=7, user_name='Тестер', score=2500)
+        anachronism.active_anachronism_games[-1001, 901] = dict(user_id=7, user_name='Тестер', chat_id=-1001,
+            bet=1000, key=key, options=question()['options'], status='active')
+        cb = self.callback(901)
+        await anachronism.process_anachronism_answer(cb)
+        self.assertNotIn('+2500', cb.message.edit_text.await_args.args[0])
+        self.assertIn('уже', cb.answer.await_args.args[0])
+        self.assertEqual(await self.db.economy.count_documents({'key': key}), 1)
+
     async def test_win_pays_two_and_a_half_bets_once(self):
-        anachronism.active_anachronism_games[901] = {
+        anachronism.active_anachronism_games[-1001, 901] = {
             'user_id': 7, 'user_name': 'Тестер', 'chat_id': -1001, 'bet': 1000,
-            'key': anachronism.game_key(901), 'options': question()['options'], 'status': 'active'}
+            'key': anachronism.game_key(-1001, 900), 'options': question()['options'], 'status': 'active'}
         callback = self.callback(901, 'anach:0')
         await anachronism.process_anachronism_answer(callback)
         rows = await self.db.economy.find({'game_type': 'anachronism'}).to_list(10)
         self.assertEqual([row['score'] for row in rows], [2500], 'ставка 1000 × 2.5')
         self.assertIn('ИСТИНА', callback.message.edit_text.await_args.args[0])
-        self.assertNotIn(901, anachronism.active_anachronism_games)
+        self.assertNotIn((-1001, 901), anachronism.active_anachronism_games)
 
     async def test_second_answer_to_the_same_game_is_refused(self):
-        anachronism.active_anachronism_games[901] = {
+        anachronism.active_anachronism_games[-1001, 901] = {
             'user_id': 7, 'user_name': 'Тестер', 'chat_id': -1001, 'bet': 1000,
-            'key': anachronism.game_key(901), 'options': question()['options'], 'status': 'active'}
+            'key': anachronism.game_key(-1001, 900), 'options': question()['options'], 'status': 'active'}
         await anachronism.process_anachronism_answer(self.callback(901))
         second = self.callback(901)
         await anachronism.process_anachronism_answer(second)
@@ -159,9 +186,9 @@ class AnachronismTests(unittest.IsolatedAsyncioTestCase):
                          'иначе повтор после сбоя не смог бы начислить очки')
 
     async def test_loss_pays_nothing_and_reveals_the_true_option(self):
-        anachronism.active_anachronism_games[901] = {
+        anachronism.active_anachronism_games[-1001, 901] = {
             'user_id': 7, 'user_name': 'Тестер', 'chat_id': -1001, 'bet': 1000,
-            'key': anachronism.game_key(901), 'options': question()['options'], 'status': 'active'}
+            'key': anachronism.game_key(-1001, 900), 'options': question()['options'], 'status': 'active'}
         callback = self.callback(901, 'anach:1')
         await anachronism.process_anachronism_answer(callback)
         self.assertEqual(await self.db.economy.count_documents({'game_type': 'anachronism'}), 0)
@@ -170,21 +197,21 @@ class AnachronismTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Так и было.', text)
 
     async def test_another_player_cannot_answer_someone_elses_game(self):
-        anachronism.active_anachronism_games[901] = {
+        anachronism.active_anachronism_games[-1001, 901] = {
             'user_id': 7, 'user_name': 'Тестер', 'chat_id': -1001, 'bet': 1000,
-            'key': anachronism.game_key(901), 'options': question()['options'], 'status': 'active'}
+            'key': anachronism.game_key(-1001, 900), 'options': question()['options'], 'status': 'active'}
         stranger = self.callback(901, user_id=8)
         await anachronism.process_anachronism_answer(stranger)
         self.assertTrue(stranger.answer.await_args.kwargs['show_alert'])
         self.assertEqual(await self.db.economy.count_documents({}), 0)
-        self.assertIn(901, anachronism.active_anachronism_games)
+        self.assertIn((-1001, 901), anachronism.active_anachronism_games)
 
     async def test_cleanup_drops_only_the_expired_session(self):
-        anachronism.active_anachronism_games[1] = {'status': 'active'}
-        anachronism.active_anachronism_games[2] = {'status': 'active'}
+        anachronism.active_anachronism_games[-1001, 901] = {'status': 'active'}
+        anachronism.active_anachronism_games[-1002, 901] = {'status': 'active'}
         with patch.object(anachronism.asyncio, 'sleep', AsyncMock()):
-            await anachronism.cleanup_game_session(1)
-        self.assertEqual(list(anachronism.active_anachronism_games), [2])
+            await anachronism.cleanup_game_session((-1001, 901))
+        self.assertEqual(list(anachronism.active_anachronism_games), [(-1002, 901)])
 
     async def test_llm_question_batch_is_stored_and_bad_json_is_ignored(self):
         payload = '[{"situation": "s", "options": [{"text": "t", "is_correct": true}]}]'

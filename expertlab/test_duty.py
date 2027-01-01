@@ -32,7 +32,13 @@ class Launch(unittest.TestCase):
                     (state/'automatic.json').write_text(json.dumps(dict(channel=answer.strip())))
                 return SimpleNamespace(returncode=0)
             with patch.object(duty,'command',side_effect=run):
-                self.assertEqual(duty.duty(root,'duty','ok')['last'],30)
+                (state/'trial.json').write_text(json.dumps(dict(skipped={'already_covered': 2},
+                    preview={'stats': {'meeting_ok': 1, 'reader_cache_error': 1}})))
+                (state/'courier.json').write_text(json.dumps(dict(at=123, result='stopped')))
+                report = duty.duty(root,'duty','ok')
+                self.assertEqual((report['last'], report['sent'], report['repeated']), (30, 1, 2))
+                self.assertEqual(report['courier'], dict(at=123, result='stopped'))
+                self.assertEqual(report['reader'], dict(meeting_ok=1, meeting_off=0, meeting_fallback=0, reader_cache_error=1))
                 self.assertFalse(actions)
                 self.assertTrue(duty.duty(root,'start-alcocoola','ok')['automatic'])
                 self.assertEqual(duty.duty(root,'start-alcocoola','ok')['blocked'],'not_idle')

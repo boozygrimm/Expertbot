@@ -110,6 +110,24 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await dispatch(self.c, 11, copy))
         self.assertEqual(await dispatch(self.c, 3010, copy), 'sent')
 
+    async def test_exact_expiry_never_copies(self):
+        from news_prototype.paper_dispatch import dispatch
+        await self.reserve_batch()
+        copy = AsyncMock()
+        self.assertEqual(await dispatch(self.c, 5000, copy), 'expired')
+        copy.assert_not_awaited()
+        doc = await self.c.find_one({'_id': KEY})
+        self.assertEqual(sum(item['state'] == 'expired' for item in doc['items']), 1)
+
+    async def test_invalid_receipt_stops_batch(self):
+        from types import SimpleNamespace
+        from news_prototype.paper_dispatch import dispatch
+        await self.reserve_batch()
+        copy = AsyncMock(return_value=SimpleNamespace(message_id=0))
+        self.assertEqual(await dispatch(self.c, 10, copy), 'unknown')
+        self.assertFalse(await dispatch(self.c, 3010, copy))
+        copy.assert_awaited_once()
+
     async def test_uncertain_copy_stops_batch(self):
         from news_prototype.paper_dispatch import dispatch
         await self.reserve_batch()
