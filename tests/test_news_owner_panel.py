@@ -350,3 +350,25 @@ class StudioSettingsTests(unittest.IsolatedAsyncioTestCase):
             await panel.render_diagnostics(message, True)
             self.assertEqual(message.answer_document.await_args.args[0].filename, 'news-brief.json')
             direct.assert_not_awaited()
+
+    async def test_conflict_explains_block_and_preserves_saved_mode(self):
+        database = make_test_db()
+        flags = {key:'0' for key in owner_trial.OTHER_FLAGS}
+        with patch.object(panel,'db',SimpleNamespace(db=database)), patch.dict(os.environ, flags):
+            await owner_trial.set_owner_mode(database, True)
+            for name, label in owner_trial.LEGACY_MODES.items():
+                with patch.dict(os.environ, {name:'1'}):
+                    text, markup = await panel.section_content('settings')
+                    self.assertIn('заблокирован', text)
+                    self.assertIn(label, text)
+                    self.assertFalse(any(b.callback_data.startswith('news_panel:mode')
+                                         for row in markup.inline_keyboard for b in row))
+                    self.assertFalse(await owner_trial.runtime_enabled(database))
+            self.assertTrue(await owner_trial.drafts_enabled(database))
+
+    async def test_missing_worker_address_does_not_probe(self):
+        with patch.dict(os.environ, {'BENDER_WORKER_URL':'', 'BENDER_WORKER_KEY':'test'}), patch(
+                'news_prototype.news_worker_client.NewsWorkerClient.media_capabilities', AsyncMock()) as probe:
+            text, _ = await owner_control_panel.worker_content()
+            self.assertIn('не настроен', text)
+            probe.assert_not_awaited()

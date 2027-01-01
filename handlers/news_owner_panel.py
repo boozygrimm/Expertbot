@@ -172,16 +172,23 @@ async def section_content(section):
             ('🎬 Выпуски', 'news_panel:programs'),
         ]
     elif section == 'settings':
-        active = await owner_trial.drafts_enabled(db.db)
-        text = (section_title('⚙️', 'Настройки новостей', 'Пульт', 'Новости') + '\n\nПодготовка сценариев: '
-                + ('включена.' if active else 'выключена.')
-                )
-        buttons = [
-            ('⏸ Выключить сценарии' if active else '▶️ Включить сценарии',
-             'news_panel:modeoff' if active else 'news_panel:modeon'),
+        video, drafts = await owner_trial.runtime_settings(db.db)
+        active = video and drafts
+        conflicts = owner_trial.active_legacy_modes()
+        text = (section_title('⚙️', 'Видео и архив', 'Пульт', 'Новости', 'Подборки и видео')
+                + ('\n\nСценарии · включены' if active else '\n\nСценарии · выключены')
+                + ('\nВидео новостей · включено' if video else '\nВидео новостей · выключено'))
+        buttons = []
+        if conflicts:
+            text += '\n\nРежим заблокирован. Активны этапы старого режима: ' + ', '.join(conflicts) + '.'
+        else:
+            text += '\n\nПереключатель меняет оба режима. Газета, сбор подборок и кружки Бендера работают отдельно.'
+            buttons.append(('⏸ Выключить сценарии и видео' if active else '▶ Включить сценарии и видео',
+                            'news_panel:modeoff' if active else 'news_panel:modeon'))
+        buttons.extend([
             ('🎬 Статус видео', 'owner_tools:trial_status'),
             ('🗃 Архив и ручные новости', 'legacynews:home'),
-        ]
+        ])
     else:
         raise ValueError('Неизвестный раздел новостей')
     builder = InlineKeyboardBuilder()
@@ -598,11 +605,11 @@ async def news_panel_action(callback: types.CallbackQuery, state: FSMContext = N
                 await render_section(callback.message, 'collection')
             return
         if action in ('modeon', 'modeoff'):
-            if action == 'modeon' and owner_trial.conflicting_news_mode():
+            if owner_trial.conflicting_news_mode():
                 await callback.answer('Другой новостной режим включён. Нужна проверка настроек.', show_alert=True)
                 return
             await owner_trial.set_owner_mode(db.db, action == 'modeon')
-            await callback.answer('Сценарии включены' if action == 'modeon' else 'Сценарии выключены')
+            await callback.answer('Сценарии и видео включены' if action == 'modeon' else 'Сценарии и видео выключены')
             await render_section(callback.message, 'settings')
             return
         if action == 'discover':
