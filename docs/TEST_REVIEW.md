@@ -131,6 +131,54 @@
 
 Итого III: 1204 прошли, 1 отказ, без пропусков и ошибок. По блокам I–III нанесено на карту 154/203 файла, 49 остаются для IV–V.
 
+## Блок IV · RAID, Android и Снежки
+
+Срез `d797987`, 27 позиций реестра: 19 Python-файлов из `tests/`, две проверки сборки, четыре набора Node, один список и один отдельный сценарий дизайна. Первичный разбор по группам и точечные опыты, не индивидуальное доказательство каждого assert. ExpertLab [53151197411](https://github.com/boozygrimm/Expertbot/actions/runs/53151197411), `paths` из `tests/test_{raid,snowball}_*.py`: Mongo 7.0.50, 62 с, **575 прошли, без пропусков, ошибок и отказов**. Количество совпало с локальным сбором pytest. Ни рабочая база, ни её резервная копия для этого не нужны.
+
+### Сервер и бот
+
+| `test_…` | Случаи | Актуальная гарантия и граница |
+|---|---:|---|
+| raid_api | 49 | Вход, ограничения результата, конкурирующая первая синхронизация, гость → Telegram, старые сохранения, сезоны, выдача APK и карточка. Проверка входных данных не воспроизводит каждый бой. |
+| raid_daily_rivals | 37 | Стабильный состав по UTC, календарь, старые правила, расписание и запись лучшего результата. Сравнение QuickJS с Node нужно даже при сервере без Node; общий исходник не даёт независимого эталона правил. |
+| raid_leaderboard_rivals | 17 | Записанные партии, смешанный рейтинг, старый вызов и награда, реальные игроки при повреждении данных соперников. Не дубль ежедневной симуляции. |
+| raid_player_stats | 11 | Не считать соперников людьми и гостя повторно после объединения; частичная ошибка БД не должна стать заниженной статистикой. Это не проверка восстановления RAID из копии. |
+| raid_picnic | 3 | Слияние двух порядков, ранний выбор и равное время, годы отдельно, плохой пакет и старый клиент. Не тест инструмента дизайнера. |
+| snowball_core | 105 | Сезон UTC, производство, ручная лепка, эффекты, исходы с заданной случайностью. Фиксированный декабрь 2025 не делает тест устаревшим; распределение реальной игры не измеряется. |
+| snowball_store | 31 | Индексы, раздельные профили по сезонам, перенос языка, запись и чтение. Не заменять словарём при проверке уникальности. |
+| snowball_service | 78 | Повтор команды, параллельные цели и лепка, сбой журнала без второй награды, покупки, следующий сезон. Конкурентные вызовы внутри теста не эмулируют перезапуск нескольких процессов. |
+| snowball_api | 28 | Состояние, авторизация, CORS, ограничения тела, ID действия и ответы при ошибках. Наличие ID на входе не гарантирует однократное списание без сервиса. |
+| snowball_handlers | 71 | Маршрутизатор, команда, приватная карточка, журнал имён, регистрация очистки 1 мая. Регистрация не доказывает реальный запуск по расписанию. |
+| snowball_owner_panel | 23 | Права, ввод интервала, подтверждение выдачи и исчезновение профиля. Не путать с прямыми переключателями без подтверждения. |
+| snowball_cleanup | 22 | Интервал, очередь удаления команд и ответов, повторы и исчерпание попыток. Это сообщения, а не сезонные профили. |
+| snowball_boycott | 13 | Инициатор, явная и случайная цели, повтор добавления и снятие; сохранение списка не заменяет применения запрета. |
+| snowball_achievements | 36 | Реестр → статистика → выдача → API и карточка. Проверки языка и лимита запросов также нужны при изменении интерфейса. |
+| snowball_effect_messages | 7 | Описание следует фактическому получателю при перенаправлении, длительности и полные комбинации. Не оценка юмора. |
+| snowball_art | 10 | Слои, прозрачность, размер, комплектность и сборка сцены. Геометрия не гарантирует читаемость на телефоне. |
+| snowball_miniapp | 13 | Состав сборки, отсутствие снежной страницы в OTA рейда, build ID и ссылка запуска, соответствие реестров. Вызов check_build пересекается с CI, но не исчерпывает файл. |
+| snowball_onboarding | 2 | Новичок, действующий игрок, ошибка БД и маршруты клавиатуры, не полная игровая сессия. |
+| snowball_uk_draft | 19 | Название уже содержания: кроме украинского проверяются дополнительные языки, явный выбор, команды, обратная связь и кнопки. Число случаев включает параметры; качество перевода не измеряется. |
+
+### Веб и Android
+
+Из корня, Node 22.22.3, `npm ci --prefix miniapp_preview`. Обе `python3 <каталог>/check_build.py` подтвердили соответствие страниц исходникам. `node --test miniapp_preview/test.mjs miniapp_preview/event_template/template.test.mjs snowball_miniapp/test.mjs` — **685 прошли** (601 + 2 + 82). Итог взят из завершённого TAP, а не из таймаута оболочки.
+
+- `miniapp_preview/test.mjs`: помимо боя и облака — календарь, пакеты, манифест OTA, инварианты интерфейса. Совпадение хешей не проверяет установку. Шаблон события отдельно защищает закрытый сезон от позднего ответа и настоящий прогресс от отладки. Это не автоматический тест каждого события, созданного по шаблону.
+- `snowball_miniapp/test.mjs`: языки, запросы, переходы таймеров, уведомления о достижениях. Отличать показ готовности от серверного начисления. Не считать проверкой внутри Telegram.
+- `miniapp_preview/smoke_tests.mjs` — данные для `run_checks.mjs`, не самостоятельный прогон. При регистрации без исполнения тел сверены 405 уникальных имён `integration.test.cjs`, все 32 позиции короткого списка нашли соответствия, выражение выбрало 32. Фильтр PR в `checks.yml` задан отдельно, не подменять его цифрой 32.
+- Полная интеграция: **403 прошли, 2 отказа** из 405 уникальных имён. На машине с 4 ГиБ четыре процесса JSDOM пришлось остановить после 155 успешных результатов. Остаток — 24 части RAID_SHARD по два процесса, через обёртку регистрации без уже пройденных имён. Из-за экранирования `#` в TAP три успешных случая повторились, учтены один раз. Это совокупный результат, не один непрерывный запуск. Для повторения с нуля из `miniapp_preview`: `seq 1 24 | xargs -P2 -I@ env RAID_SHARD=@/24 node --test integration.test.cjs`.
+- Оба отказа входят и в выборку PR. Часы среды исполнения показывали 1 января 2027 UTC. `Garage Wardrobe` проверяет выход из «Облика», но требует постоянный заголовок «Зимний Адвент и Контракт дня». С `wardrobeClock` на 27 декабря 2026 проходит, 1 января 2027 получает «Адвент — январь 2027 г.». Разделить проверку переключения режима и календарные заголовки с явными датами.
+- `dev tools (debug gate)` по комментарию проверяет апрель, но выставляет месяц 3 или 4 и наследует день. В опыте на экране 1 марта 2027, подарки отключены, текст «Пак не загружен» вместо «Вне сезона». В копии через stdin явный выбор дня 15 сделал тест зелёным. Нужна фиксированная дата внутри окна и отдельная граница. Контрольные повторы не заменяют исходные отказы.
+- Граница Android: в JSDOM подставлен мост для входа гостя, связи с Telegram, Back, выхода и вызова применения OTA для legacy и monthly. На стороне бота отдельно проверяется выдача APK. В `android/app/src` не найден нативный набор test/androidTest. Сборка direct/store в `android-apk.yml` не проверяет `SessionStore`, активацию после перезапуска в `OtaUpdater`, различие двух `ApkSelfUpdater` на устройстве. APK не собирали, телефон не использовали. При изменении моста сверять обе стороны и обе разновидности приложения.
+
+### Опыты вне рабочего кода
+
+- В памяти по одной замене в `raid_api.merge_picnic`, каждый раз три теста `raid_picnic`: самый поздний выбор вместо раннего поймали два. Более поздние `startedAt`/`completedAt` вместо ранних и допуск 2026 вместо нижней границы 2027 по отдельности не поймал ни один. Добавить две конфликтующие даты в обоих порядках и год до открытия. Это не обнаруженная порча сохранений.
+- В `snowball.core` допуск мая в сезон заметили два из 105, истечение эффекта только после границы вместо точного момента — один. Сохранить проверки равенства, даже когда соседние сценарии похожи.
+- `node design/mockups/picnic/placement_tool/smoke_dom.mjs`: под нагрузкой три отказа — после 300 мс ещё нет локальной копии, затем обращение к `savedItems[0]` обрывает остальные проверки. Запуск копии через stdin с заменой только первого ожидания на 1600 мс прошёл. `render` назначает запись через 200 мс **после** запуска и подготовки, а тест отсчитывает от вызова скрипта. Ждать валидные 23 предмета и метку времени с пределом, не увеличивать все паузы. Без параллельного прогона прошёл и оригинал. Это инструмент макета, не облачное сохранение игрока.
+
+Итого I–IV: 181/203 на карте. Остались 22 позиции V; перед завершением пересчитать дерево и команды вне реестра.
+
 ## Реестр по файлам
 
 ### tests (175)
@@ -251,11 +299,11 @@
 - [x] `tests/test_pipeline_gemini.py`
 - [x] `tests/test_pole_chudes.py`
 - [x] `tests/test_pyramid_render.py`
-- [ ] `tests/test_raid_api.py`
-- [ ] `tests/test_raid_daily_rivals.py`
-- [ ] `tests/test_raid_leaderboard_rivals.py`
-- [ ] `tests/test_raid_picnic.py`
-- [ ] `tests/test_raid_player_stats.py`
+- [x] `tests/test_raid_api.py`
+- [x] `tests/test_raid_daily_rivals.py`
+- [x] `tests/test_raid_leaderboard_rivals.py`
+- [x] `tests/test_raid_picnic.py`
+- [x] `tests/test_raid_player_stats.py`
 - [x] `tests/test_random_guest_demo.py`
 - [x] `tests/test_random_guest_render.py`
 - [x] `tests/test_reports_persona_selection.py`
@@ -271,20 +319,20 @@
 - [x] `tests/test_smoke_layer_render.py`
 - [x] `tests/test_smoke_pipeline.py`
 - [x] `tests/test_smoke_render.py`
-- [ ] `tests/test_snowball_achievements.py`
-- [ ] `tests/test_snowball_api.py`
-- [ ] `tests/test_snowball_art.py`
-- [ ] `tests/test_snowball_boycott.py`
-- [ ] `tests/test_snowball_cleanup.py`
-- [ ] `tests/test_snowball_core.py`
-- [ ] `tests/test_snowball_effect_messages.py`
-- [ ] `tests/test_snowball_handlers.py`
-- [ ] `tests/test_snowball_miniapp.py`
-- [ ] `tests/test_snowball_onboarding.py`
-- [ ] `tests/test_snowball_owner_panel.py`
-- [ ] `tests/test_snowball_service.py`
-- [ ] `tests/test_snowball_store.py`
-- [ ] `tests/test_snowball_uk_draft.py`
+- [x] `tests/test_snowball_achievements.py`
+- [x] `tests/test_snowball_api.py`
+- [x] `tests/test_snowball_art.py`
+- [x] `tests/test_snowball_boycott.py`
+- [x] `tests/test_snowball_cleanup.py`
+- [x] `tests/test_snowball_core.py`
+- [x] `tests/test_snowball_effect_messages.py`
+- [x] `tests/test_snowball_handlers.py`
+- [x] `tests/test_snowball_miniapp.py`
+- [x] `tests/test_snowball_onboarding.py`
+- [x] `tests/test_snowball_owner_panel.py`
+- [x] `tests/test_snowball_service.py`
+- [x] `tests/test_snowball_store.py`
+- [x] `tests/test_snowball_uk_draft.py`
 - [x] `tests/test_social_rp.py`
 - [x] `tests/test_story_audio.py`
 - [x] `tests/test_story_editor.py`
@@ -337,17 +385,17 @@
 
 ### miniapp_preview (5)
 
-- [ ] `miniapp_preview/check_build.py`
-- [ ] `miniapp_preview/event_template/template.test.mjs`
-- [ ] `miniapp_preview/integration.test.cjs`
-- [ ] `miniapp_preview/smoke_tests.mjs`
-- [ ] `miniapp_preview/test.mjs`
+- [x] `miniapp_preview/check_build.py`
+- [x] `miniapp_preview/event_template/template.test.mjs`
+- [x] `miniapp_preview/integration.test.cjs`
+- [x] `miniapp_preview/smoke_tests.mjs`
+- [x] `miniapp_preview/test.mjs`
 
 ### snowball_miniapp (2)
 
-- [ ] `snowball_miniapp/check_build.py`
-- [ ] `snowball_miniapp/test.mjs`
+- [x] `snowball_miniapp/check_build.py`
+- [x] `snowball_miniapp/test.mjs`
 
 ### design (1)
 
-- [ ] `design/mockups/picnic/placement_tool/smoke_dom.mjs`
+- [x] `design/mockups/picnic/placement_tool/smoke_dom.mjs`
