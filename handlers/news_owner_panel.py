@@ -76,7 +76,7 @@ async def paper_summary(database):
 
 async def panel_content():
     await owner_trial.migrate_panel_defaults(db.db)
-    text = '📰 Новости · Алкокула\n\n' + await paper_summary(db.db)
+    text = '📰 Новости · Алкула пера\n\n' + await paper_summary(db.db)
     return text, compact_menu([
         [('🗓 Расписание и пауза', 'news_panel:delivery')],
         [('🦈 Настроить газету', 'news_panel:paper')],
@@ -263,7 +263,7 @@ async def render_paper(message, args):
     if len(args) == 2 and args[1] not in map(str, PAPER_FIELDS[field][1]):
         return
     builder = InlineKeyboardBuilder()
-    text = section_title('🦈', 'Алкокула пера и ни пуха', 'Пульт', 'Новости')
+    text = section_title('🦈', 'Алкула пера', 'Пульт', 'Новости')
     try:
         cfg, note = await studio_preferences(*(args if len(args)==2 else []))
         if cfg is None:
@@ -384,6 +384,16 @@ async def delivery_panel(message, args):
     text = '📦 Доставка · ' + summary + '\n\nПубликует студия.'
     rows = []
     if doc.get('batch'):
+        from news_prototype.paper_settings import KEY as settings_key
+        settings = await collection.find_one({'_id':settings_key}) or {}
+        seen = settings.get('seen')
+        if seen:
+            age = max(0, int((datetime.now(timezone.utc).timestamp()-seen)//60))
+            summary += f'\nПоследняя связь с редакцией · {age} мин назад'
+            if age >= 10:
+                summary += '\n🟠 Пополнение не подтверждено'
+        else:
+            summary += '\nСвязь с редакцией ещё не подтверждена'
         paused = doc.get('paused')
         text = '📦 Доставка · ' + summary + ('\n\nОтправитель · Эксперт' if paused else '\n\n🟢 Отправитель · Эксперт')
         rows.append([('▶ Возобновить' if paused else '⏸ Приостановить',

@@ -67,7 +67,7 @@ async def home_content():
     clips = len((queue or {}).get('items', []))
     text = ('🎛 Пульт владельца\n'
             f'{service("polling")} Бот   {service("telegram")} Telegram   {service("mongo")} База\n\n'
-            f'🦈 Алкокула · {summary}\n'
+            f'🦈 Алкула пера · {summary}\n'
             f'{lamp(general)} Подборка   {lamp(rss)} Sensei и RSS\n'
             f'{lamp(drafts)} Сценарии   {lamp(video)} Видео\n\n'
             f'🎨 {provider}   {lamp(prefs["search_images"])} Фото в поиске\n'

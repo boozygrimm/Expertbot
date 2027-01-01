@@ -118,14 +118,14 @@ async def render(root, posts, pages, now, cfg, paused):
         badge = f'<img alt="Главред" src="data:image/jpeg;base64,{data}">'
     html = ['''<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:;style-src 'unsafe-inline'">
-    <title>Алкокула пера и ни пуха</title><style>body{max-width:650px;margin:auto;padding:18px;background:#102434;color:#ffca70;font:16px system-ui}
+    <title>Алкула пера</title><style>body{max-width:650px;margin:auto;padding:18px;background:#102434;color:#ffca70;font:16px system-ui}
     header{display:flex;gap:16px;align-items:center;border-bottom:1px solid #836c4f;padding:12px 0 20px}
     header img{width:84px;border-radius:50%}h1{font:bold clamp(23px,5vw,34px) Georgia;margin:6px 0}
     header small{color:#c6c7c8;letter-spacing:1px;font-size:11px}nav{border-left:6px solid #ffa454}
     article,nav{background:#fff8e7;color:#182635;border-radius:18px;margin:22px 0;padding:22px;overflow-wrap:anywhere}
     h2{font: bold 30px Georgia}p{white-space:pre-line;font:20px/1.45 Georgia}img,svg{width:100%;border-radius:10px}
     a{color:#036572}small{color:#765022}nav a{display:block;margin:12px 0}</style>
-    <header>''', badge, '<div><small>МАКЕТ · НСК · НЕ ОТПРАВЛЕНО</small><h1>Алкокула пера и ни пуха</h1>',
+    <header>''', badge, '<div><small>МАКЕТ · НСК · НЕ ОТПРАВЛЕНО</small><h1>Алкула пера</h1>',
             now.strftime('%d.%m.%Y'), '</div></header>']
     for item in items:
         at = item['minute']
