@@ -1,0 +1,30 @@
+"""Only public test identifiers and aggregate counts leave the experiment."""
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import sys
+
+
+def report(path, sha):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 4_000_000:
+        raise ValueError('Invalid report')
+    version, seconds, rows = json.loads(path.read_text())
+    if not re.fullmatch(r'7\.\d+\.\d+', version) or type(seconds) is not int or not rows:
+        raise ValueError('Missing results or unexpected MongoDB version')
+    counts = Counter()
+    for suite, name, state in rows:
+        if state not in ('passed', 'failure', 'error', 'skipped'):
+            raise ValueError('Invalid result')
+        counts[state] += 1
+        if state != 'passed' and counts[state] <= 15:
+            label = re.sub(r'[^a-zA-Z0-9_.]', '_', suite + '.' + name.split('[')[0])[:160]
+            print(f'::notice title=ExpertLab {state}::{label}')
+    totals = ' '.join(f'{s}={counts[s]}' for s in ('passed','skipped','failure','error'))
+    print(f'::notice title=ExpertLab Mongo::{sha} mongo={version} seconds={seconds} {totals}')
+    if counts['failure'] or counts['error'] or not counts['passed']:
+        raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    report(Path(sys.argv[1]), sys.argv[2])

@@ -1,0 +1,28 @@
+name: ExpertLab Mongo
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: 'Test paths separated by spaces (empty: audit I)'
+        type: string
+        required: false
+  pull_request:
+    paths: ['expertlab/bench/**', '.github/workflows/expertlab-bench.yml']
+permissions:
+  contents: read
+jobs:
+  bench:
+    if: github.repository == 'boozygrimm/Expertbot' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Run isolated experiment
+        env:
+          TARGETS: ${{ inputs.paths }}
+        run: |
+          read -ra paths <<< "$TARGETS"
+          bash expertlab/bench/run.sh "${paths[@]}"
