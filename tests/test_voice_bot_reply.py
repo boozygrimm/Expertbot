@@ -138,6 +138,15 @@ class VoiceBotReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Раньше было вот что.', send.await_args.args[2])
         msg.reply.assert_not_awaited()
 
+    async def test_addressed_compliment_does_not_publish_transcript(self):
+        self.transcription.return_value = 'Экс, у тебя классный голос'
+        msg = self.request()
+        with patch.object(ex_logic, 'analyze_intent', AsyncMock(return_value=('CHAT', 'у тебя классный голос'))), \
+             patch.object(bender_clip, 'enqueue_voice_reply', new_callable=AsyncMock) as send:
+            await voice_rec.handle_voice_messages(msg)
+        send.assert_awaited_once()
+        msg.reply.assert_not_awaited()
+
     async def test_explicit_transcription_request_remains_special_action(self):
         self.transcription.return_value = 'Расшифруй'
         msg = self.request()
