@@ -2460,7 +2460,12 @@ def test_radar_private_review_replay_and_receipt(desk, tmp_path):
     from expertlab import cards, cards_seed, news_radar
     from news_prototype import editorial_preview as p
 
+    quote = 'Для персонажей добавили скелетную анимацию.'
+    dossiers = demo_sources(desk)
+    for doc in next(iter(dossiers.values())).values():
+        doc['text'] += ' ' + quote
     calls = []
+
     class Writer(FixtureEditor):
         def __call__(self, stage, instructions, data):
             reply = super().__call__(stage, instructions, data)
@@ -2468,20 +2473,19 @@ def test_radar_private_review_replay_and_receipt(desk, tmp_path):
                 calls.append(instructions)
                 if 'radar' in instructions:
                     reply['radar'] = dict(doc='1', topic='motion', kind='method',
-                                          fact=data['documents']['1']['text'][:35])
+                                          fact=quote)
             return reply
 
     cache = {}
-    opts = dict(now=NOW, day=NOW.date(), slot='morning', model=Writer(), dossiers=demo_sources(desk),
+    opts = dict(now=NOW, day=NOW.date(), slot='morning', model=Writer(), dossiers=dossiers,
                 assessments=2, reviews=1, review_cache=cache)
     control = p.preview(desk, 123, **opts)
     trial = news_radar.Trial(tmp_path/'radar.db')
-    result = p.preview(desk, 123, radar=trial, **opts)
+    result = trial.preview(desk, 123, **opts)
     assert result['posts'] == control['posts'] and result['messages'] == control['messages']
     assert 'radar' not in str(result) and 'radar' not in str(cache)
     assert p.preview(desk, 123, radar=trial, **opts)['stats']['review_cache_hits'] == 1
     assert len(calls) == 2 and 'radar' not in calls[0] and calls[1].endswith(news_radar.PROMPT)
-    trial.stage(result)
     event = result['posts'][0]['event']
     receipts = tmp_path/'channel-delivery.db'
     path = tmp_path/'cards.sqlite'
@@ -2489,7 +2493,7 @@ def test_radar_private_review_replay_and_receipt(desk, tmp_path):
     snapshot = cards.registry(path, dict(op='export'))
     with closing(sqlite3.connect(receipts)) as db:
         db.executescript('CREATE TABLE posts(event,status,message); CREATE TABLE headlines(event,headline);')
-        for status, title in [('unknown', True), ('rejected', True), ('sent', False), ('sent', True)]:
+        for status, title in [('delegated', True), ('unknown', True), ('rejected', True), ('sent', False), ('sent', True)]:
             with db:
                 db.execute('DELETE FROM posts')
                 db.execute('DELETE FROM headlines')
@@ -2501,6 +2505,7 @@ def test_radar_private_review_replay_and_receipt(desk, tmp_path):
     trial.reconcile(receipts, snapshot)
     finding, = trial.findings()
     assert finding['number'] == 'Р-0001' and 10 in finding['targets'] and finding['message'] == 101
+    assert finding['interest'] == 'direct'
     assert finding['status'] == 'unverified' and cards.registry(path, dict(op='export')) == snapshot
 
 
@@ -2525,9 +2530,14 @@ def test_radar_method_without_named_hints_and_untrusted_output():
         suggestion = dict(doc='1', topic=topic, kind='method', fact=fact)
         assert r.extract(suggestion, docs)['kind'] == 'method'
         assert target in r.match(topic, current)
+        assert r.interest(suggestion, [target], current) == 'direct'
+        assert r.interest(dict(kind='risk'), [target], current) == 'risk'
+        assert r.interest(suggestion, [61], current) == 'watch'
         current[target]['card']['status'] = 'done'
         assert target not in r.match(topic, current)
         for patch in (dict(doc=True),dict(doc='2'),dict(topic='other'),dict(kind='execute'),
                       dict(fact='Отсутствующий в источнике факт'),dict(priority='high'),dict(targets=[71])):
             assert r.extract(suggestion | patch, docs) is None
         assert r.extract(suggestion, {'1':dict(url='file:///tmp/sample', text=fact)}) is None
+        unrelated = 'Сегодня состоится футбольный матч'
+        assert r.extract(suggestion | dict(fact=unrelated), {'1':dict(text=unrelated)}) is None
