@@ -45,6 +45,18 @@ class _FakeState:
 
 
 class CommandMenuCleanupTests(unittest.TestCase):
+    def test_snowball_visibility_matches_module(self):
+        for enabled in (False, True):
+            with patch.dict(os.environ, SNOWBALL_ENABLED=str(int(enabled))):
+                for specs in (bot_commands.USER_PRIVATE_COMMAND_SPECS,
+                              bot_commands.ADMIN_PRIVATE_COMMAND_SPECS, bot_commands.GROUP_COMMAND_SPECS):
+                    commands = [c.command for c in bot_commands.build_bot_commands(specs)]
+                    self.assertEqual('snowball' in commands, enabled)
+                    self.assertIn('raid', commands)
+                for lang in ('ru', 'en'):
+                    self.assertEqual('/snowball' in user_menu._help_screen_content(lang)[0], enabled)
+                self.assertEqual('/snowball' in user_menu._group_menu_content(None)[0], enabled)
+
     def test_private_menus_are_compact_and_raid_test_is_removed(self):
         user_cmds = [cmd for cmd, _ in bot_commands.USER_PRIVATE_COMMAND_SPECS]
         admin_cmds = [cmd for cmd, _ in bot_commands.ADMIN_PRIVATE_COMMAND_SPECS]

@@ -104,7 +104,8 @@ def configure_dispatcher() -> Dispatcher:
         from handlers import news_intake
         dp.include_router(news_intake.router)
 
-    if os.getenv("SNOWBALL_ENABLED", "").strip() == "1":
+    from snowball.settings import snowball_enabled
+    if snowball_enabled():
         # «Снежки» (Этап D): тонкий Telegram-слой над SnowballService.
         # При SNOWBALL_ENABLED=0 роутер не регистрируется вообще.
         from handlers import snowball as snowball_handlers
