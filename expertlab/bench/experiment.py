@@ -27,14 +27,18 @@ def main(paths):
     if trace:
         paths = ['tests']
     start = time.monotonic()
-    media = paths in (['@media-full'], ['@media-selected'], ['@media-clean'])
-    if media or paths in (['@challenge-full'], ['@challenge-selected'], ['@clean-full'], ['@clean-selected']):
-        mode, scope = paths[0].split('-')
+    profiles = {
+        'media': ['handlers/voice_rec.py', 'handlers/image_gen.py', 'handlers/bender_clip.py'],
+        'editorial': ['news_prototype/editorial_meeting.py', 'news_prototype/editorial_worker.py'],
+    }
+    modes = {'@clean-full', '@clean-selected', '@challenge-full', '@challenge-selected'}
+    modes.update(f'@{name}-{scope}' for name in profiles for scope in ('clean', 'full', 'selected'))
+    if len(paths) == 1 and paths[0] in modes:
+        mode, scope = paths[0][1:].split('-')
         plugins = ['-n', '2']
-        if mode == '@challenge':
-            plugins.extend(['-p', 'expertlab.bench.challenge'])
-        if media and scope != 'clean':
-            plugins.extend(['-p', 'expertlab.bench.media_challenge'])
+        if mode != 'clean' and scope != 'clean':
+            plugin = mode + '_challenge' if mode in profiles else 'challenge'
+            plugins.extend(['-p', 'expertlab.bench.' + plugin])
         paths = ['tests']
         if scope == 'clean':
             scope = 'selected'
@@ -43,8 +47,8 @@ def main(paths):
             sources = {p: Path(p).read_bytes() for p in observer.git(
                 'ls-files', '-z', '*.py').decode().split('\0') if p}
             tests = {str(p) for p in Path('tests').glob('test_*.py')}
-            changes = (['handlers/voice_rec.py', 'handlers/image_gen.py', 'handlers/bender_clip.py'] if media else
-                       ['handlers/music.py', 'ai_music_query.py', 'news_prototype/editorial_meeting.py'])
+            changes = profiles.get(mode, ['handlers/music.py', 'ai_music_query.py',
+                                          'news_prototype/editorial_meeting.py'])
             plan, _, reason = observer.select(changes, sources, tests)
             if reason:
                 raise RuntimeError('Unexpected full fallback')
