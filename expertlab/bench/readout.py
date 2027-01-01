@@ -24,16 +24,21 @@ def report(path, sha):
                 raise ValueError('Invalid impact path')
             observations.append(f'{source} {",".join(files)}')
     counts = Counter()
+    labels = {state: Counter() for state in ('failure', 'error', 'skipped')}
     for suite, name, state in rows:
         if state not in ('passed', 'failure', 'error', 'skipped'):
             raise ValueError('Invalid result')
         counts[state] += 1
-        if state != 'passed' and counts[state] <= 15:
+        if state != 'passed':
             label = re.sub(r'[^a-zA-Z0-9_.]', '_', suite + '.' + name.split('[')[0])[:160]
-            print(f'::notice title=ExpertLab {state}::{label}')
+            labels[state][label] += 1
     totals = ' '.join(f'{s}={counts[s]}' for s in ('passed','skipped','failure','error'))
     print(f'::notice title=ExpertLab Mongo::{sha} mongo={version} seconds={seconds} {totals}')
     # Keep the totals and all observations within the runner annotation limit.
+    for state, entries in labels.items():
+        if entries:
+            lines = [f'{label} x{count}' for label, count in sorted(entries.items())[:60]]
+            print(f'::notice title=ExpertLab {state}::{len(entries)} names%0A' + '%0A'.join(lines))
     if observations:
         print('::notice title=Impact::' + '%0A'.join(observations))
     if counts['failure'] or counts['error'] or not counts['passed']:
