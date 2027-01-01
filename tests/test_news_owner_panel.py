@@ -323,3 +323,30 @@ class StudioSettingsTests(unittest.IsolatedAsyncioTestCase):
             await panel.render_paper(message,[])
             self.assertNotIn('⏳',message.edit_text.await_args.args[0])
             self.assertIn('35–55',message.edit_text.await_args.args[0])
+
+    async def test_delivery_renders_blocking_states_and_actual_guard(self):
+        item = dict(state='ready', due=100, expires=300)
+        doc = dict(batch=True, items=[item], next_slot=200)
+        self.assertIn('07:03', panel.stock_lines(doc, 101))
+        self.assertIn('Ожидает отправки', panel.stock_lines(doc, 201))
+        self.assertIn('не успеет', panel.stock_lines(doc | {'next_slot':300}, 101))
+        for blocked in (doc | {'paused':True}, doc | {'items':[item,dict(state='unknown')]}):
+            for detail in (True, False):
+                self.assertNotIn('Следующий пост', panel.stock_lines(blocked, 101, detail))
+        self.assertIn('Нет данных', panel.stock_lines({}, 101))
+
+    async def test_courier_brief_is_not_a_direct_report(self):
+        from news_prototype import paper_settings, editorial_channel
+        database = make_test_db()
+        message = SimpleNamespace(edit_text=AsyncMock(), answer_document=AsyncMock())
+        report = dict(started='2026-01-01T06:00:00+07:00',result='no_candidates')
+        await paper_settings.observe(database.paper_shadow, dict(
+            values=editorial_channel.DEFAULTS | {'tone':'1'}, report=report), 100)
+        with patch.object(panel,'db',SimpleNamespace(db=database)), patch(
+                'news_prototype.editorial_worker.panel_diagnostics', AsyncMock()) as direct:
+            await panel.render_diagnostics(message, False)
+            self.assertIn('Краткая сводка', message.edit_text.await_args.args[0])
+            message.answer_document.assert_not_awaited()
+            await panel.render_diagnostics(message, True)
+            self.assertEqual(message.answer_document.await_args.args[0].filename, 'news-brief.json')
+            direct.assert_not_awaited()
