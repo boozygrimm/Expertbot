@@ -430,6 +430,11 @@ def test_batched_preview_twenty_candidates_ten_stories_four_sections(desk, deliv
                    dossiers=dossiers, assessments=4, batch_size=5, reviews=10)
     result = preview(desk, 123, **options)
     assert calls == {'batch': 4, 'review': 10}
+    for stage, prompt in prompts:
+        assert 'Дата редакции: 2026-01-02' in prompt
+        assert 'Сравнение не устанавливает статус релиза' in prompt
+        if stage == 'review':
+            assert 'статус каждого продукта отдельно по documents' in prompt
     assert result['stats']['below_threshold'] == 2
     assert len(result['messages']) > 1 and result['stats']['included'] == 10
     assert all(len(m.encode('utf-16-le')) <= 8192 for m in result['messages'])
@@ -2332,3 +2337,12 @@ def test_reader_destination_role_mismatch():
     pool = links.choices({'ref':dict(url=site,origin=post,channel_report=True)},['ref'])
     assert links.select(pool,[dict(id=1,label='Играть')])=={site:'demo.example'}
     assert links.select(pool,[dict(id=2,label='Махнуть палочкой')])=={site:'Махнуть палочкой'}
+
+
+def test_editorial_clock_uses_novosibirsk_at_year_boundary():
+    from news_prototype.editorial_preview import editorial_rules
+    before = datetime(2026, 12, 31, 16, 59, tzinfo=timezone.utc)
+    after = datetime(2026, 12, 31, 17, 0, tzinfo=timezone.utc)
+    assert '2026-12-31' in editorial_rules(before)
+    assert '2027-01-01' in editorial_rules(after)
+    assert editorial_rules(after) == editorial_rules(after.replace(hour=21))
