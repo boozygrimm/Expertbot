@@ -9,6 +9,7 @@ import aiohttp
 from aiogram import Router, types, F
 
 from database import db
+from ai_summaries import SummaryUnavailable
 from ai_logic import generate_with_retry, get_daily_summary, try_groq
 from bender_style import apply_bender_tone
 from config import ADMIN_ID, get_msk_now
@@ -271,7 +272,10 @@ async def hidden_daily_summary_command(message: types.Message):
         return
 
     status_msg = await message.reply("⏳ <i>Изучаю архивы...</i>", parse_mode="HTML")
-    report = await get_daily_summary(message.chat.id)
+    try:
+        report = await get_daily_summary(message.chat.id)
+    except SummaryUnavailable:
+        return await status_msg.edit_text("Не удалось собрать полный Вестник. Попробуйте позже.")
     try:
         if report:
             await status_msg.edit_text(report, parse_mode="Markdown")
