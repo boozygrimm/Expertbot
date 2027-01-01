@@ -1,4 +1,5 @@
 import asyncio
+from collections import OrderedDict
 import logging
 import re
 import urllib.parse
@@ -12,7 +13,6 @@ from database import db
 from config import ADMIN_ID, get_msk_now
 from ai_logic import generate_fast_image_prompt
 from handlers import image_providers
-from handlers.markdown_safe import escape_md
 from owner_preferences import current as get_owner_preferences
 
 router = Router()
@@ -21,7 +21,13 @@ logger = logging.getLogger(__name__)
 generation_lock = asyncio.Lock()
 _probe_lock = asyncio.Lock()
 COOLDOWN_SECONDS = 5  # Сохраняем прежнюю общую паузу между запросами.
-IMAGE_PRICE = 250 
+IMAGE_PRICE = 250
+MAX_IMAGE_REQUESTS = 10
+MAX_USER_REQUESTS = 2
+RECENT_LIMIT = 512
+_pending = {}
+_delivered = OrderedDict()
+
 
 async def get_smart_prompt(user_query: str) -> str:
     res = await generate_fast_image_prompt(user_query)
@@ -60,6 +66,29 @@ async def generate_image(prompt: str):
 
 
 async def process_image_request(message: types.Message, query: str):
+    user = message.from_user
+    if not user or getattr(message, 'sender_chat', None):
+        return await message.reply('Для учёта попыток отправь запрос от своего имени.')
+    query = (query or '').strip()
+    if not query:
+        return await message.reply('Напиши, что нарисовать. Пример: /img кот самурай')
+    # One polling process. Reserve before any await, including the status reply.
+    mid = getattr(message, 'message_id', None)
+    key = (message.chat.id, mid) if mid else object()
+    if key in _pending or key in _delivered:
+        return
+    if sum(uid == user.id for uid in _pending.values()) >= MAX_USER_REQUESTS:
+        return await message.reply('У тебя уже два запроса на рисунок. Дождись результата.')
+    if len(_pending) >= MAX_IMAGE_REQUESTS:
+        return await message.reply('Очередь рисунков заполнена. Попробуй позже.')
+    _pending[key] = user.id
+    try:
+        await _generate_request(message, query, key)
+    finally:
+        _pending.pop(key, None)
+
+
+async def _generate_request(message, query, key):
     chat_id = message.chat.id
     user_id = message.from_user.id
     user_name = message.from_user.first_name
@@ -130,11 +159,17 @@ async def process_image_request(message: types.Message, query: str):
 
                 if is_free:
                     remains = 1 - free_used
-                    caption = f"✨ **Успешно!** (Бесплатная генерация, осталось на сегодня: {remains})\nЗапрос: _{escape_md(query)}_"
+                    price = f"Бесплатная генерация, осталось на сегодня: {remains}"
                 else:
-                    caption = f"✨ **Успешно!** (Стоимость: {IMAGE_PRICE} очков)\nЗапрос: _{escape_md(query)}_"
-
-                await message.answer_photo(photo=photo, caption=caption, parse_mode="Markdown")
+                    price = f"Стоимость: {IMAGE_PRICE} очков"
+                caption = f"✨ Успешно! ({price})\nЗапрос: {query}"
+                if len(caption) > 1024:
+                    caption = caption[:1023] + '…'
+                await message.answer_photo(photo=photo, caption=caption, parse_mode=None)
+                if getattr(message, 'message_id', None):
+                    _delivered[key] = None
+                    if len(_delivered) > RECENT_LIMIT:
+                        _delivered.popitem(last=False)
             except Exception as e:
                 logger.error("Не подтверждена отправка фото в Telegram: %s", type(e).__name__)
                 try:
