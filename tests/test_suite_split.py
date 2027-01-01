@@ -174,6 +174,8 @@ class SuiteSplitTests(unittest.TestCase):
         )
         # Правки рендера, видео-модулей, кодека, зависимостей или CI на PR включают full:
         for trigger in (
+            ['news_prototype/editorial_meeting.py'],
+            ['news_prototype/editorial_worker.py', 'README.md'],
             ['news_prototype/story_video.py'],
             ['news_prototype/bulletin_video_pipeline.py'],
             ['news_prototype/bulletin_video_candidate.py'],
@@ -935,13 +937,13 @@ class MusicPilotTests(unittest.TestCase):
 
 
     def test_real_git_gate(self):
-        from tests._pr_pilot import AUDITED, MEDIA
+        from tests._pr_pilot import AUDITED, MEDIA, EDITORIAL
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             _git(root, 'init', '-q')
             for path in AUDITED | {'handlers/music.py', 'ai_music_query.py', 'tests/__init__.py'}:
                 _put(root, path, '')
-            for source, profile in MEDIA.items():
+            for source, profile in (MEDIA | EDITORIAL).items():
                 _put(root, source, '')
                 for test in profile:
                     path = root / test
@@ -955,11 +957,22 @@ class MusicPilotTests(unittest.TestCase):
                 head = _commit(root, base)
                 (root / '.git/HEAD').write_text(head + '\n')
                 env = dict(os.environ, CI_EVENT_NAME='pull_request', CI_PR_BASE_SHA=base,
-                           CI_SCHEDULER_SMOKE='false')
+                           CI_SCHEDULER_SMOKE='false', CI_STUDIO_MODE='none')
                 return set(subprocess.check_output(['python3', '-B', '-m', 'tests._pr_pilot'], cwd=root,
                                                    env={**env, **overrides}, text=True).split())
 
             self.assertFalse(run())
+            for source, profile in EDITORIAL.items():
+                _put(root, source, 'pass\n')
+                self.assertFalse(run())
+                self.assertEqual(run(CI_STUDIO_MODE='full'), profile)
+                self.assertFalse(run(CI_STUDIO_MODE='full', CI_EVENT_NAME='push'))
+                _put(root, source, '')
+            for source in EDITORIAL:
+                _put(root, source, 'pass\n')
+            self.assertEqual(run(CI_STUDIO_MODE='full'), set.union(*EDITORIAL.values()))
+            for source in EDITORIAL:
+                _put(root, source, '')
             for source, profile in MEDIA.items():
                 _put(root, source, 'pass\n')
                 self.assertEqual(run(), profile)

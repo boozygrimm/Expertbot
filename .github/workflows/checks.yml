@@ -17,6 +17,7 @@ jobs:
     name: Определить затронутые части
     runs-on: ubuntu-latest
     outputs:
+      pilot: ${{ steps.select.outputs.plan }}
       python_core: ${{ steps.filter.outputs.python_core }}
       python_studio: ${{ steps.filter.outputs.python_studio }}
       python_studio_mode: ${{ steps.filter.outputs.python_studio_mode }}
@@ -37,6 +38,19 @@ jobs:
           CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_BEFORE: ${{ github.event.before }}
         run: bash tests/_ci_filter.sh
+
+      - name: Подтвердить единый план для ядра и студии
+        id: select
+        if: github.event_name == 'pull_request' && steps.filter.outputs.python_core == 'true'
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_SCHEDULER_SMOKE: ${{ steps.filter.outputs.python_scheduler_smoke }}
+          CI_STUDIO_MODE: ${{ steps.filter.outputs.python_studio_mode }}
+        run: |
+          if plan=$(python3 -m tests._pr_pilot) && [[ -n "$plan" ]]; then
+            echo "plan=$plan" >> "$GITHUB_OUTPUT"
+          fi
 
   observe-impact:
     name: Сравнить выбор Python-тестов (наблюдение)
@@ -109,7 +123,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 25
           persist-credentials: false
 
       - uses: actions/setup-python@v6
@@ -133,12 +146,11 @@ jobs:
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
           TEST_MONGO_URI: mongodb://localhost:27017
-          CI_EVENT_NAME: ${{ github.event_name }}
-          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          pilot: ${{ needs.changes.outputs.pilot }}
           CI_SCHEDULER_SMOKE: ${{ needs.changes.outputs.python_scheduler_smoke }}
         run: |
           set +e
-          if pilot=$(python3 -m tests._pr_pilot) && [[ -n "$pilot" ]]; then
+          if [[ -n "$pilot" ]]; then
             read -ra CORE_TESTS <<< "$pilot"
             echo "Selective PR pilot: $pilot"
           else
@@ -169,7 +181,7 @@ jobs:
   pytest-studio:
     name: Python-тесты (студия)
     needs: changes
-    if: needs.changes.outputs.python_studio == 'true'
+    if: needs.changes.outputs.python_studio == 'true' && needs.changes.outputs.pilot == ''
     runs-on: ubuntu-latest
     # Настоящая MongoDB для тестов (tests/_testmongo.py): с миграции
     # Motor -> PyMongo Async тесты больше не используют подделку.

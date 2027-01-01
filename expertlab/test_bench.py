@@ -55,3 +55,13 @@ class BenchReportTests(unittest.TestCase):
                 else:
                     report(self.path, 'a' * 40)
                     self.assertIn('handlers/music.py tests/test_music.py', self.output.getvalue())
+
+    def test_many_failures_keep_totals_and_group_public_names(self):
+        with self.assertRaises(SystemExit):
+            self.emit([['case', f'test_{i % 20}[hidden{i}]', 'failure'] for i in range(40)])
+        lines = self.output.getvalue().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn('failure=40', lines[0])
+        self.assertIn('20 names', lines[1])
+        self.assertIn('case.test_19 x2', lines[1])
+        self.assertNotIn('hidden', lines[1])

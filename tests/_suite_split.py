@@ -512,6 +512,9 @@ def studio_mode_for_changes(
                 or _is_snowball_only_owner_tools_change(rel, base, head, root)
                 or _is_non_studio_setup_change(rel, base, head, root)):
             continue
+        # general_editorial is in studio_video, including for mixed PRs and pilot fallback.
+        if rel in {'news_prototype/editorial_meeting.py', 'news_prototype/editorial_worker.py'}:
+            return 'full'
         if FULL_VIDEO_TRIGGER_RE.search(rel):
             studio_touched = True
             video_touched = True

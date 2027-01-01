@@ -40,9 +40,21 @@ MEDIA = {
 }
 
 
+MEETING = files('documentation general_cycle general_editorial general_scout health_monitor')
+EDITORIAL = {
+    'news_prototype/editorial_meeting.py': MEETING,
+    'news_prototype/editorial_worker.py': MEETING | files("""
+        general_reserve news_owner_panel owner_bulletin_panel owner_control_panel
+        owner_legacy_news owner_navigation owner_news_actions owner_panel_status_navigation
+    """),
+}
+
+
 def audited(changes):
     if changes and changes <= SOURCES:
         return AUDITED
+    if changes and changes <= EDITORIAL.keys():
+        return set.union(*(EDITORIAL[path] for path in changes))
     if len(changes) == 1:
         return MEDIA.get(next(iter(changes)))
     return None
@@ -58,6 +70,10 @@ def pilot():
     changes = set(impact.split.changed_files_for_revisions(base, head))
     expected = audited(changes)
     if not expected:
+        return []
+    # Only an audited editorial plan may replace a scheduled studio job.
+    required_mode = 'full' if changes <= EDITORIAL.keys() else 'none'
+    if os.getenv('CI_STUDIO_MODE') != required_mode:
         return []
     modified = impact.git('diff', '--no-renames', '--diff-filter=M', '--name-only', '-z', base, head)
     if set(modified.decode().split('\0')[:-1]) != changes:
