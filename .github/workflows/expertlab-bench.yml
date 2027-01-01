@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       paths:
-        description: 'Test paths separated by spaces (empty: audit I)'
+        description: 'Test paths separated by spaces (empty: audit I; @impact: full trace)'
         type: string
         required: false
   pull_request:

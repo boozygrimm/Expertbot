@@ -43,3 +43,15 @@ class BenchReportTests(unittest.TestCase):
     def test_annotation_cannot_split_lines(self):
         self.emit([['case', 'ok', 'passed'], ['x', 'a\n::warning::x', 'skipped']])
         self.assertEqual(len(self.output.getvalue().splitlines()), 2)
+
+    def test_impact_paths(self):
+        for name in ('tests/test_music.py', 'tests/test_music.py\n::warning::x'):
+            data = ['7.0.20', 20, [['case', 'ok', 'passed']], {'handlers/music.py': [name]}]
+            self.path.write_text(json.dumps(data))
+            with redirect_stdout(self.output):
+                if '\n' in name:
+                    with self.assertRaises(ValueError):
+                        report(self.path, 'a' * 40)
+                else:
+                    report(self.path, 'a' * 40)
+                    self.assertIn('handlers/music.py tests/test_music.py', self.output.getvalue())

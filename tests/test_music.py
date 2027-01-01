@@ -119,6 +119,7 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_real_normalisation_reaches_search_on_success_and_quota(self):
         for answer, expected in [(('"Queen Bohemian Rhapsody"\nextra', 200), 'Queen Bohemian Rhapsody'),
+                                 (('   ', 200), 'queen bohemian'),
                                  ((None, 429), 'queen bohemian')]:
             with self.subTest(answer=answer), patch('ai_logic.try_openrouter', AsyncMock(return_value=answer)) as api, \
                     patch.object(music, 'search_track_candidates_sync', return_value=[]) as search:
