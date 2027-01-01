@@ -24,6 +24,7 @@ class Exchange(unittest.TestCase):
 
             def execute(ident,key,code):
                 self.assertNotIn('private_52919852950',code)
+                self.assertLess(len(code.encode()), 48000)
                 code = code.replace('/data/expertlab',str(root))
                 return 'running',subprocess.check_output([sys.executable,'-I','-S','-c',code],text=True,stderr=subprocess.PIPE)
 
@@ -59,11 +60,13 @@ class Exchange(unittest.TestCase):
                 return letter.receive(home,packet,send(packet))
 
             import cards
+            self.assertEqual(roundtrip(make('cards', {'op':'status'})), {'exists':False})
             self.assertEqual(roundtrip(make('cards', {'op':'seed'}))['added'], 78)
             self.assertEqual(roundtrip(make('cards', {'op':'seed'}))['added'], 0)
             update = dict(op='change', data=dict(key='test.1', id=1, version=1, fields=dict(status='research')))
             self.assertEqual(roundtrip(make('cards', update))['version'], 2)
             self.assertEqual(roundtrip(make('cards', update))['added'], 0)
+            self.assertEqual(roundtrip(make('cards', {'op':'status'}))['events'], 79)
             journal = cards.download(lambda request: roundtrip(make('cards', request)))
             self.assertEqual(len(cards.unpack(journal)), 79)
             with self.assertRaises(subprocess.CalledProcessError):

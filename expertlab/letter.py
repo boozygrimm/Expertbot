@@ -118,9 +118,16 @@ def serve(root, encoded, recall):
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
     if msg.get('action') == 'cards':
         request = msg['data']
-        if request['op'] not in ('seed', 'change', 'page'):
+        if request['op'] not in ('seed', 'change', 'page', 'status'):
             raise ValueError('unsupported registry operation')
-        rows = registry(home/'cards.sqlite', request, inventory() if request['op']=='seed' else None)
+        path = home/'cards.sqlite'
+        if request['op'] == 'status':
+            rows = dict(exists=path.exists())
+            if rows['exists']:
+                events = registry(path, {'op':'export'})['events']
+                rows.update(cards=len(replay(events)), events=len(events))
+        else:
+            rows = registry(path, request, inventory() if request['op']=='seed' else None)
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(), rows=rows))
     path = home/'memory.sqlite'
     if path.is_symlink() or not path.is_file():
@@ -147,6 +154,10 @@ def relay(encoded):
     code = "__name__='worker'\n" + (folder/'studio.py').read_text() + '\n' + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
     code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
     code += '\n'+(folder/'news_vault.py').read_text()+'\nSNAPSHOT_SOURCE='+repr((folder/'news_snapshot.py').read_text())
+    # Compress trusted checkout sources only. The request stays outside the bundle.
+    import zlib
+    bundle = base64.b64encode(zlib.compress(code.encode(), 9)).decode('ascii')
+    code = f'import base64,zlib\nexec(zlib.decompress(base64.b64decode({bundle!r})))'
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
     payload = output.strip()
