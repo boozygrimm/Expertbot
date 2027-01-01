@@ -951,7 +951,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     translation_stats['translation_save_error'] = 1
                 try:
                     prepared, extras, folded = editorial_meeting.meeting(db,prepared, docs, extras, memory,
-                        planner, editorial_preview.RULES, lambda g, d: editorial_preview.source_problem(db, g, d))
+                        planner, editorial_preview.editorial_rules(now), lambda g, d: editorial_preview.source_problem(db, g, d))
                 except (ValueError, TypeError, KeyError, OSError):
                     # No partial plan on provider errors, conflicting groups or invalid indices.
                     reasons_meeting = 'fallback'
