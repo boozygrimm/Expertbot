@@ -100,146 +100,177 @@
 
 Файлов для удаления по этому проходу не выявлено. Следующий блок — редакция и студия; отдельно учесть изменения склада после #743 и связи с блоками I–II.
 
+## Блок III · редакция, доставка и студия
+
+Срез `0603f66`. 115 файлов, 1205 случаев pytest. Первичная карта по группам функций, импортам и утверждениям; подробная проверка с подменами только для указанных ниже сценариев. Не индивидуальная аттестация всех 4449 найденных конструкций assert (включая вспомогательные). Для воспроизведения взять из реестра `tests/` все файлы за вычетом I–II, `raid_*`, `snowball_*`, `documentation`, `suite_split`, упорядочить по имени и разделить после 39-го и 78-го. [Стенд](../expertlab/bench/README.md), Mongo 7.0.50:
+
+| Последний файл | Запуск | Итог |
+|---|---|---|
+| flask_eye_render | 53149028021 | 282 прошли, 206 с |
+| owner_drafts | 53149030353 | 601 прошёл, 1 отказ, 63 с |
+| worker_media_doctor | 53149032884 | 321 прошёл, 81 с |
+
+### Что защищают соседние группы
+
+Имена без `tests/test_` и `.py`, семейства по префиксу. Нельзя считать все эти проверки обязательными для каждой правки газеты.
+
+- **Вход.** `article_*`, `collect_news`, `news_sources`, `news_intake`, `telegram_public_source`, `general_scout`, `general_source_diversity`, `general_translation`: адреса и перенаправления, извлечение, отбор и язык. Запрет локального адреса при переходе не заменяет проверку всех ответов DNS. `news_image*` отделяют допустимый файл от описания: оно не первоисточник для цитаты (`story_review`). Доступность сегодняшних сайтов не измеряется.
+- **Редакция.** `general_*` от отбора до резерва и панели, `editor_client`, `editorial_queue`, `story_editor`, `story_review`, `story_pipeline`, `single_story_studio`: не путать отказ принять выдуманную цитату, привязку рецензии к версии при конкурентной правке и достоверность свободного пересказа. В `general_editorial` (171 случай) разделение трёх пулов не доказывает поведение при одновременных повторах и паузе Gemini.
+- **Ручная и прежняя газета.** `owner_*`, `news_owner_panel`, `news_workflow_foundation`, `news_queue`, `news_scheduler`, `news_end_to_end`, `live_trial`, `review_delivery`, `telegram_post`: права, истечение выбора, подтверждение, освобождение аренды даже при ошибке. `owner_legacy_news` всё ещё нужен для подключённого ручного пути: два подтверждения не должны дважды сохранить ввод. Старый прямой sendRichMessage, часовой цикл и ручной выбор группы не проверяют нынешний `scheduled → dispatch → copy_message`. Не удалять по слову legacy.
+- **Сборка выпуска.** `bulletin_*`, `owner_bulletin*`, `send_bulletin_preview`, `telegram_story_loop_rerender`: различать ручной и многосюжетный договор, допуск, длительность, нарезку, сборку и доставку. `bulletin_queue` запрещает повтор при неясном приёме и передачу старому воркеру, `bulletin_full_video_delivery` проверяет уже отправку видео. Это разные места для дубля. Локальный HTTP без настоящего синтеза не доказывает работу провайдера.
+- **Звук и сцена.** `story_audio`, `gemini_tts`, `tera_speech`, `tts_audition`, `voice_*`, `pipeline_gemini`, `scene_pipeline_integration`, `video_prototype`, `pai_mei`, `*_render`, `*_demo`, `cigar_rig`, `combined_effects`, `desk_ticker`, `dynamic_sign`, `scripted_reactions`, `smoke_pipeline`: отдельно синтез, стыки, кадры, реквизит и демонстрации. В `bulletin_video_insert_motion` FFmpeg даёт 24 кадра, сравнивается область на 0,15 и 0,8 с — не плавность всего ролика. Геометрию конкретных персонажей пересмотреть при замене сцены, не раньше; синхронизация и резерв останутся нужны.
+- **Общая студия.** `news_bender_run`, `news_worker*`, `video_worker`, `media_tools`, `worker_media_doctor`, `deploy_*`, `sign_deploy`: возможность рендера, протокол, уборка каталогов и установка. У `video_worker` подтверждённый file_id важнее поздней ошибки; неполный файл не резерв. Сверять с клиентом и историей кружков блока I. 49 случаев `deploy_scripts` — матрица пяти модулей, не 49 установок. Совпадение команд не проверяет состояние VM.
+
+### Проверки чувствительности вне продакшна
+
+1. **Сравнение без даты выхода.** В `editorial_preview.preview` с SQLite в памяти и подставным редактором источники сообщали лишь «Студия сравнила „Маяк“ с „Островом“». Инструкция о сравнении дошла. Нейтральный ответ и две несовместимые добавки «с ещё не вышедшим» / «с уже вышедшим» дали по одному материалу. Лишняя ссылка — ноль, `invalid_prose`. В `test_editorial_conflict_and_sensitive_claims` правильный ответ уже задан, минимальный автоматический сценарий без claims, `test_product_discovery_not_release` проверяет ресурс и ссылки. Нужен независимый пример с неподтверждённым выводом и контроль с явным подтверждением в источнике. Это предел проверки после генерации, не оценка живой модели или расследование №218.
+2. **Передача.** В четырёх `paper_bridge` повтор загрузки вместо только new дал отказ и ошибку, снятие minimum — отказ. Отдельное отключение срока, проверки канала в ответе upload или конфликта digest оставляло четыре зелёных. Проверка входящего канала не заменяет ответ. Это не результат всех вызовов stage в проекте.
+3. **Отправка.** Шесть сценариев `Shadow` с префиксами `copy`, `uncertain`, `two_ledgers`, `owner_veto`, `live_protocol`, `offline_studio`, локальная копия документа с проверкой rev вместо Mongo, исходно шесть прошли. По одной подмене `dispatch`: игнорирование паузы заметили два, снятие блока unknown — один, возврат withdrawn в отправку — один. Пропуск проверки истечения и разрешение неверного message ID по отдельности не заметил никто. Добавить границу expires == now после паузы и ответ без положительного номера: нельзя записывать ложный успех. Это не наблюдавшиеся сбои доставки.
+4. **Независимость.** `paper_shadow` моделирует запас 3+1 и потерю подтверждения. Запас позволяет отправить готовое без студии; это не бесконечная автономность. `scheduled` сначала отправляет, потом пытается разбудить производство; unknown блокирует и пополнение. Снятие через `news_owner_panel` не удаляет публикацию в Telegram. Сверку двух журналов с фактическим курьером дополнить в V (`expertlab/test_stock.py`), не считать модель за проверку таймера VM.
+5. **Красный `media_tools.test_child_env_prepends_the_directory_that_actually_has_the_binary`.** Тест оставляет `/usr/bin:/bin`, но ожидает первым временный fallback. `find` сначала ищет в PATH, а образ устанавливает FFmpeg. В том же тесте подмена `shutil.which` на None дала успех, на `/usr/bin/<имя>` — отказ. Развести пустой контролируемый PATH и приоритет установленного инструмента. Не менять рабочий приоритет ради теста.
+
+Итого III: 1204 прошли, 1 отказ, без пропусков и ошибок. По блокам I–III нанесено на карту 154/203 файла, 49 остаются для IV–V.
+
 ## Реестр по файлам
 
 ### tests (175)
 
 - [x] `tests/test_anachronism.py`
-- [ ] `tests/test_article_fetch.py`
-- [ ] `tests/test_article_images.py`
+- [x] `tests/test_article_fetch.py`
+- [x] `tests/test_article_images.py`
 - [x] `tests/test_background.py`
-- [ ] `tests/test_beholder_render.py`
+- [x] `tests/test_beholder_render.py`
 - [x] `tests/test_bender_clip.py`
 - [x] `tests/test_bender_fallback_integration.py`
 - [x] `tests/test_bender_media_history.py`
 - [x] `tests/test_bender_queue.py`
 - [x] `tests/test_bender_tone.py`
 - [x] `tests/test_bender_worker_client.py`
-- [ ] `tests/test_bulletin_animation.py`
-- [ ] `tests/test_bulletin_concept_screen.py`
-- [ ] `tests/test_bulletin_dialogue_audio.py`
-- [ ] `tests/test_bulletin_fallback.py`
-- [ ] `tests/test_bulletin_foundation.py`
-- [ ] `tests/test_bulletin_full_video_delivery.py`
-- [ ] `tests/test_bulletin_layered_video.py`
-- [ ] `tests/test_bulletin_manual_video.py`
-- [ ] `tests/test_bulletin_multi_video.py`
-- [ ] `tests/test_bulletin_owner_end_to_end.py`
-- [ ] `tests/test_bulletin_pipeline.py`
-- [ ] `tests/test_bulletin_preflight.py`
-- [ ] `tests/test_bulletin_queue.py`
-- [ ] `tests/test_bulletin_remote_animation.py`
-- [ ] `tests/test_bulletin_video_candidate.py`
-- [ ] `tests/test_bulletin_video_cut.py`
-- [ ] `tests/test_bulletin_video_insert_motion.py`
-- [ ] `tests/test_bulletin_video_pipeline.py`
-- [ ] `tests/test_bulletin_video_regressions.py`
-- [ ] `tests/test_bulletin_video_remarks.py`
-- [ ] `tests/test_bulletin_video_timing_plan.py`
-- [ ] `tests/test_bulletin_video_worker_integration.py`
-- [ ] `tests/test_bulletin_wide_screen.py`
-- [ ] `tests/test_bulletin_worker.py`
-- [ ] `tests/test_cigar_rig.py`
-- [ ] `tests/test_coin_drop_render.py`
-- [ ] `tests/test_coin_render.py`
-- [ ] `tests/test_collect_news.py`
-- [ ] `tests/test_combined_effects.py`
-- [ ] `tests/test_deploy_news_trial.py`
-- [ ] `tests/test_deploy_scripts.py`
-- [ ] `tests/test_desk_ticker.py`
+- [x] `tests/test_bulletin_animation.py`
+- [x] `tests/test_bulletin_concept_screen.py`
+- [x] `tests/test_bulletin_dialogue_audio.py`
+- [x] `tests/test_bulletin_fallback.py`
+- [x] `tests/test_bulletin_foundation.py`
+- [x] `tests/test_bulletin_full_video_delivery.py`
+- [x] `tests/test_bulletin_layered_video.py`
+- [x] `tests/test_bulletin_manual_video.py`
+- [x] `tests/test_bulletin_multi_video.py`
+- [x] `tests/test_bulletin_owner_end_to_end.py`
+- [x] `tests/test_bulletin_pipeline.py`
+- [x] `tests/test_bulletin_preflight.py`
+- [x] `tests/test_bulletin_queue.py`
+- [x] `tests/test_bulletin_remote_animation.py`
+- [x] `tests/test_bulletin_video_candidate.py`
+- [x] `tests/test_bulletin_video_cut.py`
+- [x] `tests/test_bulletin_video_insert_motion.py`
+- [x] `tests/test_bulletin_video_pipeline.py`
+- [x] `tests/test_bulletin_video_regressions.py`
+- [x] `tests/test_bulletin_video_remarks.py`
+- [x] `tests/test_bulletin_video_timing_plan.py`
+- [x] `tests/test_bulletin_video_worker_integration.py`
+- [x] `tests/test_bulletin_wide_screen.py`
+- [x] `tests/test_bulletin_worker.py`
+- [x] `tests/test_cigar_rig.py`
+- [x] `tests/test_coin_drop_render.py`
+- [x] `tests/test_coin_render.py`
+- [x] `tests/test_collect_news.py`
+- [x] `tests/test_combined_effects.py`
+- [x] `tests/test_deploy_news_trial.py`
+- [x] `tests/test_deploy_scripts.py`
+- [x] `tests/test_desk_ticker.py`
 - [x] `tests/test_direct_photo.py`
 - [ ] `tests/test_documentation.py`
-- [ ] `tests/test_dynamic_sign.py`
-- [ ] `tests/test_editor_client.py`
-- [ ] `tests/test_editorial_queue.py`
+- [x] `tests/test_dynamic_sign.py`
+- [x] `tests/test_editor_client.py`
+- [x] `tests/test_editorial_queue.py`
 - [x] `tests/test_feedback.py`
-- [ ] `tests/test_flask_eye_render.py`
-- [ ] `tests/test_flask_render.py`
+- [x] `tests/test_flask_eye_render.py`
+- [x] `tests/test_flask_render.py`
 - [x] `tests/test_game_stats.py`
-- [ ] `tests/test_gemini_tts.py`
-- [ ] `tests/test_general_auto.py`
-- [ ] `tests/test_general_bulletin_selection.py`
-- [ ] `tests/test_general_cycle.py`
-- [ ] `tests/test_general_editorial.py`
-- [ ] `tests/test_general_end_to_end.py`
-- [ ] `tests/test_general_news.py`
-- [ ] `tests/test_general_news_panel.py`
-- [ ] `tests/test_general_reserve.py`
-- [ ] `tests/test_general_scout.py`
-- [ ] `tests/test_general_source_diversity.py`
-- [ ] `tests/test_general_translation.py`
+- [x] `tests/test_gemini_tts.py`
+- [x] `tests/test_general_auto.py`
+- [x] `tests/test_general_bulletin_selection.py`
+- [x] `tests/test_general_cycle.py`
+- [x] `tests/test_general_editorial.py`
+- [x] `tests/test_general_end_to_end.py`
+- [x] `tests/test_general_news.py`
+- [x] `tests/test_general_news_panel.py`
+- [x] `tests/test_general_reserve.py`
+- [x] `tests/test_general_scout.py`
+- [x] `tests/test_general_source_diversity.py`
+- [x] `tests/test_general_translation.py`
 - [x] `tests/test_health_monitor.py`
-- [ ] `tests/test_hedgehog_demo.py`
-- [ ] `tests/test_hedgehog_render.py`
+- [x] `tests/test_hedgehog_demo.py`
+- [x] `tests/test_hedgehog_render.py`
 - [x] `tests/test_help_and_gossip_independence.py`
 - [x] `tests/test_image_providers.py`
-- [ ] `tests/test_live_trial.py`
+- [x] `tests/test_live_trial.py`
 - [x] `tests/test_markdown_safe.py`
-- [ ] `tests/test_media_tools.py`
+- [x] `tests/test_media_tools.py`
 - [x] `tests/test_menu_locale_drafts.py`
 - [x] `tests/test_message_retention.py`
-- [ ] `tests/test_multi_gaze_demo.py`
+- [x] `tests/test_multi_gaze_demo.py`
 - [x] `tests/test_music.py`
-- [ ] `tests/test_news_bender_run.py`
-- [ ] `tests/test_news_end_to_end.py`
-- [ ] `tests/test_news_image_vision.py`
-- [ ] `tests/test_news_images.py`
-- [ ] `tests/test_news_intake.py`
-- [ ] `tests/test_news_owner_panel.py`
-- [ ] `tests/test_news_queue.py`
-- [ ] `tests/test_news_scheduler.py`
-- [ ] `tests/test_news_sources.py`
-- [ ] `tests/test_news_worker.py`
-- [ ] `tests/test_news_worker_client.py`
-- [ ] `tests/test_news_workflow_foundation.py`
+- [x] `tests/test_news_bender_run.py`
+- [x] `tests/test_news_end_to_end.py`
+- [x] `tests/test_news_image_vision.py`
+- [x] `tests/test_news_images.py`
+- [x] `tests/test_news_intake.py`
+- [x] `tests/test_news_owner_panel.py`
+- [x] `tests/test_news_queue.py`
+- [x] `tests/test_news_scheduler.py`
+- [x] `tests/test_news_sources.py`
+- [x] `tests/test_news_worker.py`
+- [x] `tests/test_news_worker_client.py`
+- [x] `tests/test_news_workflow_foundation.py`
 - [x] `tests/test_outgoing_voice.py`
-- [ ] `tests/test_owner_bulletin.py`
-- [ ] `tests/test_owner_bulletin_admission.py`
-- [ ] `tests/test_owner_bulletin_direct_panel.py`
-- [ ] `tests/test_owner_bulletin_panel.py`
-- [ ] `tests/test_owner_bulletin_sources.py`
-- [ ] `tests/test_owner_bulletin_video_review.py`
+- [x] `tests/test_owner_bulletin.py`
+- [x] `tests/test_owner_bulletin_admission.py`
+- [x] `tests/test_owner_bulletin_direct_panel.py`
+- [x] `tests/test_owner_bulletin_panel.py`
+- [x] `tests/test_owner_bulletin_sources.py`
+- [x] `tests/test_owner_bulletin_video_review.py`
 - [x] `tests/test_owner_control_panel.py`
-- [ ] `tests/test_owner_daily.py`
-- [ ] `tests/test_owner_discovery.py`
-- [ ] `tests/test_owner_drafts.py`
-- [ ] `tests/test_owner_legacy_news.py`
-- [ ] `tests/test_owner_manual_media.py`
+- [x] `tests/test_owner_daily.py`
+- [x] `tests/test_owner_discovery.py`
+- [x] `tests/test_owner_drafts.py`
+- [x] `tests/test_owner_legacy_news.py`
+- [x] `tests/test_owner_manual_media.py`
 - [x] `tests/test_owner_navigation.py`
-- [ ] `tests/test_owner_news_actions.py`
-- [ ] `tests/test_owner_news_trial.py`
+- [x] `tests/test_owner_news_actions.py`
+- [x] `tests/test_owner_news_trial.py`
 - [x] `tests/test_owner_panel_status_navigation.py`
 - [x] `tests/test_owner_post_sender.py`
-- [ ] `tests/test_owner_program.py`
+- [x] `tests/test_owner_program.py`
 - [x] `tests/test_owner_tools_panel.py`
-- [ ] `tests/test_owner_video_media.py`
-- [ ] `tests/test_owner_video_sender.py`
-- [ ] `tests/test_pai_mei.py`
-- [ ] `tests/test_paper_bridge.py`
-- [ ] `tests/test_paper_shadow.py`
-- [ ] `tests/test_pipeline_gemini.py`
+- [x] `tests/test_owner_video_media.py`
+- [x] `tests/test_owner_video_sender.py`
+- [x] `tests/test_pai_mei.py`
+- [x] `tests/test_paper_bridge.py`
+- [x] `tests/test_paper_shadow.py`
+- [x] `tests/test_pipeline_gemini.py`
 - [x] `tests/test_pole_chudes.py`
-- [ ] `tests/test_pyramid_render.py`
+- [x] `tests/test_pyramid_render.py`
 - [ ] `tests/test_raid_api.py`
 - [ ] `tests/test_raid_daily_rivals.py`
 - [ ] `tests/test_raid_leaderboard_rivals.py`
 - [ ] `tests/test_raid_picnic.py`
 - [ ] `tests/test_raid_player_stats.py`
-- [ ] `tests/test_random_guest_demo.py`
-- [ ] `tests/test_random_guest_render.py`
+- [x] `tests/test_random_guest_demo.py`
+- [x] `tests/test_random_guest_render.py`
 - [x] `tests/test_reports_persona_selection.py`
 - [x] `tests/test_response_choice.py`
-- [ ] `tests/test_review_delivery.py`
-- [ ] `tests/test_scene_pipeline_integration.py`
-- [ ] `tests/test_scripted_reactions.py`
+- [x] `tests/test_review_delivery.py`
+- [x] `tests/test_scene_pipeline_integration.py`
+- [x] `tests/test_scripted_reactions.py`
 - [x] `tests/test_search_api.py`
 - [x] `tests/test_search_images.py`
-- [ ] `tests/test_send_bulletin_preview.py`
-- [ ] `tests/test_sign_deploy.py`
-- [ ] `tests/test_single_story_studio.py`
-- [ ] `tests/test_smoke_layer_render.py`
-- [ ] `tests/test_smoke_pipeline.py`
-- [ ] `tests/test_smoke_render.py`
+- [x] `tests/test_send_bulletin_preview.py`
+- [x] `tests/test_sign_deploy.py`
+- [x] `tests/test_single_story_studio.py`
+- [x] `tests/test_smoke_layer_render.py`
+- [x] `tests/test_smoke_pipeline.py`
+- [x] `tests/test_smoke_render.py`
 - [ ] `tests/test_snowball_achievements.py`
 - [ ] `tests/test_snowball_api.py`
 - [ ] `tests/test_snowball_art.py`
@@ -255,30 +286,30 @@
 - [ ] `tests/test_snowball_store.py`
 - [ ] `tests/test_snowball_uk_draft.py`
 - [x] `tests/test_social_rp.py`
-- [ ] `tests/test_story_audio.py`
-- [ ] `tests/test_story_editor.py`
-- [ ] `tests/test_story_pipeline.py`
-- [ ] `tests/test_story_review.py`
+- [x] `tests/test_story_audio.py`
+- [x] `tests/test_story_editor.py`
+- [x] `tests/test_story_pipeline.py`
+- [x] `tests/test_story_review.py`
 - [ ] `tests/test_suite_split.py`
 - [x] `tests/test_telegram_error_codes.py`
-- [ ] `tests/test_telegram_post.py`
-- [ ] `tests/test_telegram_public_source.py`
-- [ ] `tests/test_telegram_story_loop_rerender.py`
-- [ ] `tests/test_tera_speech.py`
-- [ ] `tests/test_tts_audition.py`
+- [x] `tests/test_telegram_post.py`
+- [x] `tests/test_telegram_public_source.py`
+- [x] `tests/test_telegram_story_loop_rerender.py`
+- [x] `tests/test_tera_speech.py`
+- [x] `tests/test_tts_audition.py`
 - [x] `tests/test_user_menu.py`
 - [x] `tests/test_vest_reliability.py`
-- [ ] `tests/test_video_prototype.py`
-- [ ] `tests/test_video_worker.py`
+- [x] `tests/test_video_prototype.py`
+- [x] `tests/test_video_worker.py`
 - [x] `tests/test_viselitsa.py`
 - [x] `tests/test_voice_bot_reply.py`
-- [ ] `tests/test_voice_compare.py`
-- [ ] `tests/test_voice_deploy.py`
+- [x] `tests/test_voice_compare.py`
+- [x] `tests/test_voice_deploy.py`
 - [x] `tests/test_voice_history_context.py`
 - [x] `tests/test_voice_settings_permissions.py`
 - [x] `tests/test_voice_studio_integration.py`
 - [x] `tests/test_web_search.py`
-- [ ] `tests/test_worker_media_doctor.py`
+- [x] `tests/test_worker_media_doctor.py`
 
 ### expertlab (20)
 
