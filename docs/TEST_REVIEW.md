@@ -24,6 +24,47 @@
 
 Смежные проверки, не весь файл: `test_response_choice` (не открывать выбор формата) и `test_outgoing_voice` (музыкальное намерение без автоголоса) прошли. В `test_user_menu`, `test_voice_bot_reply` и `test_outgoing_voice` по одному пропуску без MongoDB. Повторить с настоящей тестовой БД. Эти проверки защищают маршрутизацию, а не скачивание. Отдельно сверить [нормализацию](../ai_music_query.py), поведение при двух одновременных выборах и границу реальной доступности SoundCloud. Пять подмен — примеры, не процент покрытия и не обнаруженные дефекты бота.
 
+## Блок I · общение, меню, поиск, ИИ и медиа
+
+Срез после #739. Первичный разбор по группам и утверждениям: 23 файла, включая музыку. Это не индивидуальная проверка чувствительности каждого утверждения. В реестре `[x]` — разобран файл, не гарантия прохождения. Для повторения из корня: `PYTHON_DOTENV_DISABLED=1 python -m pytest -q -rs` с путями из таблицы (`tests/test_ИМЯ.py`), тестовые зависимости по [инструкции](../tests/README.md). Без рабочей конфигурации. В столбце — пройдено / пропущено. Повторяющийся assert в разных сценариях сам по себе не дубль.
+
+| Имя | Результат | Зачем сохранять и что не считать доказанным |
+|---|---:|---|
+| `bender_clip` | 27 / 0 | Границы обращения, тема чата, очередь, повтор и неопределённая отправка. Не заменяет реальный клиент. |
+| `bender_fallback_integration` | 2 / 0 | Два потребителя готового видео после потери ответа склада. Удаление одного пути не означает удаления второго. |
+| `bender_media_history` | 0 / 10 | Подтверждение, неоднозначность, таймаут записи, восстановление старой очереди. Не путать повтор записи с повтором отправки. |
+| `bender_queue` | 0 / 6 | Конкуренция, вместимость, владение и восстановление. Нужна семантика MongoDB, не простая заглушка словаря. |
+| `bender_tone` | 7 / 2 | Инициализация и применение роли. Совпадение фраз промпта ловит редактуру, но не оценивает качество юмора. |
+| `bender_worker_client` | 15 / 0 | URL, таймаут, перенаправление, восстановление по тому же UUID без нового POST. Отдельная гарантия транспортного слоя. |
+| `direct_photo` | 4 / 12 | Загрузка и анализ фото отдельно от права ответа и маршрута через кнопки. Не смешивать с генерацией. |
+| `image_providers` | 46 / 1 | Провайдеры, резерв, диагностика, очередь и учёт. Один пропуск зависит от разбора глубокой структуры в Python. Не доказывает фактическую доступность провайдера. |
+| `markdown_safe` | 4 / 0 | Экранирование старого Markdown нужно играм, отчётам и RP. Это не тест HTML или MarkdownV2. |
+| `menu_locale_drafts` | 7 / 0 | Структура шести переводов, подстановки и доступность девяти языков. Вводное описание «пока недоступные» устарело, сами проверки нужны; качество перевода не измеряется. |
+| `music` | 17 / 0 | Подробный разбор выше, учтён один раз. |
+| `outgoing_voice` | 23 / 11 | Кодек, воркер, клиент, выбор, очередь и автоматический ответ. В одном файле соседствуют тяжёлые и точечные сценарии. |
+| `response_choice` | 6 / 19 | Отказ от меню для особых запросов, авторство, повторные кнопки и уборка. Маршрут не проверяет конечную загрузку трека. |
+| `search_api` | 22 / 0 | Окна дат, первичный поиск, резерв, различие пустого результата и сбоя. Не измеряет свежесть живого источника. |
+| `search_images` | 16 / 1 | Отбор картинки и доставка ответа с продолжением, сохранение текста при сбое. Не дубль генератора. |
+| `user_menu` | 2 / 18 | Области команд, язык, переходы в реальные обработчики. Показ кнопки и право выполнить действие проверять раздельно. |
+| `voice_bot_reply` | 0 / 14 | Обращение, ответ на сообщение, отключённые модули, исключения для особых намерений. Не заменяется проверкой синтеза. |
+| `voice_history_context` | 0 / 31 | Сохранённая расшифровка, повторное использование и контекст ответов. Отличать от записи исходящего медиа. |
+| `voice_settings_permissions` | 0 / 8 | Группа, ЛС, владелец, отказ проверки и реальная маршрутизация. Разные уровни, не дубли. |
+| `voice_studio_integration` | 0 / 1 | Цепочка от очереди через кодек к подтверждённой истории. Наличие отдельных зелёных звеньев не подтверждает стык. |
+| `web_search` | 14 / 0 | Проверка релевантности, отказ ИИ, запасной источник и предел ответа. Не заменяет тесты API поставщика. |
+| `help_and_gossip_independence` | 2 / 1 | Разделение справки, сплетен и суточного отчёта; отказ авторизации. Большой диспетчерский сценарий требует БД. |
+| `telegram_error_codes` | 10 / 0 | Известные и неизвестные коды, исключение свободного текста. Структура списка не подтверждает полноту всех ответов Telegram. |
+
+**Итого:** 224 прошли, 135 пропущены (134 MongoDB и 1 версия Python), 577 подслучаев отдельно. Исторический [CI #724](https://github.com/boozygrimm/Expertbot/actions/runs/53107188992) подтверждает успешность двух Python-заданий, не индивидуальные результаты текущего набора. Детальные логи недоступны. До закрытия аудита повторить пропущенное с настоящей тестовой MongoDB. Попытка `TEST_MONGO_FAKE=1` прервана по таймауту: в [помощнике](../tests/_testmongo.py) флаг меняет `AVAILABLE`, но создаётся настоящий `AsyncMongoClient`. Это не второй успешный прогон.
+
+**Контроль чувствительности** (отдельный процесс, подмена `__code__` одной функции, затем восстановление; без изменения файлов):
+
+- `_generate_request`: срез подписи 1500 вместо 1023 — сработал `test_long_prompt_and_empty_input`.
+- `_take_text`: считать все символы одной единицей — сработали две проверки длинного Unicode-текста, включая отказ отправки фото.
+- `_render_result`: предел 9000 вместо 4000 — сработал `test_output_capped`.
+- `parse_video_request`: пустая строка вместо `None` при отсутствии обращения — обнаружили разбор триггеров и определение модуля. В первом пробном запуске подавление журналов мешало `assertLogs`; результаты взяты после повторения с обычным логированием.
+
+**Связи за пределами блока.** Отдельно прошёл `tests/test_general_editorial.py::test_bot_provider_rotations_are_independent`: проверяет последовательности трёх пулов и пустой Groq, не конкуренцию повторов и не [паузу Gemini](RESILIENCE_MAP.md). В итог 359 не входит, файл целиком оставить редакционному блоку. Проверки сводок связывать с Вестником, TTS и производство — со студией. Перед финалом отдельно сверить полноту путей ИИ, включая нормализацию музыкального запроса. Оснований удалять файлы по этому проходу нет.
+
 ## Реестр по файлам
 
 ### tests (175)
@@ -33,12 +74,12 @@
 - [ ] `tests/test_article_images.py`
 - [ ] `tests/test_background.py`
 - [ ] `tests/test_beholder_render.py`
-- [ ] `tests/test_bender_clip.py`
-- [ ] `tests/test_bender_fallback_integration.py`
-- [ ] `tests/test_bender_media_history.py`
-- [ ] `tests/test_bender_queue.py`
-- [ ] `tests/test_bender_tone.py`
-- [ ] `tests/test_bender_worker_client.py`
+- [x] `tests/test_bender_clip.py`
+- [x] `tests/test_bender_fallback_integration.py`
+- [x] `tests/test_bender_media_history.py`
+- [x] `tests/test_bender_queue.py`
+- [x] `tests/test_bender_tone.py`
+- [x] `tests/test_bender_worker_client.py`
 - [ ] `tests/test_bulletin_animation.py`
 - [ ] `tests/test_bulletin_concept_screen.py`
 - [ ] `tests/test_bulletin_dialogue_audio.py`
@@ -71,7 +112,7 @@
 - [ ] `tests/test_deploy_news_trial.py`
 - [ ] `tests/test_deploy_scripts.py`
 - [ ] `tests/test_desk_ticker.py`
-- [ ] `tests/test_direct_photo.py`
+- [x] `tests/test_direct_photo.py`
 - [ ] `tests/test_documentation.py`
 - [ ] `tests/test_dynamic_sign.py`
 - [ ] `tests/test_editor_client.py`
@@ -95,12 +136,12 @@
 - [ ] `tests/test_health_monitor.py`
 - [ ] `tests/test_hedgehog_demo.py`
 - [ ] `tests/test_hedgehog_render.py`
-- [ ] `tests/test_help_and_gossip_independence.py`
-- [ ] `tests/test_image_providers.py`
+- [x] `tests/test_help_and_gossip_independence.py`
+- [x] `tests/test_image_providers.py`
 - [ ] `tests/test_live_trial.py`
-- [ ] `tests/test_markdown_safe.py`
+- [x] `tests/test_markdown_safe.py`
 - [ ] `tests/test_media_tools.py`
-- [ ] `tests/test_menu_locale_drafts.py`
+- [x] `tests/test_menu_locale_drafts.py`
 - [ ] `tests/test_message_retention.py`
 - [ ] `tests/test_multi_gaze_demo.py`
 - [x] `tests/test_music.py`
@@ -116,7 +157,7 @@
 - [ ] `tests/test_news_worker.py`
 - [ ] `tests/test_news_worker_client.py`
 - [ ] `tests/test_news_workflow_foundation.py`
-- [ ] `tests/test_outgoing_voice.py`
+- [x] `tests/test_outgoing_voice.py`
 - [ ] `tests/test_owner_bulletin.py`
 - [ ] `tests/test_owner_bulletin_admission.py`
 - [ ] `tests/test_owner_bulletin_direct_panel.py`
@@ -152,12 +193,12 @@
 - [ ] `tests/test_random_guest_demo.py`
 - [ ] `tests/test_random_guest_render.py`
 - [ ] `tests/test_reports_persona_selection.py`
-- [ ] `tests/test_response_choice.py`
+- [x] `tests/test_response_choice.py`
 - [ ] `tests/test_review_delivery.py`
 - [ ] `tests/test_scene_pipeline_integration.py`
 - [ ] `tests/test_scripted_reactions.py`
-- [ ] `tests/test_search_api.py`
-- [ ] `tests/test_search_images.py`
+- [x] `tests/test_search_api.py`
+- [x] `tests/test_search_images.py`
 - [ ] `tests/test_send_bulletin_preview.py`
 - [ ] `tests/test_sign_deploy.py`
 - [ ] `tests/test_single_story_studio.py`
@@ -184,24 +225,24 @@
 - [ ] `tests/test_story_pipeline.py`
 - [ ] `tests/test_story_review.py`
 - [ ] `tests/test_suite_split.py`
-- [ ] `tests/test_telegram_error_codes.py`
+- [x] `tests/test_telegram_error_codes.py`
 - [ ] `tests/test_telegram_post.py`
 - [ ] `tests/test_telegram_public_source.py`
 - [ ] `tests/test_telegram_story_loop_rerender.py`
 - [ ] `tests/test_tera_speech.py`
 - [ ] `tests/test_tts_audition.py`
-- [ ] `tests/test_user_menu.py`
+- [x] `tests/test_user_menu.py`
 - [ ] `tests/test_vest_reliability.py`
 - [ ] `tests/test_video_prototype.py`
 - [ ] `tests/test_video_worker.py`
 - [ ] `tests/test_viselitsa.py`
-- [ ] `tests/test_voice_bot_reply.py`
+- [x] `tests/test_voice_bot_reply.py`
 - [ ] `tests/test_voice_compare.py`
 - [ ] `tests/test_voice_deploy.py`
-- [ ] `tests/test_voice_history_context.py`
-- [ ] `tests/test_voice_settings_permissions.py`
-- [ ] `tests/test_voice_studio_integration.py`
-- [ ] `tests/test_web_search.py`
+- [x] `tests/test_voice_history_context.py`
+- [x] `tests/test_voice_settings_permissions.py`
+- [x] `tests/test_voice_studio_integration.py`
+- [x] `tests/test_web_search.py`
 - [ ] `tests/test_worker_media_doctor.py`
 
 ### expertlab (19)
