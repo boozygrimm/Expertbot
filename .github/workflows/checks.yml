@@ -38,6 +38,27 @@ jobs:
           CI_BEFORE: ${{ github.event.before }}
         run: bash tests/_ci_filter.sh
 
+  observe-impact:
+    name: Сравнить выбор Python-тестов (наблюдение)
+    needs: changes
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 25
+          persist-credentials: false
+      - name: Записать альтернативный план только в сводку
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_BEFORE: ${{ github.event.before }}
+          CURRENT_CORE: ${{ needs.changes.outputs.python_core }}
+          CURRENT_STUDIO: ${{ needs.changes.outputs.python_studio_mode }}
+          CURRENT_SMOKE: ${{ needs.changes.outputs.python_scheduler_smoke }}
+        run: python3 -m tests._impact
+
   documentation:
     name: Документация (ссылки и команды)
     needs: changes
