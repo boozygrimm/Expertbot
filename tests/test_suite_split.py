@@ -830,10 +830,6 @@ class GitRoutingTests(unittest.TestCase):
         self.assertEqual(self.files(unusual, base=renamed), ['ALL'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 def test_only_controller_sweeps_shared_test_databases(monkeypatch):
     from types import SimpleNamespace
     from tests import conftest
@@ -847,3 +843,79 @@ def test_only_controller_sweeps_shared_test_databases(monkeypatch):
     assert calls == ['sweep']
     conftest.pytest_sessionfinish(controller, 0)
     assert calls == ['sweep', 'sweep']
+
+
+class ImpactObserverTests(unittest.TestCase):
+    def test_relative_local_previous_and_long_imports(self):
+        from tests._impact import select
+        sources = {'pkg/feature.py': '', 'pkg/adapter.py': 'def run():\n    from . import feature',
+                   'pkg/old.py': '', 'api.py': 'import pkg.adapter as service',
+                   'tests/test_now.py': 'from pkg.adapter import run',
+                   'tests/test_old.py': 'import pkg.old', 'tests/test_far.py': 'import api',
+                   'tests/test_else.py': ''}
+        tests = {p for p in sources if p.startswith('tests/')}
+        plan, distant, reason = select(['pkg/feature.py'], sources, tests, {'pkg/old.py': 'from .feature import f'})
+        self.assertFalse(reason)
+        self.assertEqual(set(plan), {'tests/test_now.py', 'tests/test_old.py'})
+        self.assertEqual(set(distant), {'tests/test_far.py'})
+        self.assertIn('pkg/adapter.py', plan['tests/test_now.py'])
+
+    def test_unknown_mixed_and_incomplete_inputs_are_wide(self):
+        from tests._impact import select
+        tests = {'tests/test_only.py', 'tests/test_other.py'}
+        sources = dict.fromkeys(tests | {'isolated.py', 'config.py', 'handlers/music.py'}, '')
+        for paths in ([], ['isolated.py'], ['config.py'], ['handlers/music.py'],
+                      ['removed.py', 'tests/test_only.py'], ['requirements.txt'], ['tests/conftest.py']):
+            with self.subTest(paths=paths):
+                chosen, _, reason = select(paths, sources, tests)
+                self.assertEqual(set(chosen), tests)
+                self.assertTrue(reason)
+        self.assertTrue(select(['tests/test_only.py'], sources | {'bad.py': 'def ('}, tests)[2])
+        self.assertEqual(set(select(['tests/test_only.py', 'docs/x.md'], sources, tests)[0]), {'tests/test_only.py'})
+
+    def test_audited_contracts_against_real_tree(self):
+        from tests._impact import CONTRACTS, COMMON, select
+        tests = {p.relative_to(split.ROOT).as_posix() for p in (split.ROOT/'tests').glob('test_*.py')}
+        self.assertLessEqual(COMMON, tests)
+        for path, names in CONTRACTS.items():
+            self.assertTrue((split.ROOT/path).is_file(), path)
+            self.assertLessEqual({'tests/test_'+n+'.py' for n in names.split()}, tests)
+        sources = dict.fromkeys(tests | {'handlers/music.py', 'news_prototype/editorial_meeting.py'}, '')
+        for path, required in [('handlers/music.py', {'music', 'response_choice', 'outgoing_voice', 'user_menu', 'voice_bot_reply'}),
+                               ('news_prototype/editorial_meeting.py', {'general_editorial'})]:
+            chosen, _, reason = select([path], sources, tests)
+            self.assertFalse(reason)
+            self.assertLessEqual({'tests/test_'+n+'.py' for n in required}, chosen.keys())
+            self.assertNotIn('tests/test_raid_api.py', chosen)
+
+    def test_observer_pr_push_and_rename_without_routing_outputs(self):
+        from unittest.mock import patch
+        from tests import _impact as observer
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            _git(root, 'init', '-q')
+            _put(root, 'feature.py', 'value = 1')
+            _put(root, 'tests/test_one.py', 'import feature')
+            _put(root, 'tests/test_two.py', '')
+            base = _commit(root)
+            _put(root, 'feature.py', 'value = 2')
+            head = _commit(root, base)
+            original = observer.git
+            def snapshot(*args):
+                # commit-tree creates no refs. Substitute the fixture HEAD only.
+                if args == ('rev-parse', 'HEAD'):
+                    return head.encode()
+                return original(*args)
+            tests = {'tests/test_one.py', 'tests/test_two.py'}
+            from contextlib import chdir
+            with chdir(root), patch.object(observer, 'git', snapshot), patch.dict(os.environ, CI_BEFORE=base, CI_PR_BASE_SHA=base):
+                for event in ('pull_request', 'push'):
+                    os.environ['CI_EVENT_NAME'] = event
+                    self.assertEqual(set(observer.analyze([], tests)[0]), {'tests/test_one.py'})
+                (root/'feature.py').rename(root/'other.py')
+                head = _commit(root, head)
+                self.assertEqual(set(observer.analyze([], tests)[0]), tests)
+
+
+if __name__ == '__main__':
+    unittest.main()
