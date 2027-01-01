@@ -175,7 +175,7 @@ async def section_content(section):
         video, drafts = await owner_trial.runtime_settings(db.db)
         active = video and drafts
         conflicts = owner_trial.active_legacy_modes()
-        text = (section_title('⚙️', 'Видео и архив', 'Новости', 'Подборки и видео')
+        text = (section_title('⚙️', 'Видео и архив', 'Пульт', 'Новости', 'Подборки и видео')
                 + ('\n\nСценарии · включены' if active else '\n\nСценарии · выключены')
                 + ('\nВидео новостей · включено' if video else '\nВидео новостей · выключено'))
         buttons = []
