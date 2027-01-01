@@ -369,6 +369,7 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             await user_menu.user_menu_callback(cb_open, self.state)
             self.assertIn('ВЫКЛЮЧЕНА', cb_open.message.edit_text.await_args.args[0])
 
+            self.assertIn('сохранение текста в истории', cb_open.message.edit_text.await_args.args[0])
             cb_on = self._callback('umenu:voice_toggle:on')
             await user_menu.user_menu_callback(cb_on, self.state)
             self.assertIn('ВКЛЮЧЕНА', cb_on.message.edit_text.await_args.args[0])

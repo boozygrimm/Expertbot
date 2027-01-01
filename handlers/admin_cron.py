@@ -10,7 +10,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from database import db
 from ai_logic import get_daily_summary
 from config import ADMIN_ID, get_msk_now
-from handlers.admin_panel import is_feature_enabled
+from handlers.admin_panel import FEATURE_PANEL_SETTING, is_feature_enabled
 from background import spawn
 
 router = Router()
@@ -49,6 +49,14 @@ async def get_known_groups(bot):
     return valid_groups
 
 # --- ГЛАВНОЕ МЕНЮ В ЛС / КОМАНДА В ГРУППЕ ---
+async def schedule_allowed(chat_id, message):
+    panel = await db.settings.find_one({'setting': FEATURE_PANEL_SETTING, 'chat_id': chat_id})
+    if not (panel or {}).get('features', {}).get('daily_reports', True):
+        await message.answer('Суточный отчёт отключён в группе. Включи его через /panel в самой группе и укажи время.')
+        return False
+    return True
+
+
 @router.message(Command("set_daily", "cron"))
 async def cmd_set_daily(message: types.Message, bot, state: FSMContext):
     is_pm = message.chat.type == "private"
@@ -85,6 +93,8 @@ async def cmd_set_daily(message: types.Message, bot, state: FSMContext):
         if not re.match(r"^([01]\d|2[0-3]):([0-5]\d)$", time_str):
             return await message.answer("❌ Неверный формат времени. Используйте ЧЧ:ММ (например, 09:05, 23:30).")
 
+        if not await schedule_allowed(message.chat.id, message):
+            return
         await db.settings.update_one(
             {"setting": "daily_report", "chat_id": message.chat.id},
             {"$set": {"time": time_str, "is_active": True, "set_by": message.from_user.id, "updated_at": get_msk_now()}},
@@ -151,6 +161,9 @@ async def process_time_set(message: types.Message, bot, state: FSMContext):
         await state.clear()
         return await message.answer("Сначала выбери группу в меню расписаний.")
     
+    if not await schedule_allowed(target_chat_id, message):
+        await state.clear()
+        return
     chat_title = str(target_chat_id)
     try:
         chat_info = await bot.get_chat(target_chat_id)
