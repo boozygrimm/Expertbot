@@ -27,6 +27,22 @@ def main(paths):
     if trace:
         paths = ['tests']
     start = time.monotonic()
+    if paths in (['@challenge-full'], ['@challenge-selected'], ['@clean-full'], ['@clean-selected']):
+        mode, scope = paths[0].split('-')
+        plugins = ['-n', '2']
+        if mode == '@challenge':
+            plugins.extend(['-p', 'expertlab.bench.challenge'])
+        paths = ['tests']
+        if scope == 'selected':
+            from tests import _impact as observer
+            sources = {p: Path(p).read_bytes() for p in observer.git(
+                'ls-files', '-z', '*.py').decode().split('\0') if p}
+            tests = {str(p) for p in Path('tests').glob('test_*.py')}
+            plan, _, reason = observer.select(
+                ['handlers/music.py', 'ai_music_query.py', 'news_prototype/editorial_meeting.py'], sources, tests)
+            if reason:
+                raise RuntimeError('Unexpected full fallback')
+            paths = sorted(plan)
     result = subprocess.run([sys.executable, '-m', 'pytest', *plugins, '-q', '-W', 'error::RuntimeWarning',
                              '-W', 'error::pytest.PytestUnraisableExceptionWarning',
                              '--junitxml=/tmp/results.xml', '--', *paths], check=False)

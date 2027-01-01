@@ -919,5 +919,42 @@ class ImpactObserverTests(unittest.TestCase):
                 self.assertEqual(set(observer.analyze([], tests)[0]), tests)
 
 
+class MusicPilotTests(unittest.TestCase):
+    def test_real_git_gate(self):
+        from tests._music_pilot import AUDITED
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            _git(root, 'init', '-q')
+            for path in AUDITED | {'handlers/music.py', 'ai_music_query.py', 'tests/__init__.py'}:
+                _put(root, path, '')
+            for name in ('_music_pilot.py', '_impact.py', '_suite_split.py'):
+                _put(root, 'tests/' + name, (split.ROOT / 'tests' / name).read_text())
+            base = _commit(root)
+
+            def run(**overrides):
+                head = _commit(root, base)
+                (root / '.git/HEAD').write_text(head + '\n')
+                env = dict(os.environ, CI_EVENT_NAME='pull_request', CI_PR_BASE_SHA=base,
+                           CI_SCHEDULER_SMOKE='false')
+                return set(subprocess.check_output(['python3', '-B', '-m', 'tests._music_pilot'], cwd=root,
+                                                   env={**env, **overrides}, text=True).split())
+
+            self.assertFalse(run())
+            _put(root, 'handlers/music.py', 'pass\n')
+            self.assertEqual(run(), AUDITED)
+            self.assertFalse(run(CI_EVENT_NAME='push'))
+            self.assertFalse(run(CI_SCHEDULER_SMOKE='true'))
+            self.assertFalse(run(CI_PR_BASE_SHA='0'*40))
+            _put(root, 'ai_music_query.py', 'pass\n')
+            self.assertEqual(run(), AUDITED)
+            _put(root, 'README.md', 'mixed')
+            self.assertFalse(run())
+            (root / 'README.md').unlink()
+            _put(root, 'handlers/music.py', 'invalid(')
+            self.assertFalse(run())
+            (root / 'handlers/music.py').unlink()
+            self.assertFalse(run())
+
+
 if __name__ == '__main__':
     unittest.main()
