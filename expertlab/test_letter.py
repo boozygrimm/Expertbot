@@ -31,7 +31,9 @@ class Exchange(unittest.TestCase):
                 with patch.object(verify_vm,'execute',execute), patch('builtins.print') as log, patch.dict(os.environ,
                         LAB_ID='fixture',LAB_KEY='fixture',GITHUB_SHA='a'*40,GITHUB_RUN_ID='1',GITHUB_RUN_ATTEMPT='1'):
                     letter.relay(encoded)
-                    return log.call_args.args[-1]
+                    notices = [dict(annotation_level='notice', message=' '.join(map(str,c.args)).split('::')[-1])
+                               for c in log.call_args_list]
+                    return letter.assemble(notices, ('reply' if encoded else 'address')+' '+'a'*40+' 1 1')
 
             cert = base64.b64decode(send('')).decode()
             self.assertEqual(cert,base64.b64decode(send('')).decode())
@@ -56,6 +58,16 @@ class Exchange(unittest.TestCase):
             def roundtrip(packet):
                 return letter.receive(home,packet,send(packet))
 
+            import cards
+            self.assertEqual(roundtrip(make('cards', {'op':'seed'}))['added'], 78)
+            self.assertEqual(roundtrip(make('cards', {'op':'seed'}))['added'], 0)
+            update = dict(op='change', data=dict(key='test.1', id=1, version=1, fields=dict(status='research')))
+            self.assertEqual(roundtrip(make('cards', update))['version'], 2)
+            self.assertEqual(roundtrip(make('cards', update))['added'], 0)
+            journal = cards.download(lambda request: roundtrip(make('cards', request)))
+            self.assertEqual(len(cards.unpack(journal)), 79)
+            with self.assertRaises(subprocess.CalledProcessError):
+                send(make('cards', {'op':'restore'}))
             self.assertEqual(roundtrip(make('studio','inventory')),[{'error':'not_configured'}])
             nonce = 'a'*32
             saved = make('remember',dict(source='fixture',episode='маяк'),nonce)
