@@ -140,3 +140,17 @@ if sys.argv[1]=='trial':
             self.assertEqual((root/'previous').resolve(),old/'trial.sh')
             self.assertTrue((root/'news').is_file())
             self.assertNotIn('timer-on',str(run.call_args_list))
+
+
+class CourierUpdate(unittest.TestCase):
+    def test_worker_requires_exact_checkout_after_patch(self):
+        import hashlib
+        from courier_install import updated_worker
+        expected = (Path(__file__).resolve().parents[1]/'news_prototype/editorial_worker.py').read_bytes()
+        digest = hashlib.sha256(expected).hexdigest()
+        old = expected.replace(b'planner, editorial_preview.editorial_rules(now), lambda',
+                               b'planner, editorial_preview.RULES, lambda')
+        self.assertNotEqual(old, expected)
+        self.assertEqual(updated_worker(old, digest), expected)
+        with self.assertRaises(ValueError):
+            updated_worker(old+b'# drift', digest)

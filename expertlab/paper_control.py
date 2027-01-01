@@ -33,13 +33,14 @@ def relay(packet):
             shared = (folder/'warehouse.py').read_text()+'\n'+(folder/'shadow_check.py').read_text()
             files = {name:(folder.parent/'news_prototype'/name).read_text()
                      for name in ('paper_bridge.py','paper_handoff.py','paper_settings.py',
-                                  'editorial_preview.py','editorial_worker.py','alkokula_style.py','editorial_channel.py')}
+                                  'editorial_preview.py','alkokula_style.py','editorial_channel.py')}
+            worker_hash = hashlib.sha256((folder.parent/'news_prototype/editorial_worker.py').read_bytes()).hexdigest()
             files['courier.py'] = shared+'\n'+(folder/'courier.py').read_text()
             remote = shared+'\n'+(folder/'courier_install.py').read_text()
             # Only trusted main checkout files, compressed to fit both exec argv limits.
             bundle = base64.b64encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode(), 9)).decode()
             remote += f"\nimport base64,zlib\nfiles=json.loads(zlib.decompress(base64.b64decode({bundle!r})))"
-            remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),files,{sha!r})))"
+            remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),files,{sha!r},{worker_hash!r})))"
         elif args==['mirror']:
             remote = mirror_source(folder)
         elif args==['shadow-check']:

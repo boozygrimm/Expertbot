@@ -1,5 +1,6 @@
 """Install an isolated copy of the running edition; switch under its lock."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,17 @@ import time
 import urllib.request
 
 
-def activate(root, files, sha):
+def updated_worker(source, expected):
+    # Avoid transporting the entire worker for a single changed call. Never
+    # install a patch unless the resulting bytes match the trusted checkout.
+    patched = source.replace(b'planner, editorial_preview.RULES, lambda',
+                             b'planner, editorial_preview.editorial_rules(now), lambda', 1)
+    if hashlib.sha256(patched).hexdigest() != expected:
+        raise ValueError('worker revision mismatch')
+    return patched
+
+
+def activate(root, files, sha, worker_hash):
     os.umask(0o077)
     state = root/'state'
     status = state/'courier.json'
@@ -51,6 +62,11 @@ def activate(root, files, sha):
         work = Path(tmp)/'code'
         shutil.copytree(old,work,ignore=shutil.ignore_patterns('__pycache__'))
         package = work/'news_prototype'
+        worker = package/'editorial_worker.py'
+        try:
+            worker.write_bytes(updated_worker(worker.read_bytes(), worker_hash))
+        except ValueError:
+            return dict(error='worker_revision')
         for name, source in files.items():
             (package/name).write_text(source)
         script = package/'trial.sh'
