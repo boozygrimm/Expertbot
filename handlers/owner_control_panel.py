@@ -265,10 +265,10 @@ async def worker_content():
     import os
     lines = ['🎬 Воркер видео\nПульт › Статус › Воркер', '']
     try:
-        client = NewsWorkerClient(os.getenv('BENDER_WORKER_URL', 'https://worker.invalid').strip()
-                                  or 'https://worker.invalid', os.getenv('BENDER_WORKER_KEY', ''))
+        client = NewsWorkerClient(os.getenv('BENDER_WORKER_URL', '').strip(),
+                                  os.getenv('BENDER_WORKER_KEY', '').strip())
     except (ValueError, TypeError):
-        lines.append('Воркер не настроен: не заданы адрес или ключ.')
+        lines.append('Воркер не настроен: проверь адрес и ключ.')
         worker = {'reachable': False, 'configured': False}
     else:
         worker = await client.media_capabilities()
@@ -287,7 +287,7 @@ async def worker_content():
     else:
         lines.append(video_fragment_status(worker))
     lines.append('')
-    lines.append('Эта проверка читает только /health воркера и ничего не запускает.')
+    lines.append('Проверка /health может разбудить студию, но ничего не запускает в очереди.')
     b = InlineKeyboardBuilder()
     b.button(text='🔄 Проверить снова', callback_data='owner_panel:worker')
     b.adjust(1)

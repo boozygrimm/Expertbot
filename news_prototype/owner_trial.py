@@ -18,8 +18,18 @@ from news_prototype.news_queue import NAMESPACE, enqueue_script
 from news_prototype.news_worker_client import valid_id
 from news_prototype.story_audio import validate_script
 
-OTHER_FLAGS = ('NEWS_INTAKE_ENABLED', 'NEWS_COLLECTION_ENABLED', 'NEWS_EDITOR_ENABLED',
-               'NEWS_RENDER_QUEUE_ENABLED', 'NEWS_REVIEW_ENABLED')
+LEGACY_MODES = {
+    'NEWS_INTAKE_ENABLED': 'ручной приём',
+    'NEWS_COLLECTION_ENABLED': 'сбор',
+    'NEWS_EDITOR_ENABLED': 'редактор сценариев',
+    'NEWS_RENDER_QUEUE_ENABLED': 'очередь видео',
+    'NEWS_REVIEW_ENABLED': 'доставка на проверку',
+}
+OTHER_FLAGS = tuple(LEGACY_MODES)
+
+
+def active_legacy_modes() -> list[str]:
+    return [label for name, label in LEGACY_MODES.items() if os.getenv(name, '').strip() == '1']
 
 
 def enabled() -> bool:
@@ -29,7 +39,7 @@ def enabled() -> bool:
 
 
 def conflicting_news_mode() -> bool:
-    return any(os.getenv(name, '').strip() == '1' for name in OTHER_FLAGS)
+    return bool(active_legacy_modes())
 
 
 async def runtime_settings(db) -> tuple[bool, bool]:

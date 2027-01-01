@@ -17,6 +17,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from database import db
 from handlers import owner_tools_panel as tools
 from handlers.owner_nav import add_nav
+from news_prototype.owner_trial import LEGACY_MODES
 from news_prototype.news_queue import READY_STORY_STAGES
 from news_prototype.news_worker_client import valid_id
 
@@ -35,10 +36,8 @@ def queue_enabled():
     return os.getenv('NEWS_RENDER_QUEUE_ENABLED', '').strip() == '1'
 
 
-LEGACY_STAGES = (
-    ('NEWS_COLLECTION_ENABLED', 'сбор'), ('NEWS_EDITOR_ENABLED', 'редактор сценариев'),
-    ('NEWS_RENDER_QUEUE_ENABLED', 'очередь видео'), ('NEWS_REVIEW_ENABLED', 'доставка на проверку'),
-)
+# Intake itself is checked separately when confirming a saved item.
+LEGACY_STAGES = tuple((key, label) for key, label in LEGACY_MODES.items() if key != 'NEWS_INTAKE_ENABLED')
 
 
 def flag_snapshot():
@@ -61,11 +60,11 @@ def home():
         b.button(text='🎞 Готовые сюжеты и дайджест', callback_data='legacynews:ready')
         b.button(text='📊 Статус дайджестов', callback_data='legacynews:status')
     b.adjust(1)
-    add_nav(b, back='news_panel:settings', back_label='‹ Настройки новостей', refresh='legacynews:home')
+    add_nav(b, back='news_panel:settings', back_label='‹ Видео и архив', refresh='legacynews:home')
     if not enabled():
-        return ('🗂 Дополнительный старый режим\nПульт › Новости › Настройки › Старый режим\n\nОн сейчас выключен и не нужен для обычной '
-                'ежедневной подборки и сценариев. Пульт не включает его и не меняет настройки Render.'), b.as_markup()
-    return ('🗂 Дополнительный старый режим\nПульт › Новости › Настройки › Старый режим\n\nЭто отдельный режим ручного приёма и дайджестов, '
+        return ('🗂 Дополнительный старый режим\nНовости › Подборки и видео › Видео и архив\n\nРучной приём выключен и не нужен для обычной '
+                'ежедневной подборки и сценариев. ' + mode_notice()), b.as_markup()
+    return ('🗂 Дополнительный старый режим\nНовости › Подборки и видео › Видео и архив\n\nЭто отдельный режим ручного приёма и дайджестов, '
             'несовместимый с режимом сценариев владельца. ' + mode_notice() +
             '\n\nПанель не включает обработку. Дайджест ставится в очередь только после подтверждения.'), b.as_markup()
 
