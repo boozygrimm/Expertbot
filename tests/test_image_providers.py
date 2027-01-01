@@ -367,10 +367,58 @@ class ImageHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.sleep = patch.object(image_gen.asyncio, 'sleep', new=AsyncMock())
         self.db_patch = patch.object(image_gen, 'db', self.db)
         self.prompt = patch.object(image_gen, 'get_smart_prompt', new=AsyncMock(return_value='translated'))
+        self.enterContext(patch.dict(image_gen._delivered, clear=True))
+        self.enterContext(patch.dict(image_gen._pending, clear=True))
         self.lock = patch.object(image_gen, 'generation_lock', asyncio.Lock())
         for p in (self.sleep, self.db_patch, self.prompt, self.lock):
             p.start()
             self.addCleanup(p.stop)
+
+    async def test_same_message_concurrent_and_replayed_charged_once(self):
+        self.message.message_id = 111
+        self.db.game_data.find_one.return_value = {'count': 2}
+        self.db.economy.aggregate.return_value.to_list = AsyncMock(return_value=[{'total_score': 250}])
+        with patch.object(image_gen, 'generate_image', AsyncMock(return_value=image_bytes())) as render:
+            await asyncio.gather(*(image_gen.process_image_request(self.message, 'кот') for _ in range(10)))
+            await image_gen.process_image_request(self.message, 'кот')
+        render.assert_awaited_once()
+        self.message.answer_photo.assert_awaited_once()
+        self.db.economy.insert_one.assert_awaited_once()
+        self.assertFalse(image_gen._pending)
+
+    async def test_long_prompt_and_empty_input(self):
+        query = 'кот _*[' * 240
+        with patch.object(image_gen, 'generate_image', AsyncMock(return_value=image_bytes())), \
+                patch.object(image_gen, 'get_smart_prompt', AsyncMock(return_value='cat')) as prompt:
+            await image_gen.process_image_request(self.message, '   ')
+            await image_gen.process_image_request(self.message, query)
+        prompt.assert_awaited_once_with(query)
+        sent = self.message.answer_photo.await_args.kwargs
+        self.assertEqual(len(sent['caption']), 1024)
+        self.assertTrue(sent['caption'].endswith('…'))
+        self.assertIsNone(sent['parse_mode'])
+
+    async def test_burst_is_bounded_and_cancellation_releases_slots(self):
+        async with image_gen.generation_lock:
+            tasks = []
+            try:
+                for n in range(10):
+                    msg = SimpleNamespace(chat=self.message.chat, message_id=n+1, reply=AsyncMock(),
+                                          from_user=SimpleNamespace(id=n//2, first_name='test'))
+                    tasks.append(asyncio.create_task(image_gen.process_image_request(msg, 'кот')))
+                await asyncio.wait(tasks, timeout=0)
+                self.assertEqual(len(image_gen._pending), 10)
+                await image_gen.process_image_request(self.message, 'кот')
+                self.assertIn('заполнена', self.message.reply.await_args.args[0])
+                self.message.from_user.id = 1
+                await image_gen.process_image_request(self.message, 'кот')
+                self.assertIn('два запроса', self.message.reply.await_args.args[0])
+                self.db.game_data.find_one.assert_not_awaited()
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        self.assertFalse(image_gen._pending)
 
     async def test_free_image_records_only_after_delivery(self):
         async def delivery(**kwargs):
