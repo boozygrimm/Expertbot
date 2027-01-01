@@ -3,7 +3,7 @@ import asyncio
 import logging
 import os
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from PIL import Image, ImageOps
 
 from ai_audio import transcribe_audio_groq as _transcribe_audio_groq
@@ -12,7 +12,7 @@ from ai_image_prompt import (
     make_groq_request as _make_groq_request,
 )
 from ai_music_query import normalize_music_query as _normalize_music_query
-from ai_summaries import collect_chunk_summaries, split_text_into_chunks
+from ai_summaries import SummaryUnavailable, collect_chunk_summaries, split_text_into_chunks
 from config import GEMINI_KEYS, GEMINI_GAME_KEY, get_msk_now
 from models import (
     GEMINI_CHAT_MODEL,
@@ -35,7 +35,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 IS_CLOUD = bool(os.getenv("SPACE_ID")) or bool(os.getenv("PORT"))
-DAILY_SUMMARY_WINDOW_HOURS = 23
+DAILY_SUMMARY_WINDOW_HOURS = 24
 
 SYSTEM_GUARD = (
     "Ты работаешь в Telegram-чате. Твои ответы должны быть емкими и гарантированно умещаться в лимит вывода. "
@@ -78,19 +78,14 @@ async def try_openrouter_vision(prompt, image_data, model=OPENROUTER_VISION_MODE
 
 
 async def summarize_chunk_via_fallback(prompt: str) -> str:
-    res = None
     if is_gemini_alive():
         for _ in range(len(GEMINI_KEYS)):
             res, status = await make_rest_request(prompt, fire_gemini_key())
-            if status == 200 and res:
-                break
+            if status == 200 and res and res.strip():
+                return res
             await asyncio.sleep(random.uniform(2.0, 3.5))
-
-    if not res:
-        res, status = await try_openrouter(prompt, model=OPENROUTER_SUMMARY_MODEL)
-        if status != 200:
-            res = ""
-    return res
+    res, status = await try_openrouter(prompt, model=OPENROUTER_SUMMARY_MODEL)
+    return res if status == 200 and res and res.strip() else ''
 
 async def generate_with_retry(prompt, media_data=None, is_game=False, use_fast_model=False):
     if media_data:
@@ -265,6 +260,8 @@ async def get_expert_report(history_text, persona_id):
             sleep_range=(3.0, 5.0),
         )
 
+        if len(intermediate_summaries) != len(chunks):
+            return "Не удалось разобрать всю переписку. Попробуй позже."
         combined_context = "\n\n".join(intermediate_summaries)
         final_prompt = (
             f"ТЫ: {p_name}. Твой характер: {p_prompt}\n\n"
@@ -304,30 +301,24 @@ async def get_daily_summary(chat_id: int):
             continue
 
         try:
-            msg_time = datetime.fromisoformat(m['createdAt']) if isinstance(m['createdAt'], str) else m['createdAt']
-            
-            # 2. Исправлено: используем временную копию 'current_now', 
-            # чтобы не сломать базовое время 'now' для следующих итераций
-            current_now = now
-            if msg_time.tzinfo is None and current_now.tzinfo is not None:
-                msg_time = msg_time.replace(tzinfo=current_now.tzinfo)
-            elif msg_time.tzinfo is not None and current_now.tzinfo is None:
-                current_now = current_now.replace(tzinfo=msg_time.tzinfo)
-
-            # Проверяем вхождение в суточное окно
-            if current_now - msg_time < window: 
-                valid_msgs.append(m)
+            stamp = m['createdAt']
+            if isinstance(stamp, str):
+                msg_time = datetime.fromisoformat(stamp)
+                if msg_time.tzinfo is None:  # Legacy local ISO strings.
+                    msg_time = msg_time.replace(tzinfo=now.tzinfo)
             else:
-                # Наткнулись на сообщение старше суток - прерываем цикл (так как они отсортированы по убыванию)
-                break 
-                
+                # Default PyMongo decoding returns naive UTC for BSON dates.
+                msg_time = stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+            if timedelta(0) <= now - msg_time < window:
+                valid_msgs.append((msg_time, m))
         except Exception as e:
             logger.warning(f"Ошибка парсинга даты сообщения в get_daily_summary: {e}")
             continue
             
     if len(valid_msgs) < 15: return "За сутки было слишком мало активности."
 
-    valid_msgs.reverse()
+    # Mongo sorts strings and BSON dates by type, not across their timelines.
+    valid_msgs = [m for _, m in sorted(reversed(valid_msgs), key=lambda pair: pair[0])]
     
     # 3. Исправлено: защита от None-значений (когда ключ есть, но значение null/None)
     history_text = "\n".join([f"{m.get('user_name') or 'Unknown'}: {m.get('text') or '[БЕЗ ТЕКСТА/МЕДИА]'}" for m in valid_msgs])
@@ -348,6 +339,8 @@ async def get_daily_summary(chat_id: int):
         sleep_range=(8.0, 12.0),
     )
 
+    if not intermediate_summaries or len(intermediate_summaries) != len(chunks):
+        raise SummaryUnavailable
     combined_context = "\n\n".join(intermediate_summaries)
     final_prompt = (
         f"ВОТ ВЫЖИМКИ ИЗ ЧАТА ЗА СУТКИ:\n{combined_context}\n\n"
@@ -365,7 +358,7 @@ async def get_daily_summary(chat_id: int):
     or_res, status = await try_openrouter(final_prompt, model=OPENROUTER_SUMMARY_MODEL, max_tokens=4000)
     if status == 200 and or_res: return or_res
         
-    return "Не удалось сгенерировать финальный отчет."
+    raise SummaryUnavailable
 
 async def make_groq_request(prompt: str, key: str, system_prompt: str, model: str = GROQ_IMAGE_PROMPT_MODEL, max_tokens: int = 1024):
     return await _make_groq_request(prompt, key, system_prompt, model=model, max_tokens=max_tokens)

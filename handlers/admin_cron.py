@@ -8,6 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from database import db
+from ai_summaries import SummaryUnavailable
 from ai_logic import get_daily_summary
 from config import ADMIN_ID, get_msk_now
 from handlers.admin_panel import FEATURE_PANEL_SETTING, is_feature_enabled
@@ -334,7 +335,10 @@ async def run_specific_daily_job(bot, chat_id):
              await db.settings.update_one({"setting": "daily_report", "chat_id": chat_id}, {"$set": {"is_active": False}})
         return
 
-    report = await get_daily_summary(chat_id)
+    try:
+        report = await get_daily_summary(chat_id)
+    except SummaryUnavailable:
+        return await bot.send_message(chat_id, "Не удалось собрать полный Вестник. Попробуйте позже.")
     
     if report:
         try:
