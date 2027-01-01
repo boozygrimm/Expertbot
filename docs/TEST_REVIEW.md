@@ -67,14 +67,47 @@
 
 **Повтор на настоящей MongoDB:** [ExpertLab 53133852150](https://github.com/boozygrimm/Expertbot/actions/runs/53133852150) на `a3fb6835919eea1128c57c9f7e60d52fe5bf5554`, Python 3.12, MongoDB 7.0.50. Те же 23 файла: 359 прошли, 0 пропущено, 0 ошибок, 22 с исполнения, 123 с задание. Ограничение локального прогона снято для этого блока. Прохождение не опровергает пробелы чувствительности. [Повторить опыт](../expertlab/bench/README.md).
 
+## Блок II · права, хранение, Вестник и игры
+
+[ExpertLab 53144566459](https://github.com/boozygrimm/Expertbot/actions/runs/53144566459), `5d3a6964f76d7e8c538fabaccdc6e96e9a09a7e7`, MongoDB 7.0.50: **194 прошли, 0 пропусков, 15 с исполнения**. Локально без базы: 84 прошли, 110 пропущено. Числа по файлам — локальная коллекция JUnit; с лабораторией сопоставлен итог. Предварительная проба 53144422680 включала видеокамео `pai_mei` вместо `owner_post_sender`, её не суммировать. Камео разбирать со студией.
+
+| Имя в `tests/test_ИМЯ.py` | Случаев | Что защищает и где граница |
+|---|---:|---|
+| `owner_control_panel` | 14 | Права личного пульта, миграция настроек, фактический выбор, меню и статус. Старые кнопки — совместимость. Не подтверждает состояние VM. |
+| `owner_navigation` | 8 | Общие правила клавиатуры, возврат в нужный раздел и путь. Точный порядок кнопок чувствителен к перестановке. |
+| `owner_panel_status_navigation` | 9 | Чтение сохранённых данных, сбой БД, отказ постороннему, различие очистки и запрета с выходом. Не дубль проверки вида клавиатуры. |
+| `owner_tools_panel` | 25 | Чужие callbacks и ввод, повторная проверка группы, адресат очков, подтверждение, отмена во время обработки, старая кнопка против нового ввода. Отмену до и после захвата действия не объединять. |
+| `owner_post_sender` | 10 | Текст, медиа, подтверждение, повтор, отзыв допуска, адресация. Проверка чужого публичного имени передаёт известное имя группы; вариант без него остаётся открытым (33). |
+| `background` | 7 | Завершение и освобождение задач, сбой обработчика ошибок, отмена и таймаут. Не восстановление после рестарта. |
+| `health_monitor` | 3 | Подтверждение, восстановление, повтор оповещения и публичные ответы. Пропущены две части критерия готовности, см. ниже. |
+| `message_retention` | 6 | Создание TTL на 180 дней, продление без удаления индекса, сохранение более долгого срока, сбои. Здесь команды БД подменены даже на стенде, не измеряется физическое удаление. |
+| `feedback` | 7 | Сохранение, оценка, ранжирование, напоминания, локализация и сводка. Не решает вопрос «просмотрены показанные или все» при поступлении новых записей. |
+| `reports_persona_selection` | 5 | Нет персонажей, один или несколько, ограничение объёма сплетен. Не тест суточного Вестника. |
+| `vest_reliability` | 4 | Чанки, даты, порядок, неполная выжимка, резерв и запрет закрепления при сбое. Выбор чата не защищён этим файлом. |
+| `game_stats` | 11 | Права на корректировку, списание, адресат, рейтинг только текущего чата и отказ БД. Не доказывает разделение ключей самих игр. |
+| `anachronism` | 13 | Ставка и сбор, баланс, ответ другого игрока, повтор начисления и откат отметки. Один и тот же ключ испытывается в одной группе. |
+| `pole_chudes` | 17 | Баллы, очередь хода, барабан, клавиатура, завершение и разовая запись выигрыша. Нужна отдельная проверка совместного `/stop` с другой игрой. |
+| `viselitsa` | 10 | Запоздалый таймер, ход, исход игры, отмена и ограничения на слово. Не переносить величину награды из «Поля». |
+| `social_rp` | 45 | Ники, ограничения по людям и группам, склонения, локальная фраза. Это pytest-классы: `unittest` не подтверждает их запуск. |
+
+### Проверка чувствительности и связи между группами
+
+Локально в отдельном процессе заменяли по одной реализации в памяти, не меняя файлов. Результат относится к соответствующему файлу, не ко всему репозиторию.
+
+- **Пойманы:** создание TTL на 10 секунд, 4 вместо 3 за согласную в «Поле», чтение задержки RP всегда из одной группы (pytest `test_separate_chats`), включение точной границы 24 ч и допуск неполного набора выжимок Вестника. В «Поле» шесть зависимых от БД случаев не участвовали в подмене.
+- **Не пойманы:** в `get_daily_summary` заменить фильтр группы на `{}` — тестовый курсор всё равно возвращает готовые строки. В `HealthMonitor.ready` по отдельности убрать `fresh` или `polling_active` — обе версии проходят. Нужны сценарии с устаревшими успешными результатами и выключением polling после успешной проверки. У рабочего Вестника фильтр есть; это пробелы тестов.
+- **Без изменения игровой логики:** для игрока 7 записать подряд в `active_anachronism_games[42]` два синтетических состояния групп −101 и −202 со ставкой 10 и верным вариантом 0. Вызвать [обработчик](../handlers/anachronism.py) кнопкой `anach:0` из −101. Вызов `pay_once` получил −202, ключ `anachronism:42`, сумму 25. При ответе заглушки `False` интерфейс всё равно объявил победу и +25. Не создавались реальные партии и записи. При ремонте отдельно проверить ключи ставки, выплаты, обработчика и часовой очистки, а также повтор в одной группе. Не переносить вывод на уже сохранённые балансы без данных.
+
+Файлов для удаления по этому проходу не выявлено. Следующий блок — редакция и студия; отдельно учесть изменения склада после #743 и связи с блоками I–II.
+
 ## Реестр по файлам
 
 ### tests (175)
 
-- [ ] `tests/test_anachronism.py`
+- [x] `tests/test_anachronism.py`
 - [ ] `tests/test_article_fetch.py`
 - [ ] `tests/test_article_images.py`
-- [ ] `tests/test_background.py`
+- [x] `tests/test_background.py`
 - [ ] `tests/test_beholder_render.py`
 - [x] `tests/test_bender_clip.py`
 - [x] `tests/test_bender_fallback_integration.py`
@@ -119,10 +152,10 @@
 - [ ] `tests/test_dynamic_sign.py`
 - [ ] `tests/test_editor_client.py`
 - [ ] `tests/test_editorial_queue.py`
-- [ ] `tests/test_feedback.py`
+- [x] `tests/test_feedback.py`
 - [ ] `tests/test_flask_eye_render.py`
 - [ ] `tests/test_flask_render.py`
-- [ ] `tests/test_game_stats.py`
+- [x] `tests/test_game_stats.py`
 - [ ] `tests/test_gemini_tts.py`
 - [ ] `tests/test_general_auto.py`
 - [ ] `tests/test_general_bulletin_selection.py`
@@ -135,7 +168,7 @@
 - [ ] `tests/test_general_scout.py`
 - [ ] `tests/test_general_source_diversity.py`
 - [ ] `tests/test_general_translation.py`
-- [ ] `tests/test_health_monitor.py`
+- [x] `tests/test_health_monitor.py`
 - [ ] `tests/test_hedgehog_demo.py`
 - [ ] `tests/test_hedgehog_render.py`
 - [x] `tests/test_help_and_gossip_independence.py`
@@ -144,7 +177,7 @@
 - [x] `tests/test_markdown_safe.py`
 - [ ] `tests/test_media_tools.py`
 - [x] `tests/test_menu_locale_drafts.py`
-- [ ] `tests/test_message_retention.py`
+- [x] `tests/test_message_retention.py`
 - [ ] `tests/test_multi_gaze_demo.py`
 - [x] `tests/test_music.py`
 - [ ] `tests/test_news_bender_run.py`
@@ -166,26 +199,26 @@
 - [ ] `tests/test_owner_bulletin_panel.py`
 - [ ] `tests/test_owner_bulletin_sources.py`
 - [ ] `tests/test_owner_bulletin_video_review.py`
-- [ ] `tests/test_owner_control_panel.py`
+- [x] `tests/test_owner_control_panel.py`
 - [ ] `tests/test_owner_daily.py`
 - [ ] `tests/test_owner_discovery.py`
 - [ ] `tests/test_owner_drafts.py`
 - [ ] `tests/test_owner_legacy_news.py`
 - [ ] `tests/test_owner_manual_media.py`
-- [ ] `tests/test_owner_navigation.py`
+- [x] `tests/test_owner_navigation.py`
 - [ ] `tests/test_owner_news_actions.py`
 - [ ] `tests/test_owner_news_trial.py`
-- [ ] `tests/test_owner_panel_status_navigation.py`
-- [ ] `tests/test_owner_post_sender.py`
+- [x] `tests/test_owner_panel_status_navigation.py`
+- [x] `tests/test_owner_post_sender.py`
 - [ ] `tests/test_owner_program.py`
-- [ ] `tests/test_owner_tools_panel.py`
+- [x] `tests/test_owner_tools_panel.py`
 - [ ] `tests/test_owner_video_media.py`
 - [ ] `tests/test_owner_video_sender.py`
 - [ ] `tests/test_pai_mei.py`
 - [ ] `tests/test_paper_bridge.py`
 - [ ] `tests/test_paper_shadow.py`
 - [ ] `tests/test_pipeline_gemini.py`
-- [ ] `tests/test_pole_chudes.py`
+- [x] `tests/test_pole_chudes.py`
 - [ ] `tests/test_pyramid_render.py`
 - [ ] `tests/test_raid_api.py`
 - [ ] `tests/test_raid_daily_rivals.py`
@@ -194,7 +227,7 @@
 - [ ] `tests/test_raid_player_stats.py`
 - [ ] `tests/test_random_guest_demo.py`
 - [ ] `tests/test_random_guest_render.py`
-- [ ] `tests/test_reports_persona_selection.py`
+- [x] `tests/test_reports_persona_selection.py`
 - [x] `tests/test_response_choice.py`
 - [ ] `tests/test_review_delivery.py`
 - [ ] `tests/test_scene_pipeline_integration.py`
@@ -221,7 +254,7 @@
 - [ ] `tests/test_snowball_service.py`
 - [ ] `tests/test_snowball_store.py`
 - [ ] `tests/test_snowball_uk_draft.py`
-- [ ] `tests/test_social_rp.py`
+- [x] `tests/test_social_rp.py`
 - [ ] `tests/test_story_audio.py`
 - [ ] `tests/test_story_editor.py`
 - [ ] `tests/test_story_pipeline.py`
@@ -234,10 +267,10 @@
 - [ ] `tests/test_tera_speech.py`
 - [ ] `tests/test_tts_audition.py`
 - [x] `tests/test_user_menu.py`
-- [ ] `tests/test_vest_reliability.py`
+- [x] `tests/test_vest_reliability.py`
 - [ ] `tests/test_video_prototype.py`
 - [ ] `tests/test_video_worker.py`
-- [ ] `tests/test_viselitsa.py`
+- [x] `tests/test_viselitsa.py`
 - [x] `tests/test_voice_bot_reply.py`
 - [ ] `tests/test_voice_compare.py`
 - [ ] `tests/test_voice_deploy.py`
