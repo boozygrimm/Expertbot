@@ -65,6 +65,8 @@
 
 **Связи за пределами блока.** Отдельно прошёл `tests/test_general_editorial.py::test_bot_provider_rotations_are_independent`: проверяет последовательности трёх пулов и пустой Groq, не конкуренцию повторов и не [паузу Gemini](RESILIENCE_MAP.md). В итог 359 не входит, файл целиком оставить редакционному блоку. Проверки сводок связывать с Вестником, TTS и производство — со студией. Перед финалом отдельно сверить полноту путей ИИ, включая нормализацию музыкального запроса. Оснований удалять файлы по этому проходу нет.
 
+**Повтор на настоящей MongoDB:** [ExpertLab 53133852150](https://github.com/boozygrimm/Expertbot/actions/runs/53133852150) на `a3fb6835919eea1128c57c9f7e60d52fe5bf5554`, Python 3.12, MongoDB 7.0.50. Те же 23 файла: 359 прошли, 0 пропущено, 0 ошибок, 22 с исполнения, 123 с задание. Ограничение локального прогона снято для этого блока. Прохождение не опровергает пробелы чувствительности. [Повторить опыт](../expertlab/bench/README.md).
+
 ## Реестр по файлам
 
 ### tests (175)
@@ -245,7 +247,9 @@
 - [x] `tests/test_web_search.py`
 - [ ] `tests/test_worker_media_doctor.py`
 
-### expertlab (19)
+### expertlab (20)
+
+- [ ] `expertlab/test_bench.py`
 
 - [ ] `expertlab/test_attic.py`
 - [ ] `expertlab/test_delivery.py`
