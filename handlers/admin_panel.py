@@ -10,7 +10,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import ADMIN_ID, get_msk_now
-from bender_triggers import parse_video_request
+from bender_triggers import EX_ADDRESS_RE, is_reply_to_bot, parse_video_request
 from database import db
 
 router = Router()
@@ -428,9 +428,7 @@ def detect_message_feature(message: types.Message):
     if any(lower_text.startswith(cmd) for cmd in SOCIAL_SAFE_TRIGGERS):
         return "social"
 
-    is_ex_trigger = bool(re.match(r"(?i)^экс(?:перт)?[\s,]*(.*)", text))
-    is_reply_to_bot = bool(message.reply_to_message and message.reply_to_message.from_user and message.reply_to_message.from_user.id == message.bot.id)
-    if is_ex_trigger or is_reply_to_bot:
+    if EX_ADDRESS_RE.match(text) or is_reply_to_bot(message):
         return "assistant"
 
     return None

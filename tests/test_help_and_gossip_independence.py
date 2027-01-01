@@ -101,7 +101,7 @@ class HelpAndGossipIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 await db.auth_chats.update_one({'chat_id': -101}, {'$set': {'status': 'approved'}})
 
                 for text in ('/help', '/help@ExpertBot', '/хелп', '/хэлп', '/справка',
-                             '/экс помощь', '/экс@ExpertBot помощь', 'Экс, хелп', 'Экс, хэлп', '/start'):
+                             '/экс помощь', '/экс@ExpertBot помощь', 'Экс, хелп', 'Экс, хэлп', '  Эксперт: справка', 'Экс! хелп', '/start'):
                     with self.subTest(help=text):
                         start = len(requests)
                         await message(text)

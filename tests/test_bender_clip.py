@@ -16,7 +16,7 @@ class TriggerTests(unittest.TestCase):
     def test_parse_triggers(self):
         for text, result in [('/bender привет', 'привет'), ('/bender@TestBot тема', 'тема'),
                              ('Экс, кружок мнение', 'мнение'), ('Эксперт кружок', ''),
-                             ('Экс мнение', None), ('экскружок привет', None),
+                             ('  Эксперт: кружок привет', 'привет'), ('Экс мнение', None), ('экскружок привет', None),
                              ('/benderish', None)]:
             with self.subTest(text=text):
                 self.assertEqual(parse_video_request(text), result)
@@ -30,6 +30,12 @@ class TriggerTests(unittest.TestCase):
         self.assertEqual(admin_panel.detect_message_feature(message('Экс, кружок тема')), 'video_notes')
         self.assertEqual(admin_panel.detect_message_feature(message('/bender тема')), 'video_notes')
         self.assertEqual(admin_panel.detect_message_feature(message('Экс мнение')), 'assistant')
+
+        for phrase in ('экскурсия', 'экспертный совет', 'экспорт', 'эксперимент'):
+            self.assertIsNone(admin_panel.detect_message_feature(message(phrase)))
+        reply = message('экскурсия')
+        reply.reply_to_message = SimpleNamespace(from_user=SimpleNamespace(id=123))
+        self.assertEqual(admin_panel.detect_message_feature(reply), 'assistant')
 
     def test_reply_options_keep_topic_and_allow_missing_command(self):
         message = SimpleNamespace(chat=SimpleNamespace(id=-1001), message_id=42, message_thread_id=7)
