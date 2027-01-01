@@ -26,6 +26,25 @@ class Bridge(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.send(), 'ineligible')
         self.upload.assert_not_called()
 
+    def test_expired_at_boundary_before_upload(self):
+        self.assertEqual(stage(self.db, self.slot, 1, -321, self.upload, self.notify, now=180), 'expired')
+        self.upload.assert_not_called()
+        self.notify.assert_not_called()
+
+    def test_wrong_upload_channel_is_not_a_receipt(self):
+        self.upload.return_value['chat']['id'] = -777
+        self.assertEqual(self.send(), 'unknown')
+        self.assertEqual(self.send(), 'unknown')
+        self.upload.assert_called_once()
+        self.notify.assert_not_called()
+
+    def test_changed_content_requires_new_version(self):
+        self.assertEqual(self.send(), 'confirmed')
+        self.slot['item']['topic'] = 'games'
+        self.assertEqual(self.send(), 'conflict')
+        self.upload.assert_called_once()
+        self.notify.assert_called_once()
+
     def test_ambiguous_telegram(self):
         self.upload.side_effect = TimeoutError
         with self.assertRaises(TimeoutError):

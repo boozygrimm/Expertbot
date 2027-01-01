@@ -22,9 +22,9 @@ GAME_TYPE = 'anachronism'
 WIN_MULTIPLIER = 2.5
 
 
-def game_key(msg_id: int) -> str:
-    """Один ключ на партию: связывает ставку, попытку и выплату."""
-    return f'{GAME_TYPE}:{msg_id}'
+def game_key(chat_id: int, msg_id: int) -> str:
+    """Ключ ставки и выплаты по первому сообщению бота внутри чата."""
+    return f'{GAME_TYPE}:{chat_id}:{msg_id}'
 
 
 async def pay_once(key: str, *, chat_id: int, user_id: int, user_name: str, score: int) -> bool:
@@ -92,11 +92,10 @@ async def fetch_anachronism_questions():
         print(f"Ошибка парсинга Анахронизма: {e}")
     return False
 
-async def cleanup_game_session(msg_id: int, delay_seconds: int = 3600):
+async def cleanup_game_session(session: tuple[int, int], delay_seconds: int = 3600):
     """Сборщик мусора: удаляет зависшие игровые сессии из памяти через заданное время."""
     await asyncio.sleep(delay_seconds)
-    if msg_id in active_anachronism_games:
-        del active_anachronism_games[msg_id]
+    active_anachronism_games.pop(session, None)
 
 @router.message(Command("anachronism", "анахронизм", "ставка"))
 async def start_anachronism(message: types.Message):
@@ -173,9 +172,10 @@ async def start_anachronism(message: types.Message):
     # 4. Списываем ставку вместе с комиссией одной строкой. Счётчик попыток
     #    двигаем только после успешного списания: если база откажет, игрок не
     #    потеряет право на бесплатный первый вход.
+    key = game_key(chat_id, status_msg.message_id)
     await db.economy.insert_one({
         "game_type": GAME_TYPE,
-        "key": f'{game_key(status_msg.message_id)}:bet',
+        "key": f'{key}:bet',
         "chat_id": chat_id,
         "user_id": user_id,
         "user_name": user_name,
@@ -219,23 +219,24 @@ async def start_anachronism(message: types.Message):
         game_msg = await message.answer(text, reply_markup=builder.as_markup())
     
     # Сохраняем стейт игры: ключ общий для всех записей этой партии.
-    active_anachronism_games[game_msg.message_id] = {
+    session = (chat_id, game_msg.message_id)
+    active_anachronism_games[session] = {
         "user_id": user_id,
         "user_name": user_name,
         "chat_id": chat_id,
         "bet": bet,
-        "key": game_key(game_msg.message_id),
+        "key": key,
         "options": options,  # уже перемешанный список
         "status": "active",
     }
 
     # Запускаем отложенную очистку памяти
-    spawn(cleanup_game_session(game_msg.message_id), name='anachronism-cleanup')
+    spawn(cleanup_game_session(session), name='anachronism-cleanup')
     
 @router.callback_query(F.data.startswith("anach:"))
 async def process_anachronism_answer(callback: types.CallbackQuery):
-    msg_id = callback.message.message_id
-    game = active_anachronism_games.get(msg_id)
+    session = (callback.message.chat.id, callback.message.message_id)
+    game = active_anachronism_games.get(session)
     
     if not game:
         return await callback.answer("⏳ Время этой аномалии истекло.", show_alert=True)
@@ -263,12 +264,18 @@ async def process_anachronism_answer(callback: types.CallbackQuery):
         win_amount = int(bet * WIN_MULTIPLIER)  # возврат ставки + 150% выигрыша
 
         # Двойной клик по кнопке не должен платить дважды: ключ партии один.
-        await pay_once(game['key'], chat_id=game['chat_id'], user_id=game['user_id'],
-                       user_name=game['user_name'], score=win_amount)
+        credited = await pay_once(
+            game['key'], chat_id=game['chat_id'], user_id=game['user_id'],
+            user_name=game['user_name'], score=win_amount,
+        )
 
         result_text += f"✅ **ИСТИНА!**\n{selected_opt.get('comment', 'Комментарий утерян в архиве.')}\n\n"
-        result_text += f"💰 Вы сорвали куш: +{win_amount} очков!"
-        await callback.answer("Победа!", show_alert=False)
+        if credited:
+            result_text += f"💰 Вы сорвали куш: +{win_amount} очков!"
+            await callback.answer("Победа!", show_alert=False)
+        else:
+            result_text += "Повторного начисления нет."
+            await callback.answer("Этот выигрыш уже учтён.", show_alert=True)
     else:
         # Ищем правильный ответ надежным способом для отображения при проигрыше
         true_opt = next((o for o in options if str(o.get("is_correct", False)).lower() == "true"), {})
@@ -281,5 +288,4 @@ async def process_anachronism_answer(callback: types.CallbackQuery):
         await callback.message.edit_text(result_text, parse_mode="Markdown")
     except Exception:
         await callback.message.edit_text(result_text)
-    del active_anachronism_games[msg_id]
-    
+    active_anachronism_games.pop(session, None)

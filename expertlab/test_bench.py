@@ -35,6 +35,11 @@ class BenchReportTests(unittest.TestCase):
             with self.subTest(state=state), self.assertRaises(SystemExit):
                 self.emit([['case', 'test', state]])
 
+    def test_mixed_results_still_fail(self):
+        for state in ('failure', 'error'):
+            with self.subTest(state=state), self.assertRaises(SystemExit):
+                self.emit([['case', 'ok', 'passed'], ['case', 'bad', state]])
+
     def test_annotation_cannot_split_lines(self):
         self.emit([['case', 'ok', 'passed'], ['x', 'a\n::warning::x', 'skipped']])
         self.assertEqual(len(self.output.getvalue().splitlines()), 2)

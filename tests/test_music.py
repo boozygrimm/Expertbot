@@ -1,5 +1,6 @@
 """`/song`: поиск, выбор трека и выдача файла. Сеть и yt-dlp подменены."""
 import os
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -79,7 +80,8 @@ class DownloadTests(unittest.TestCase):
         opts = ctor.call_args.args[0]
         self.assertEqual(opts['format'], 'bestaudio/best')
         self.assertEqual(opts['retries'], 3)
-        self.assertTrue(opts['outtmpl'].startswith(os.path.join(os.path.dirname(opts['outtmpl']), '')))
+        self.assertEqual(os.path.dirname(opts['outtmpl']), tempfile.gettempdir())
+        ydl.extract_info.assert_called_once_with('https://sc.test/1', download=True)
         self.assertIn('%(ext)s', opts['outtmpl'], 'расширение определяет yt-dlp, а не код')
         self.assertEqual(path, '/tmp/x.webm')
 
@@ -180,6 +182,16 @@ class PickTests(unittest.IsolatedAsyncioTestCase):
         remove.assert_called_once_with('/tmp/track.webm')
         cb.message.delete.assert_awaited_once()
         self.assertEqual(music.music_pick_sessions, {})
+
+    async def test_second_pick_uses_its_own_url_and_metadata(self):
+        self.session()
+        cb = self.callback(data='snd:abc12345:1')
+        with patch.object(music, 'download_audio_raw_sync', return_value='/tmp/second.webm') as download, \
+             patch.object(music.os.path, 'exists', return_value=True), patch.object(music.os, 'remove'):
+            await music.music_callback(cb)
+        download.assert_called_once_with('https://sc.test/2')
+        sent = cb.message.answer_audio.await_args.kwargs
+        self.assertEqual((sent['title'], sent['performer']), ('Второй', 'Кто-то'))
 
     async def test_missing_file_is_reported_and_session_closed(self):
         self.session()

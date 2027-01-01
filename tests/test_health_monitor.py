@@ -15,6 +15,11 @@ class HealthTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(monitor.ready)
         await monitor.check_once(db, bot, 1)
         self.assertTrue(monitor.ready)
+        monitor.polling_active = False
+        self.assertFalse(monitor.ready)
+        monitor.polling_active = True
+        monitor.last_check -= monitor.max_age + 1
+        self.assertFalse(monitor.ready)
         await monitor.check_once(db, bot, 1)
         ping.side_effect = RuntimeError('private details')
         await monitor.check_once(db, bot, 1)

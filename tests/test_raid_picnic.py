@@ -49,3 +49,16 @@ def test_picnic_earliest_offline_choice_and_tie_break_are_order_independent():
         for x, y in ((a, b), (b, a)):
             result = sync(sync(None, x), y)['picnic']['years']['2027']
             assert (result['chosenAt'], result['selectedTrailId']) == (min(first, second), expected)
+
+
+def test_picnic_first_dates_survive_both_sync_orders_and_prelaunch_year_is_ignored():
+    import calendar
+    start = calendar.timegm((2027, 6, 10, 0, 0, 0)) * 1000
+    a = dict(stage='active', startedAt=start, completedAt=start+5000)
+    b = dict(stage='active', startedAt=start+1000, completedAt=start+3000)
+    for first, second in ((a, b), (b, a)):
+        old = sync(None, {'2027': first})
+        years = sync(old, {'2027': second, '2026': {'stage': 'active'}})['picnic']['years']
+        assert set(years) == {'2027'}
+        assert years['2027']['startedAt'] == start
+        assert years['2027']['completedAt'] == start+3000
