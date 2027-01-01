@@ -63,7 +63,7 @@ def courier(root):
             return
         changed = False
         for item in remote['items']:
-            if item['state']=='sent':
+            if item['state'] in ('sent', 'withdrawn'):
                 reconcile(db,item)
         for slot in queue['slots']:
             if slot.get('state'):
@@ -74,6 +74,9 @@ def courier(root):
                 slot['state']='sent'
                 queue['next']=max(queue.get('next',0),slot['due']+slot['delay'])
                 changed=True
+            elif row == ('withdrawn',):
+                slot['state'] = 'withdrawn'
+                changed = True
             elif now>=slot['due']+slot['delay']:
                 slot['state']='expired'
                 changed=True

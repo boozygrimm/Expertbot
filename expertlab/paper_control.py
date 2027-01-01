@@ -1,5 +1,6 @@
 """Trusted main only. Send public job parameters and encrypt the limited result."""
 import base64
+import zlib
 import hashlib
 import json
 import os
@@ -31,10 +32,14 @@ def relay(packet):
         if args==['courier']:
             shared = (folder/'warehouse.py').read_text()+'\n'+(folder/'shadow_check.py').read_text()
             files = {name:(folder.parent/'news_prototype'/name).read_text()
-                     for name in ('paper_bridge.py','paper_handoff.py','paper_settings.py')}
+                     for name in ('paper_bridge.py','paper_handoff.py','paper_settings.py',
+                                  'editorial_preview.py','editorial_worker.py','alkokula_style.py','editorial_channel.py')}
             files['courier.py'] = shared+'\n'+(folder/'courier.py').read_text()
             remote = shared+'\n'+(folder/'courier_install.py').read_text()
-            remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),{files!r},{sha!r})))"
+            # Only trusted main checkout files, compressed to fit both exec argv limits.
+            bundle = base64.b64encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode(), 9)).decode()
+            remote += f"\nimport base64,zlib\nfiles=json.loads(zlib.decompress(base64.b64decode({bundle!r})))"
+            remote += f"\nprint(json.dumps(activate(Path('/data/expertbot-news-trial'),files,{sha!r})))"
         elif args==['mirror']:
             remote = mirror_source(folder)
         elif args==['shadow-check']:

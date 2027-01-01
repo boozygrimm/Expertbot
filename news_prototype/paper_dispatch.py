@@ -130,7 +130,7 @@ def endpoint(collection, worker_key):
         return web.json_response(dict(settings_protocol=1,storage=doc.get('storage'), batch=bool(doc.get('batch')),
             trial=bool(doc.get('trial')), paused=bool(doc.get('paused')), now=now,
             unknown=any(i['state']=='unknown' for i in items),
-            items=[i for i in items if i['state'] in ('ready','sent','expired','unknown')][-12:]))
+            items=[i for i in items if i['state'] in ('ready','sent','expired','unknown','withdrawn')][-12:]))
     return handle
 
 
@@ -155,3 +155,16 @@ async def replenish(collection, now, wake):
         from news_prototype.paper_shadow import KEY
         await collection.update_one({'_id':KEY,'wake_after':now+3600},
                                     {'$set':{'probe':result},'$inc':{'rev':1}})
+
+
+async def withdraw(collection, channel, message, now):
+    """Owner veto. The same revision lock arbitrates dispatch and withdrawal."""
+    def apply(doc):
+        if not doc.get('batch') or doc.get('trial') or channel != doc.get('storage'):
+            return False
+        for item in doc['items']:
+            if (item['channel'], item['message']) == (channel, message) and item['state'] == 'ready':
+                item.update(state='withdrawn', at=now)
+                return True
+        return False
+    return await mutate(collection, apply)
