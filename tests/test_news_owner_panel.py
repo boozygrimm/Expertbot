@@ -286,7 +286,7 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
         sub = {b.callback_data for row in submenu.inline_keyboard for b in row}
         self.assertTrue({'gnews:home', 'news_panel:collection', 'news_panel:scripts', 'news_panel:home'} <= sub)
         self.assertIn('news_panel:delivery', buttons)
-        self.assertIn('Алкокула', text)
+        self.assertIn('Алкула пера', text)
         self.assertLessEqual(len(markup.inline_keyboard), 5)
 
 

@@ -213,3 +213,23 @@ class Shadow(unittest.IsolatedAsyncioTestCase):
             sync.apply(state,await sync.request_change(self.c,current,'tone','2'))
             self.assertEqual(sync.snapshot(state)['values']['tone'],'2')
             self.assertTrue((await self.c.find_one({'_id':KEY}))['trial'])
+
+    async def test_offline_studio_exhausts_stock_then_reconnects(self):
+        from news_prototype.paper_dispatch import accept, dispatch, replenish
+        from types import SimpleNamespace
+        await self.c.update_one({'_id':KEY},{'$set':{'storage':-321}})
+        rows = [[str(i),1,-321,i+1,100+3600*i,3700+3600*i] for i in range(4)]
+        self.assertTrue(await accept(self.c,rows[:3],5))
+        copy = AsyncMock(return_value=SimpleNamespace(message_id=42))
+        wake = AsyncMock(side_effect=[TimeoutError,TimeoutError,TimeoutError,set()])
+        for now in (100,3700,7300):
+            self.assertEqual(await dispatch(self.c,now,copy),'sent')
+            await asyncio.gather(*(replenish(self.c,now,wake) for _ in range(3)))
+            self.assertEqual((await self.c.find_one({'_id':KEY}))['probe'],'unconfirmed')
+        self.assertFalse(await dispatch(self.c,10899,copy))
+        await replenish(self.c,10900,wake)
+        self.assertEqual(wake.await_count,4)
+        self.assertFalse(await dispatch(self.c,10900,copy))
+        self.assertTrue(await accept(self.c,rows[2:],10901))
+        self.assertEqual(await dispatch(self.c,10902,copy),'sent')
+        self.assertEqual([call.kwargs['message_id'] for call in copy.await_args_list],list(range(1,5)))
