@@ -116,6 +116,12 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
+    if msg.get('action') == 'cards':
+        request = msg['data']
+        if request['op'] not in ('seed', 'change', 'page'):
+            raise ValueError('unsupported registry operation')
+        rows = registry(home/'cards.sqlite', request, inventory() if request['op']=='seed' else None)
+        return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(), rows=rows))
     path = home/'memory.sqlite'
     if path.is_symlink() or not path.is_file():
         raise ValueError('no notebook')
@@ -139,6 +145,7 @@ def relay(encoded):
     folder = Path(__file__).parent
     # No file from the guest is executed. Both sources come from trusted main.
     code = "__name__='worker'\n" + (folder/'studio.py').read_text() + '\n' + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
+    code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
     code += '\n'+(folder/'news_vault.py').read_text()+'\nSNAPSHOT_SOURCE='+repr((folder/'news_snapshot.py').read_text())
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
