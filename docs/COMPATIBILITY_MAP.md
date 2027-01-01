@@ -33,3 +33,18 @@
 [Правила Docker](../.dockerignore) оставляют корневые страницы и пакеты `miniapp_preview/content/advent/`, но исключают остальную исходную часть RAID, Android, `design`, `snowball_art` и содержимое `snowball_miniapp`. Отсутствие в образе не означает ненужность в репозитории.
 
 После #730 локально прошли `python3 miniapp_preview/check_build.py` и `python3 snowball_miniapp/check_build.py`. Дополнительно пересчитаны SHA-256 по путям `entry` и `files` манифеста RAID `551be20d9d4b`: совпало 265 из 265. Проверены файлы репозитория, не установка на телефон, сетевое обновление или состояние Render.
+
+## Инструменты и пробы: кто вызывает и что меняется
+
+После #731 поиск `git ls-files '*demo.py' '*trial*.py' '*probe*.py'` вне `tests/` дал 52 пути: 26 видео, 22 редакции, 3 ExpertLab и 1 обработчик. Это выборка по имени, не список на удаление. Ниже разобраны характерные цепочки, а не все 52 сценария.
+
+| Назначение | Связь и границы |
+|---|---|
+| Изолированный опыт | [semantic_trial.py](../expertlab/semantic_trial.py) описан в [инструкции Чердака](../expertlab/ATTIC.md): синтетические русские эпизоды, не поиск по настоящим записям. Точка входа документирована, импорт из бота не нужен. |
+| Повторяемые редакционные проверки | [paper_control.py](../expertlab/paper_control.py) для `study` и `heroes` читает `language_trial.py` и `heroes_trial.py` **как текст** и включает в задание. Поиск только по Python-импортам потеряет обе связи. |
+| Запуск редакции | [trial.sh](../news_prototype/trial.sh) содержит установку копии модулей и сетевой вызов `editorial_worker`. Включение всех `.py` в копию само по себе не доказывает вызов каждого файла. |
+| Демонстрация видео | [coin_demo.py](../video_prototype/coin_demo.py) не ограничивается локальным рендером: вызывает Telegram `sendVideoNote`. Отдельно [coin_drop_render.py](../video_prototype/coin_drop_render.py) берёт элементы из `coin_render` и рендер из `mouth_trial_render`. Демонстрационный отправитель и переиспользуемые детали — разные объекты оценки. |
+| Переключение студии | [deploy_news_trial.py](../video_prototype/deploy_news_trial.py) рассчитан на изменение работы машины с возможным прерыванием медиа. Не проверять запуском ради инвентаризации. Наличие скрипта не подтверждает его актуальность для нынешней VM. |
+| Макет пикника | [Локальный сервер](../design/mockups/picnic/placement_tool/serve.py) принимает `POST /api/placement` и сохраняет `saved_placement.json`. Отдельный [сборщик пака](../miniapp_preview/tools/build_hangar_picnic_pack.py) обслуживает [загрузчик RAID](../miniapp_preview/src/hangar_picnic_pack.mjs). Автоматическая передача расстановки из макета в игру не установлена. |
+
+Из перечисленного запускалась только локальная сверка `python3 miniapp_preview/tools/build_hangar_picnic_pack.py --check`: код выхода 0, 26 ресурсов, 3 581 981 байт. Это не проверка игровой сцены в браузере. Отправку, установку и сетевые пробы не выполняли.
