@@ -752,7 +752,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         }])
         await snowball_handlers.cmd_fortress_card_without_slash(msg)
         self.assertIn('Крепость: Борис', self.reply_texts()[-1])
-        for text in ('форт', '/форт', 'креп @boris', '/креп@expert_bot'):
+        for text in ('форт', '/форт', 'креп @boris', '/креп@expert_bot', '/fortress@expert_bot', '/крепость'):
             self.assertEqual(admin_panel.detect_message_feature(self.message(text)), 'snowball')
         self.assertNotEqual(admin_panel.detect_message_feature(self.message('фортепиано')), 'snowball')
 

@@ -17,7 +17,7 @@
   "language_screen": "🌐 <b>Menüsprache</b>\n\nWähle die Sprache dieses Menüs. Die Spielsprache wird separat eingestellt.",
   "voice_on": "AN ✅",
   "voice_off": "AUS ❌",
-  "voice_screen": "🎙️ <b>Sprachnachrichten-Transkription</b>\n\nVeröffentlichung von Transkriptionen in diesem Chat: <b>{status}</b>\n\nWenn aktiviert, sendet der Bot den Text von Sprach- und Videonachrichten.",
+  "voice_screen": "🎙️ <b>Sprachnachrichten-Transkription</b>\n\nVeröffentlichung von Transkriptionen in diesem Chat: <b>{status}</b>\n\nWenn aktiviert, sendet der Bot den Text von Sprach- und Videonachrichten.\n\nDas Abschalten der Veröffentlichung deaktiviert weder die Erkennung noch das Speichern im Verlauf.",
   "turn_on": "🟢 Einschalten",
   "turn_off": "🔴 Ausschalten",
   "enabled": "Aktiviert ✅",

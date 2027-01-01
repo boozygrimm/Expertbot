@@ -136,6 +136,27 @@ class HelpAndGossipIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         await message(text, reply_to_bot=True)
                         self.assertTrue(any('Экс: краткая справка' in (getattr(r, 'text', '') or '')
                                             for r in requests[start:]))
+                from handlers import admin_cron
+                daily = {'setting': 'daily_report', 'chat_id': -101}
+                with patch.object(admin_cron, 'db', db), patch.object(
+                        admin_cron, 'is_chat_admin', AsyncMock(return_value=True)) as allowed:
+                    await db.settings.update_one({'setting':'feature_panel','chat_id':-101},
+                                                 {'$set':{'features.daily_reports':False}})
+                    await message('/set_daily 08:00')
+                    self.assertIsNone(await db.settings.find_one(daily))
+                    self.assertIn('/panel', requests[-1].text)
+                    await db.settings.update_one({'setting':'feature_panel','chat_id':-101},
+                                                 {'$unset':{'features.daily_reports':''}})
+                    allowed.return_value = False
+                    await message('/cron 09:30')
+                    self.assertIsNone(await db.settings.find_one(daily))
+                    allowed.return_value = True
+                    await message('/set_daily 09:30')
+                    self.assertTrue(await admin_panel.is_feature_enabled(-101, 'daily_reports'))
+                    await message('/stop_daily')
+                    self.assertFalse(await admin_panel.is_feature_enabled(-101, 'daily_reports'))
+                    await message('/cron 10:30')
+                    self.assertEqual(await admin_panel.get_daily_report_time(-101), '10:30')
         finally:
             await bot.session.close()
 

@@ -17,7 +17,7 @@
   "language_screen": "🌐 <b>Idioma del menú</b>\n\nElige el idioma de este menú. Los juegos tienen ajustes independientes.",
   "voice_on": "ACTIVADO ✅",
   "voice_off": "DESACTIVADO ❌",
-  "voice_screen": "🎙️ <b>Transcripción de voz</b>\n\nPublicación de transcripciones en este chat: <b>{status}</b>\n\nAl activarla, el bot envía el texto de mensajes de voz y vídeo.",
+  "voice_screen": "🎙️ <b>Transcripción de voz</b>\n\nPublicación de transcripciones en este chat: <b>{status}</b>\n\nAl activarla, el bot envía el texto de mensajes de voz y vídeo.\n\nDesactivar la publicación no desactiva el reconocimiento ni el guardado del texto en el historial.",
   "turn_on": "🟢 Activar",
   "turn_off": "🔴 Desactivar",
   "enabled": "Activado ✅",

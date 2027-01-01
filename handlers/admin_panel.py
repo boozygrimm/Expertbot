@@ -417,7 +417,7 @@ def detect_message_feature(message: types.Message):
     if lower_text.startswith(("/vis", "/виселица", "/pole", "/anachronism", "/анахронизм", "/ставка", "/topgame", "/топигр", "/очки")):
         return "games"
     if (re.match(r"^/?(?:снежок|снежки|креп|форт)(?:@[a-z0-9_]+)?(?:\s|$)", lower_text)
-            or lower_text.startswith(("/снежок", "/снежки", "/крепость", "/snowball"))
+            or lower_text.startswith(("/снежок", "/снежки", "/крепость", "/fortress", "/snowball"))
             or lower_text in ("+креп", "-креп", "+форт", "-форт")):
         return "snowball"
     if lower_text.startswith(("/set_daily", "/cron", "/stop_daily")):
@@ -460,7 +460,9 @@ class FeatureAccessMiddleware(BaseMiddleware):
                     return await handler(event, data)
 
             feature = detect_message_feature(event)
-            if feature and not await is_feature_enabled(event.chat.id, feature):
+            # Schedule management must work before the first scheduled run.
+            # admin_cron checks permissions and explicit panel restrictions.
+            if feature and feature != 'daily_reports' and not await is_feature_enabled(event.chat.id, feature):
                 return
 
         if isinstance(event, types.CallbackQuery):

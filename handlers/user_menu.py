@@ -92,7 +92,7 @@ def private_hub_content(raid_lang: str | None = None, *,
            if show_snowball else '')
         + '🎨 <b>Картинка</b> — генерация изображения по твоему описанию\n'
         '🎵 <b>Музыка</b> — поиск и скачивание треков\n'
-        '🎙️ <b>Голосовые</b> — настройка расшифровки голосовых в этом чате'
+        '🎙️ <b>Голосовые</b> — публикация расшифровок в этом чате'
     )
     if lang == 'en':
         text = (
@@ -102,7 +102,7 @@ def private_hub_content(raid_lang: str | None = None, *,
             + ('❄️ <b>Snowballs</b> — game menu and fortress.\n' if show_snowball else '')
             + '🎨 <b>Image</b> — generate an image from your description\n'
             '🎵 <b>Music</b> — search for and download tracks\n'
-            '🎙️ <b>Voice messages</b> — transcription settings for this chat'
+            '🎙️ <b>Voice messages</b> — transcript posting in this chat'
         )
     if menu_locale_drafts.is_draft(lang):
         text = menu_locale_drafts.text(lang, 'hub', '').format(
@@ -249,13 +249,13 @@ async def _voice_screen_content(chat_id: int, lang: str = 'ru') -> tuple[str, ty
         f'🎙️ <b>Расшифровка голосовых</b>\n\n'
         f'Сейчас публикация расшифровок в этом чате: <b>{status}</b>\n\n'
         'Когда включено — бот автоматически присылает текстом содержание '
-        'голосовых сообщений и видеокружков.'
+        'голосовых сообщений и видеокружков.\n\nОтключение публикации не отключает распознавание и сохранение текста в истории.'
     )
     if lang == 'en':
         status = 'ON ✅' if enabled else 'OFF ❌'
         text = (f'🎙️ <b>Voice transcription</b>\n\n'
-                f'Transcriptions in this chat: <b>{status}</b>\n\n'
-                'When enabled, the bot posts transcripts of voice and video messages.')
+                f'Posting transcripts in this chat: <b>{status}</b>\n\n'
+                'When enabled, the bot posts transcripts of voice and video notes.\n\nTurning off posting does not disable recognition or saving transcripts in chat history.')
     if menu_locale_drafts.is_draft(lang):
         text = menu_locale_drafts.text(lang, 'voice_screen', '').format(
             status=menu_locale_drafts.text(
