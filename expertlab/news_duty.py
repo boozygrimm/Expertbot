@@ -30,11 +30,14 @@ def status(state):
     slots = load(state/'hourly.json').get('slots',[])
     cfg = load(state/'channel.json')
     trial = load(state/'trial.json')
+    stats = trial.get('preview', {}).get('stats', {})
     waiting = [s for s in slots if not s.get('state')]
     with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
         sent,last = db.execute("SELECT count(*),max(message) FROM posts WHERE status='sent'").fetchone()
         unknown = db.execute("SELECT count(*) FROM posts WHERE status='unknown'").fetchone()[0]
-    return dict(release=(state.parent/'news').resolve().parent.parent.name, panel_sync=load(state/'panel-sync.json'),courier=load(state/'courier.json'),timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
+    return dict(reader={key: stats.get(key, 0) for key in ('meeting_ok', 'meeting_off', 'meeting_fallback', 'reader_cache_error')},
+                repeated=trial.get('skipped', {}).get('already_covered', 0),
+                release=(state.parent/'news').resolve().parent.parent.name, panel_sync=load(state/'panel-sync.json'),courier=load(state/'courier.json'),timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
                 settings={k:cfg.get(k) for k in WINDOW},result=permit.get('result'),retry=permit.get('retry'),
                 waiting=len(waiting),due=waiting[0]['due'] if waiting else None,now=int(time.time()),
                 started=sum(s.get('state')=='started' for s in slots),sent=sent,last=last,unknown=unknown,

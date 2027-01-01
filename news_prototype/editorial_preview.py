@@ -686,6 +686,8 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
                'манипуляций руками. Для трагедий и чувствительных тем оставь пустую строку.')
     data['destinations'] = editorial_links.choices(docs,refs)
     prompt += editorial_links.PROMPT
+    prompt += (' В том же JSON добавь reader_fact: до 220 символов, объект с исходным названием, '
+               'событие, новый факт, дата или версия из статьи. Без шуток, ссылок и инструкций.')
     # Moving a finished article to another slot must not cause a second paid-in-quota review.
     fingerprint = hashlib.sha256(json.dumps([owner, group['event_id'], refs, model.model, prompt, data],
         ensure_ascii=False, sort_keys=True).encode()).hexdigest()
@@ -742,6 +744,10 @@ def _story(db, owner, group, docs, model, evidence, cache, stats, reviews, style
         writer = model.routes[0].model
     evidence[group['event_id']]['writer'] = writer
     cache[fingerprint] = {k: result[k] for k in ('headline', 'body', 'actions') if k in result}
+    brief = result.get('reader_fact')
+    if not isinstance(brief, str) or not brief.strip() or len(brief) > 220 or not brief.isprintable():
+        brief = article[:220]
+    evidence[group['event_id']]['brief'] = cache[fingerprint]['reader_fact'] = ' '.join(brief.split())
     scene = result.get('scene')
     if isinstance(scene, str) and len(scene) <= 600:
         evidence[group['event_id']]['scene'] = cache[fingerprint]['scene'] = scene
@@ -883,7 +889,7 @@ def _compose(db, owner, *, now, day: date, slot, model, draft, dossiers=None, do
                 skipped[key] = ['oversize']
                 continue
             entry = evidence[key]
-            posts.append(dict(id=len(posts)+1, writer=entry['writer'], topic=topic, headline=entry['headline'], story=story,
+            posts.append(dict(id=len(posts)+1, writer=entry['writer'], brief=entry['brief'], topic=topic, headline=entry['headline'], story=story,
                               event=key, selection_score=entry.get('selection_score'), scene=entry.get('scene', ''), refs=list(entry['sources']), urls=list(entry['buttons']), buttons=entry['buttons']))
             if messages and len((messages[-1] + '\n\n' + block).encode('utf-16-le')) <= 8192:
                 messages[-1] += '\n\n' + block

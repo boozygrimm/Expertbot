@@ -2346,3 +2346,68 @@ def test_editorial_clock_uses_novosibirsk_at_year_boundary():
     assert '2026-12-31' in editorial_rules(before)
     assert '2027-01-01' in editorial_rules(after)
     assert editorial_rules(after) == editorial_rules(after.replace(hour=21))
+
+
+def test_reader_skyblivion_across_editions(desk, tmp_path):
+    import json
+    from news_prototype import editorial_meeting as m, editorial_store
+    brief = 'Skyblivion: в дневнике объявили дату выхода 20 марта 2027 года.'
+    assert m.remember(tmp_path, [dict(event='old', brief=brief), dict(event='draft', brief='Не опубликовано')])
+    history = [dict(event=str(i), headline='Новости науки и техники', day='2026-01-02') for i in range(499)]
+    history.append(dict(event='old', headline='Сиродил ручной сборки', day='2026-01-01'))
+    memory = m.reader_memory(tmp_path, history, NOW)
+    groups, docs = [], {}
+    for i, title in enumerate(['Skyblivion обрёл дату: 20 марта', 'Skyblivion перенесли на апрель',
+                               'Skyblivion: системные требования', 'Skyblivion вышел']):
+        ref = editorial_store.record_publication(desk, dict(source_id='wire', url=f'https://example.org/{i}',
+            title=title, published_at=NOW.isoformat()), observed_at=NOW)
+        docs[ref] = dict(text=title, published_at=NOW.isoformat())
+        groups.append(dict(event_id=str(i), topic='games', reports=[dict(revision=ref)]))
+    calls = []
+    def planner(stage, instructions, data):
+        calls.append(stage)
+        rows = data['memory']
+        assert rows[0]['brief'] == brief and rows[0]['id'] == 1
+        assert len(json.dumps(rows, ensure_ascii=False).encode()) <= 4096
+        assert 'Не опубликовано' not in str(rows)
+        assert 'Что нового'.lower() in instructions.lower()
+        return dict(repeat=[[1, 1]], update=[[2, 1]])
+    result, _, skipped = m.meeting(desk, groups, docs, {}, memory, planner, '', lambda *_: None)
+    assert calls == ['meeting'] and skipped == {'0': ['already_covered']}
+    assert [g['event_id'] for g in result] == ['1', '2', '3']
+    assert result[0]['followup']['brief'] == brief
+
+
+def test_reader_queue_midnight_and_cache_failure(tmp_path):
+    import json
+    from news_prototype import editorial_meeting as m
+    def slot(event, state='', delay=600):
+        return dict(item=dict(event=event, rich_message=dict(blocks=[dict(text=event)])), state=state,
+                    due=NOW.timestamp()-60, delay=delay)
+    (tmp_path/'hourly.json').write_text(json.dumps(dict(day='2026-01-01', automatic=True, slots=[
+        slot('pending'), slot('expired', delay=60), slot('removed', 'withdrawn'), slot('published', 'sent')])))
+    (tmp_path/'reader.db').write_bytes(b'broken cache')
+    assert not m.remember(tmp_path, [dict(event='pending', brief='text')])
+    assert m.reader_memory(tmp_path, [], NOW) == [dict(status='queued', headline='pending')]
+    rows = m.relevant([dict(title='Новости науки', summary='', sources=[])],
+                      [dict(status='sent', headline='Новости науки', brief='я'*220) for _ in range(500)])
+    assert len(json.dumps(rows, ensure_ascii=False).encode()) <= 4096
+
+
+def test_reader_brief_cached_not_printed(desk):
+    from news_prototype import editorial_preview as p
+    class Author(FixtureEditor):
+        def __call__(self, stage, instructions, data):
+            answer = super().__call__(stage, instructions, data)
+            if stage == 'review':
+                assert 'reader_fact' in instructions
+                answer['reader_fact'] = 'Маяк: два игрока'
+            return answer
+    cache = {}
+    opts = dict(now=NOW, day=NOW.date(), slot='morning', model=Author(), dossiers=demo_sources(desk),
+                assessments=2, reviews=1, review_cache=cache)
+    for _ in range(2):
+        result = p.preview(desk, 123, **opts)
+        assert result['posts'][0]['brief'] == 'Маяк: два игрока'
+        assert 'Маяк: два игрока' not in str(result['messages'])
+    assert result['stats']['review_cache_hits'] == 1

@@ -12,11 +12,10 @@ import time
 import urllib.request
 
 
-def updated_worker(source, expected):
-    # Avoid transporting the entire worker for a single changed call. Never
-    # install a patch unless the resulting bytes match the trusted checkout.
-    patched = source.replace(b'planner, editorial_preview.RULES, lambda',
-                             b'planner, editorial_preview.editorial_rules(now), lambda', 1)
+def updated_worker(source, region, expected):
+    start = source.index(b'            translation_stats = {}')
+    end = source.index(b"                intake = _load(root / 'search-plan.json')", start)
+    patched = source[:start] + region.encode() + source[end:]
     if hashlib.sha256(patched).hexdigest() != expected:
         raise ValueError('worker revision mismatch')
     return patched
@@ -33,7 +32,7 @@ def activate(root, files, sha, worker_hash):
     if root.resolve()!=root or not news.is_symlink() or (state/'PAUSE').exists():
         return dict(error='path')
     old = news.resolve().parent.parent
-    editorial = old.name == 'courier.45cdceed012370891c1f915a43a125d494e49352'
+    editorial = old.name == 'courier.5d3a6964f76d7e8c538fabaccdc6e96e9a09a7e7'
     if old.parent!=root or not editorial:
         return dict(error='release')
     key = studio_key(root.parent/'video-prototype/.env', b'Expertbot/paper-delivery/v1')
@@ -64,7 +63,7 @@ def activate(root, files, sha, worker_hash):
         package = work/'news_prototype'
         worker = package/'editorial_worker.py'
         try:
-            worker.write_bytes(updated_worker(worker.read_bytes(), worker_hash))
+            worker.write_bytes(updated_worker(worker.read_bytes(), files.pop('worker_region'), worker_hash))
         except ValueError:
             return dict(error='worker_revision')
         for name, source in files.items():
@@ -78,7 +77,7 @@ def activate(root, files, sha, worker_hash):
         subprocess.run([root/'venv/bin/python','-E','-s','-c',
             'from datetime import datetime,timezone; from news_prototype import editorial_worker, editorial_preview as p; '
             'assert "2027-01-01" in p.editorial_rules(datetime(2026,12,31,18,tzinfo=timezone.utc)); '
-            'assert "статус каждого продукта" in p.REVIEW'],cwd=work,check=True,capture_output=True)
+            'assert "статус каждого продукта" in p.REVIEW; assert editorial_worker.editorial_meeting.reader_memory'],cwd=work,check=True,capture_output=True)
         backup = root/('before-courier.'+sha)
         backup.mkdir(mode=0o700,exist_ok=True)
         for name in ('hourly.json','automatic.json','channel.json'):

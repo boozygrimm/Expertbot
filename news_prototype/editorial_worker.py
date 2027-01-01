@@ -915,18 +915,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             # Reader trial only. Never rewrite an active queue or change automatic refill.
             translation_stats = {}
             if prepared and meeting_keys is not None and 'gemini' in clients:
-                memory = []
-                queue = root/'hourly.json'
-                if queue.is_file():
-                    current = _load(queue)
-                    if current.get('automatic') and current.get('day') == config['day']:
-                        for slot_data in current['slots']:
-                            item = slot_data['item']
-                            blocks = item.get('rich_message',{}).get('blocks',[])
-                            if blocks:
-                                memory.append(dict(status='queued',headline=blocks[0]['text'][:180]))
-                memory.extend(dict(status='sent',day=h['day'],headline=h['headline'][:180]) for h in history[:40])
-                memory = [dict(h,id=i) for i,h in enumerate(memory,1)]
+                memory = editorial_meeting.reader_memory(root, history, now)
                 prepared = [g for g in prepared if g['event_id'] not in blocked]
                 planner = editorial_preview.FreeModel(db, key=meeting_keys, model=gemini['model'],
                     limits=limits, provider='gemini', confirmed=True, gemini=gemini)
@@ -966,6 +955,8 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             result['skipped'].update(folded)
             result['stats']['meeting_'+reasons_meeting] = 1
             if 'channel' in config:
+                if not editorial_meeting.remember(root, result['posts']):
+                    result['stats']['reader_cache_error'] = 1
                 intake = _load(root / 'search-plan.json') if (root / 'search-plan.json').exists() else {}
                 rows = []
                 for group in _load(root / 'selection.json'):
