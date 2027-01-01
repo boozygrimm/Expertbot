@@ -264,8 +264,10 @@ async def process_anachronism_answer(callback: types.CallbackQuery):
         win_amount = int(bet * WIN_MULTIPLIER)  # возврат ставки + 150% выигрыша
 
         # Двойной клик по кнопке не должен платить дважды: ключ партии один.
-        credited = await pay_once(game['key'], chat_id=game['chat_id'], user_id=game['user_id'],
-                       user_name=game['user_name'], score=win_amount)
+        credited = await pay_once(
+            game['key'], chat_id=game['chat_id'], user_id=game['user_id'],
+            user_name=game['user_name'], score=win_amount,
+        )
 
         result_text += f"✅ **ИСТИНА!**\n{selected_opt.get('comment', 'Комментарий утерян в архиве.')}\n\n"
         if credited:
@@ -287,4 +289,3 @@ async def process_anachronism_answer(callback: types.CallbackQuery):
     except Exception:
         await callback.message.edit_text(result_text)
     active_anachronism_games.pop(session, None)
-    

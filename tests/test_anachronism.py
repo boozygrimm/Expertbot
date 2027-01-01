@@ -73,7 +73,10 @@ class AnachronismTests(unittest.IsolatedAsyncioTestCase):
         await anachronism.start_anachronism(message)
         rows = await self.db.economy.find({'game_type': 'anachronism', 'user_id': 7}).to_list(10)
         self.assertEqual([row['score'] for row in rows], [-1000], 'первый вход бесплатный')
-        self.assertIn('АРХИВ', message.answer.await_args.args[0])
+        sent = message.answer.await_args
+        self.assertIn(question()['situation'], sent.args[0])
+        buttons = sent.kwargs['reply_markup'].inline_keyboard
+        self.assertEqual([row[0].callback_data for row in buttons], ['anach:0', 'anach:1'])
         stats = await self.db.game_data.find_one({'type': 'anach_stats'})
         self.assertEqual(stats['attempts'], 1)
         self.assertIn((-1001, game.message_id), anachronism.active_anachronism_games)

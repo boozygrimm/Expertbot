@@ -2411,3 +2411,44 @@ def test_reader_brief_cached_not_printed(desk):
         assert result['posts'][0]['brief'] == 'Маяк: два игрока'
         assert 'Маяк: два игрока' not in str(result['messages'])
     assert result['stats']['review_cache_hits'] == 1
+
+
+def test_reader_active_stock_crosses_midnight_and_yields_to_confirmed_history(tmp_path):
+    import json
+    from news_prototype import editorial_meeting as meeting
+    midnight = datetime(2026, 1, 1, 17, 0, tzinfo=timezone.utc)  # 00:00 НСК
+    event = 'edition-one'
+    brief = 'Студия сравнила «Маяк» с «Островом».'
+    assert meeting.remember(tmp_path, [dict(event=event, brief=brief)])
+    slot = dict(due=midnight.timestamp()-30, delay=60,
+                item=dict(event=event, rich_message=dict(blocks=[dict(text='Две игры')])))
+    (tmp_path/'hourly.json').write_text(json.dumps(dict(day='2026-01-01', automatic=True, slots=[slot])))
+    queued = meeting.reader_memory(tmp_path, [], midnight)
+    assert queued == [dict(status='queued', headline='Две игры', brief=brief)]
+    history = [dict(day='2026-01-02', event=event, headline='Две игры')]
+    assert meeting.reader_memory(tmp_path, history, midnight) == [dict(queued[0], status='sent', day='2026-01-02')]
+
+
+def test_writer_separates_old_status_from_fresh_comparison(desk):
+    from news_prototype import editorial_preview as paper
+    from unittest.mock import Mock
+    sources = demo_sources(desk)
+    docs = next(iter(sources.values()))
+    comparison = 'Студия сравнила «Маяк» с «Островом».'
+    old = dict(status='sent', headline='В ожидании', brief='Остров ещё не вышел.')
+    group = dict(event_id='f'*64, topic='games', score=8, followup=old,
+                 reports=[dict(revision=ref) for ref in docs])
+    # Observe the actual model boundary; don't give the fixture a ready-made correct article.
+    writer = Mock(model='fixture', writer='fixture', stopped=False, return_value={})
+    cache = {}
+    for text in (comparison, comparison+' «Остров» вышел вчера.'):
+        for source in docs.values():
+            source['text'] = text
+        result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', prepared=[group],
+                               documents=docs, model=writer, reviews=1, review_cache=cache)
+        stage, prompt, data = writer.call_args.args
+        assert stage == 'review' and data['prior_headline'] == old
+        assert 'не источник фактов' in prompt and 'Сравнение не устанавливает статус релиза' in prompt
+        assert {page['text'] for page in data['documents'].values()} == {text}
+        assert result['posts'] == [] and result['skipped'][group['event_id']] == ['insufficient_facts']
+    assert writer.call_count == 2
