@@ -8,7 +8,7 @@ import stat
 PROVIDER_FIELDS = ('GEMINI_KEYS', 'GROQ_KEYS', 'OPENROUTER_KEYS', 'TAVILY_API_KEY', 'FIRECRAWL_API_KEY')
 
 
-def provider_flags(path):
+def provider_flags(path, *, pool=False):
     try:
         if path.resolve() != path:
             return None
@@ -17,10 +17,14 @@ def provider_flags(path):
             if (info.st_uid != os.getuid() or info.st_mode != stat.S_IFREG | 0o600 or info.st_size > 65536):
                 return None
             flags = dict.fromkeys(PROVIDER_FIELDS, False)
+            if pool:
+                flags["gemini_unique"] = 0
             for line in stream:
                 field, _, value = line.partition('=')
-                if field in flags:
+                if field in PROVIDER_FIELDS:
                     flags[field] = any(item.strip() for item in value.split(','))
+                    if pool and field == "GEMINI_KEYS":
+                        flags["gemini_unique"] = len({v.strip() for v in value.split(",") if v.strip()})
             return flags
     except (OSError, UnicodeError, RuntimeError):
         return None

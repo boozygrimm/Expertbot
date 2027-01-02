@@ -102,7 +102,7 @@ def trial(out):
                     save('stopped')
                     return
                 row.update({k:meter[-1][k] for k in ('status','model_version','prompt_tokens','completion_tokens',
-                           'total_tokens','elapsed_ms','finish_reason') if k in meter[-1]})
+                           'total_tokens','elapsed_ms','finish_reason','reason','pause_scope','resume_at') if k in meter[-1]})
                 if row['status'] != 200 or 'error' in row:
                     save('stopped')
                     return
