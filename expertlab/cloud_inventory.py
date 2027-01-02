@@ -7,7 +7,7 @@ def art_permissions(groups):
                        for g in groups) for label in ('Read', 'Edit', 'Write')}
 
 
-def cloud_inventory(root, probe=False):
+def cloud_inventory(root, probe=False, issue=False):
     import http.client
     import json
     import os
@@ -31,6 +31,7 @@ def cloud_inventory(root, probe=False):
     except (OSError, KeyError, ValueError):
         return {'configuration': 'unreadable'}
 
+    groups = []
     report = {}
     for name, suffix in [('account', ''), ('subscriptions', '/subscriptions'), ('ai', '/ai/models/search?per_page=1'),
                          ('workers', '/workers/scripts'), ('kv', '/storage/kv/namespaces'),
@@ -52,6 +53,7 @@ def cloud_inventory(root, probe=False):
                         continue
                     if name == 'permissions':
                         row['account_groups'] = art_permissions(items)
+                        groups = items
                     else:
                         row['named'] = sum(i.get('name') == 'Alkokula-Art' for i in items)
                         row['complete'] = body.get('result_info', {}).get('total_count') == len(items)
@@ -69,6 +71,8 @@ def cloud_inventory(root, probe=False):
             break
     if probe and report.get("subscriptions", {}).get("empty") and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
         report["flux"] = cloud_probe(folder, account, headers)
+    if issue:
+        report["artist"] = issue_artist(folder, account, headers, report, groups)
     return report
 
 
@@ -119,4 +123,62 @@ def cloud_probe(folder, account, headers):
         result['incomplete'] = True
     finally:
         conn.close()
+    return result
+
+
+def issue_artist(folder, account, headers, report, groups):
+    import http.client
+    import json
+    import os
+    import re
+
+    tokens = report.get('tokens', {})
+    writes = [g['id'] for g in groups if art_permissions([g])['Write'] and
+              re.fullmatch('[a-f0-9]{32}', g.get('id', ''))]
+    if not (len(writes) == 1 and art_permissions(groups)['Write'] == 1 and
+            tokens.get('complete') and tokens.get('named') == 0 and
+            report.get('subscriptions', {}).get('empty') and
+            all(report.get(k, {}).get('ok') for k in ('account', 'ai', 'tokens', 'permissions'))):
+        return {'state': 'blocked'}
+    endpoint = '/client/v4/accounts/' + account
+    policy = dict(effect='allow', resources={'com.cloudflare.api.account.' + account: '*'},
+                  permission_groups=[{'id': writes[0]}])
+    result = {'state': 'reserved'}
+    try:
+        # Never retry an ambiguous POST, even if listing is eventually consistent.
+        fd = os.open(folder / 'artist.json', os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, 'w') as out:
+            conn = http.client.HTTPSConnection('api.cloudflare.com', timeout=12)
+            try:
+                result['state'] = 'uncertain'
+                conn.request('POST', endpoint + '/tokens', json.dumps(dict(name='Alkokula-Art', policies=[policy])),
+                             {**headers, 'Content-Type': 'application/json'})
+                response = conn.getresponse()
+                result['http'] = response.status
+                data = json.loads(response.read(131072))
+                if response.status not in (200, 201) or data.get('success') is not True:
+                    code = data['errors'][0]['code']
+                    if type(code) is int:
+                        result['code'] = code
+                    return result
+                token = data['result']['value']
+                if not re.fullmatch('[a-zA-Z0-9._~-]{20,512}', token):
+                    return result
+                json.dump(dict(account=account, token=token, id=data['result']['id']), out)
+                out.flush()
+                os.fsync(out.fileno())
+                result['state'] = 'saved'
+            finally:
+                conn.close()
+        conn = http.client.HTTPSConnection('api.cloudflare.com', timeout=12)
+        try:
+            conn.request('GET', endpoint + '/ai/models/search?per_page=1',
+                         headers={'Authorization': 'Bearer ' + token})
+            response = conn.getresponse()
+            result['catalog'] = response.status
+            result['verified'] = response.status == 200 and json.loads(response.read(1048576)).get('success') is True
+        finally:
+            conn.close()
+    except Exception:
+        result['incomplete'] = True
     return result
