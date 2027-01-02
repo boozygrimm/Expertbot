@@ -116,9 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
-    if msg.get('action') == 'cloud' and msg.get('data') == 'inventory':
+    if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                          rows=[cloud_inventory(root)]))
+                                          rows=[cloud_inventory(root, msg['data'] == 'probe')]))
     if msg.get('action') == 'cards':
         request = msg['data']
         if request['op'] not in ('seed', 'change', 'page', 'status'):

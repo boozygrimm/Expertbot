@@ -148,3 +148,5 @@ printf %s 'вычислительные' | python3 expertlab/post.py trail
 ### Cloudflare — проверка доступа
 
 `python3 expertlab/post.py cloud` через Почту: только GET фиксированных адресов, без переходов по редиректам. Отдельный `/data/expertlab-cloud/.env` (expertlab, каталог 0700, файл 0600), CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_EMAIL, CLOUDFLARE_GLOBAL_API_KEY. В ответе только статусы. Доступ к спискам не подтверждает тариф, остаток квоты или генерацию.
+
+`python3 expertlab/post.py flux` — отдельная проба FLUX 1024² без публикации, только при пустом списке подписок и доступе к каталогу. Одна резервация за UTC-день даже при ошибке. Пустой список не измеряет остаток квоты.
