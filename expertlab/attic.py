@@ -101,10 +101,29 @@ def remember(db, data):
     related = data.get('related', [])
     if not isinstance(related, list) or not all(isinstance(k, str) for k in related):
         raise ValueError('Ожидается список ID')
+    if isinstance(data.get('source'), str) and data['source'].startswith('corrects:'):
+        target = correction_target(data['source'])
+        if not target or target not in related:
+            raise ValueError('Поправке нужна явная связь с исходной записью')
     key = put(db, {k: v for k, v in data.items() if k != 'related'})
     for other in related:
         link(db, key, other)
     return key
+
+
+def correction_target(source):
+    match = re.fullmatch(r'corrects:([0-9a-f]{32}) (\S.*)', source, re.S)
+    return match.group(1) if match else None
+
+
+def corrections(db, row):
+    """Only explicit directed annotations, never infer from ordinary links."""
+    prefix = 'corrects:'+row['id']+' '
+    linked = set(row['related'])
+    for key, source in db.execute('SELECT id,source FROM memories WHERE substr(source,1,?)=? ORDER BY recorded,id',
+                                  (len(prefix), prefix)):
+        if key in linked and correction_target(source)==row['id']:
+            yield key
 
 
 def trail(db, query):
@@ -116,10 +135,14 @@ def trail(db, query):
     while index < len(queue):
         row, path = queue[index]
         index += 1
-        yield dict(memory=row, path=path, match='text' if len(path)==1 else 'link')
+        updates = list(corrections(db, row))
+        item = dict(memory=row, path=path, match='text' if len(path)==1 else 'link')
+        if updates:
+            item['review_required'] = updates
+        yield item
         if len(path) == 3:
             continue
-        for other in row['related']:
+        for other in updates + row['related']:
             if len(queue) >= 12:
                 break
             if other not in seen:
