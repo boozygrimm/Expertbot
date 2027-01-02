@@ -45,3 +45,26 @@ class CloudTest(unittest.TestCase):
         self.assertEqual(art_permissions([group, group, dict(group, scopes=['other']),
                                           dict(group, name='Workers Scripts Write')]),
                          {'Write': 2, 'Edit': 0, 'Read': 0})
+
+    @patch('http.client.HTTPSConnection')
+    def test_artist_once(self, client):
+        from cloud_inventory import issue_artist
+        import json
+        groups = [dict(id='b'*32, name='Workers AI Write', scopes=['com.cloudflare.api.account'])]
+        report = dict(account=dict(ok=True), ai=dict(ok=True), permissions=dict(ok=True),
+                      tokens=dict(ok=True, named=0, complete=True), subscriptions=dict(empty=True))
+        response = client.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = json.dumps(dict(success=True, result=dict(id='c'*32, value='secret'*6)))
+        with tempfile.TemporaryDirectory() as tmp:
+            def issue():
+                return issue_artist(Path(tmp), 'a'*32, {}, report, groups)
+            report['tokens']['named'] = 1
+            self.assertEqual(issue(), {'state': 'blocked'})
+            report['tokens']['named'] = 0
+            result = issue()
+            self.assertTrue(result['verified'])
+            self.assertNotIn('secret', str(result))
+            self.assertEqual((Path(tmp)/'artist.json').stat().st_mode & 0o777, 0o600)
+            issue()
+            self.assertEqual(client.return_value.request.call_count, 2)
