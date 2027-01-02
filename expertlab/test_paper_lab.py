@@ -107,13 +107,14 @@ if sys.argv[1]=='trial':
             request('prepare')
             request('radar')
             request('catalogs')
+            request('router-test')
             request('radar:2')
             with self.assertRaises(ValueError):
                 request('radar:0')
             request('read:77:1')
             with self.assertRaises(ValueError):
                 request('publish')
-            self.assertEqual(vm.call_count,5)
+            self.assertEqual(vm.call_count,6)
 
     def test_install_keeps_previous_and_never_launches_timer(self):
         scope = {'__name__':'fixture'}

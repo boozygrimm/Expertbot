@@ -23,7 +23,7 @@ def relay(packet):
     first = 1
     if len(args) == 2 and args[0] == 'radar' and re.fullmatch('[1-6]',args[1]):
         first = int(args.pop())
-    if args in (['prepare'],['multi'],['study'],['heroes'],['radar'],['catalogs']):
+    if args in (['prepare'],['multi'],['study'],['heroes'],['radar'],['catalogs'],['router-test']):
         digest = paper_job.fingerprint(folder.parent)
         job = (folder/'paper_job.py').read_text()
         if args == ['catalogs']:
@@ -34,6 +34,16 @@ def relay(packet):
                 'openrouter=[m["OPENROUTER_"+k+"_MODEL"] for k in ["TEXT","VISION","SUMMARY"]], '
                 'gemini=[m["GEMINI_CHAT_MODEL"]])))'], cwd=folder.parent, env={}))
             study = 'DEFAULT_IDS='+repr(defaults)+'\n'+(folder/'provider_trial.py').read_text()
+            job = 'STUDY='+repr(study)+'\n'+job
+        elif args == ['router-test']:
+            import ast
+            tree = ast.parse((folder/'radar_trial.py').read_text())
+            cases = ast.literal_eval(next(n.value for n in tree.body if isinstance(n, ast.Assign) and
+                                          isinstance(n.targets[0], ast.Name) and n.targets[0].id == 'CASES'))
+            if len(cases) != 4 or any(len(c[2]) > 400 for c in cases):
+                raise ValueError('unexpected controls')
+            study = (folder/'cloud_radar.py').read_text().split('def cloud_radar(')[0]
+            study += 'CONTROLS='+repr([c[2] for c in cases])+'\n'+(folder/'router_trial.py').read_text()
             job = 'STUDY='+repr(study)+'\n'+job
         elif args == ['radar']:
             study = f'FIRST={first}\n' + (folder/'radar_rules.py').read_text() + '\n' + (folder/'radar_trial.py').read_text()
