@@ -98,7 +98,7 @@ import hashlib
         task = f"release({remote!r},{args[0] in ('install','start-alcocoola')})"
     elif args == ['providers']:
         program += '\n' + (folder/'provider_presence.py').read_text().split('def provider_presence(')[0]
-        task = "dict(lab=provider_flags(BASE/'.env'))"
+        task = "dict(lab=provider_flags(BASE/'.env', pool=True))"
     elif args==['warehouse'] or re.fullmatch(r'(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}',item['operation']):
         remote = (folder/'paper_receiver.py').read_text()
         if args==['warehouse']:

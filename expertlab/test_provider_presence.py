@@ -11,6 +11,9 @@ class PresenceTest(unittest.TestCase):
             path.write_text('GROQ_KEYS=fake\nUNKNOWN=fake\nGEMINI_KEYS= ,\n')
             path.chmod(0o600)
             flags = provider_flags(path)
+            self.assertEqual(provider_flags(path, pool=True)["gemini_unique"], 0)
+            path.write_text("GEMINI_KEYS=a,b, a,,b\n")
+            self.assertEqual(provider_flags(path, pool=True)["gemini_unique"], 2)
             self.assertEqual(flags, {k:k=='GROQ_KEYS' for k in PROVIDER_FIELDS})
             link = path.parent/'link'
             link.symlink_to(path)
@@ -30,7 +33,7 @@ class PresenceTest(unittest.TestCase):
             paper_control.relay(payload)
             code = exe.call_args.args[2]
             self.assertTrue(exe.call_args.kwargs['paper'])
-            self.assertIn("lab=provider_flags(BASE/'.env')", code)
+            self.assertIn("lab=provider_flags(BASE/'.env', pool=True)", code)
             compile(code, '<lab>', 'exec')
 
     def test_raw_catalog_distinguishes_missing_from_filtered(self):
