@@ -66,3 +66,16 @@ class Launch(unittest.TestCase):
             self.assertEqual(report['days'][0],dict(utc=day.name,attempts=1,cached=1,pauses=1))
             self.assertEqual(report['queue'][0]['message'],67)
             self.assertEqual(report['queue'][0]['reason'],'daily_limit')
+
+    def test_recent_only_confirmed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with sqlite3.connect(state/'channel-delivery.db') as db:
+                db.execute('CREATE TABLE posts(event,status,message)')
+                db.execute('CREATE TABLE headlines(event,headline)')
+                db.executemany('INSERT INTO posts VALUES (?,?,?)', [('a','sent',1),('b','unknown',2),('c','sent',3)])
+                db.executemany('INSERT INTO headlines VALUES (?,?)',[('a','title'),('b','private'),('c','old')])
+            slots = [dict(state='sent',item=dict(event=e,attachments=['private'],rich_message=dict(
+                blocks=[dict(text='title'),dict(type='paragraph',text=e)]))) for e in 'abc']
+            (state/'hourly.json').write_text(json.dumps(dict(slots=slots)))
+            self.assertEqual(duty.recent(state),[dict(message=3,headline='old'),dict(message=1,headline='title',excerpt='a')])
