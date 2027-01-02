@@ -116,9 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
-    if msg.get('action') == 'artctl' and re.fullmatch(r'activate|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
+    if msg.get('action') == 'artctl' and re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                          rows=[dict(artist=deliver_artist(root, msg['data']))]))
+                                          rows=[dict(artist=deliver_artist(root, msg['data'], msg['nonce']))]))
     if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'])]))

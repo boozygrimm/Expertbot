@@ -79,7 +79,7 @@ def main():
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
     elif args.action == 'artctl':
         data = args.operation
-        if not re.fullmatch(r'activate|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', data or ''):
+        if not re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', data or ''):
             parser.error('artctl activate | rollback | limit:0..48')
     elif args.action=='rollback':
         data = args.operation or 'preprod1'
