@@ -10,6 +10,25 @@ def matches(rows, field, targets):
     return {model:model in names for model in targets}
 
 
+def router_report(rows, defaults):
+    import re
+    names = [r for r in rows if isinstance(r,dict) and isinstance(r.get('id'),str)]
+    result = dict(listed=matches(names,'id',defaults), candidates=[])
+    for row in names:
+        if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+:free', row['id']):
+            continue
+        prices = row.get('pricing') or {}
+        if not all(re.fullmatch(r'0(?:\.0+)?',str(prices.get(k,'0' if k=='request' else '')))
+                   for k in ('prompt','completion','request')):
+            continue
+        arch = row.get('architecture') or {}
+        if 'text' not in (arch.get('output_modalities') or []):
+            continue
+        result['candidates'].append(dict(model=row['id'], vision='image' in (arch.get('input_modalities') or [])))
+    result['candidates'] = result['candidates'][:30]
+    return result
+
+
 def trial(out):
     import requests
     sys.path.insert(0, str(Path.cwd()))
@@ -22,9 +41,10 @@ def trial(out):
             if provider == 'openrouter':
                 models = preview.free_catalog()
                 row.update(eligible=len(models), defaults=matches([dict(id=m) for m in models], 'id', DEFAULT_IDS[provider]))
-                continue
             headers = {}
-            if provider == 'hf':
+            if provider == 'openrouter':
+                url = 'https://openrouter.ai/api/v1/models'
+            elif provider == 'hf':
                 url = 'https://huggingface.co/api/models/intfloat/multilingual-e5-small'
             else:
                 name = provider.upper()+'_KEYS'
@@ -44,8 +64,10 @@ def trial(out):
                     row['http'] = response.status_code
                     if response.status_code != 200:
                         continue
-                    body = json.loads(response.raw.read(2_000_000, decode_content=True))
-            if provider == 'hf':
+                    body = json.loads(response.raw.read(6_000_000, decode_content=True))
+            if provider == 'openrouter':
+                row.update(router_report(body['data'], DEFAULT_IDS[provider]))
+            elif provider == 'hf':
                 row.update(identity=body.get('id') == 'intfloat/multilingual-e5-small',
                            public=body.get('private') is False, ungated=body.get('gated') is False)
             elif provider == 'groq':

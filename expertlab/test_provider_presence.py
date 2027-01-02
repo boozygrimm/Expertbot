@@ -32,3 +32,12 @@ class PresenceTest(unittest.TestCase):
             self.assertTrue(exe.call_args.kwargs['paper'])
             self.assertIn("lab=provider_flags(BASE/'.env')", code)
             compile(code, '<lab>', 'exec')
+
+    def test_raw_catalog_distinguishes_missing_from_filtered(self):
+        from provider_trial import router_report
+        rows = [dict(id='a/b:free', pricing=dict(prompt='0',completion=0),
+                     architecture=dict(input_modalities=['text','image'],output_modalities=['text']))]
+        rows += [dict(rows[0],id='c/d:free',pricing=dict(prompt=0,completion=1))]
+        result = router_report(rows, ['c/d:free','e/f:free'])
+        self.assertEqual(result['listed'], {'c/d:free':True, 'e/f:free':False})
+        self.assertEqual(result['candidates'], [dict(model='a/b:free',vision=True)])
