@@ -23,10 +23,19 @@ def relay(packet):
     first = 1
     if len(args) == 2 and args[0] == 'radar' and re.fullmatch('[1-6]',args[1]):
         first = int(args.pop())
-    if args in (['prepare'],['multi'],['study'],['heroes'],['radar']):
+    if args in (['prepare'],['multi'],['study'],['heroes'],['radar'],['catalogs']):
         digest = paper_job.fingerprint(folder.parent)
         job = (folder/'paper_job.py').read_text()
-        if args == ['radar']:
+        if args == ['catalogs']:
+            import subprocess, sys
+            defaults = json.loads(subprocess.check_output([sys.executable, '-I', '-c',
+                'import json,runpy; m=runpy.run_path("models.py"); '
+                'print(json.dumps(dict(groq=m["GROQ_FAST_MODELS"]+m["GROQ_STRONG_MODELS"]+m["GROQ_TRANSCRIBE_MODELS"], '
+                'openrouter=[m["OPENROUTER_"+k+"_MODEL"] for k in ["TEXT","VISION","SUMMARY"]], '
+                'gemini=[m["GEMINI_CHAT_MODEL"]])))'], cwd=folder.parent, env={}))
+            study = 'DEFAULT_IDS='+repr(defaults)+'\n'+(folder/'provider_trial.py').read_text()
+            job = 'STUDY='+repr(study)+'\n'+job
+        elif args == ['radar']:
             study = f'FIRST={first}\n' + (folder/'radar_rules.py').read_text() + '\n' + (folder/'radar_trial.py').read_text()
             job = 'STUDY='+repr(study)+'\n'+job
         elif args in (['study'],['heroes']):
