@@ -97,7 +97,7 @@ def inference_stats(fetch, account):
     now = datetime.now(timezone.utc)
     day = now.strftime('%Y-%m-%d')
     start, end = (day+'T00:00:00Z', now.strftime('%Y-%m-%dT%H:%M:%SZ')) if period == 'datetime' else (day, day)
-    metrics = [k for k in fields if k.lower() in ('neurons','totalneurons','requests','inputtokens','outputtokens')]
+    metrics = [k for k in fields if k.lower() in ('neurons','totalneurons','requests','inputtokens','outputtokens','totalinputtokens','totaloutputtokens')]
     selection = 'count' + (' sum { ' + ' '.join(metrics) + ' }' if metrics else '')
     query = '''query { viewer { accounts(filter:{accountTag:"%s"}) {
       aiInferenceAdaptiveGroups(limit:1,filter:{%s_geq:"%s",%s_leq:"%s"}) { %s }

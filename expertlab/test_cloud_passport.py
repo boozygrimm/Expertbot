@@ -25,3 +25,12 @@ class Passport(unittest.TestCase):
         result = inference_stats(lambda *_: (200, next(responses)), 'a'*32)
         self.assertEqual(result['observed'], {'count':2, 'neurons':208.4})
         self.assertNotIn('observed', inference_stats(lambda *_: (403, {}), 'b'*32))
+
+    def test_radar_controls(self):
+        from cloud_radar import similarity, radar_labels
+        vectors = [[1,0],[0,1]]*3
+        self.assertEqual(similarity(vectors)[0], [1,0,1,0])
+        with self.assertRaises(ValueError):
+            similarity([[0,0]]*6)
+        with self.assertRaises(ValueError):
+            radar_labels('["arbitrary text"]')

@@ -7,7 +7,7 @@ def art_permissions(groups):
                        for g in groups) for label in ('Read', 'Edit', 'Write')}
 
 
-def cloud_inventory(root, probe=False, issue=False, check=False, job='default', passport=False):
+def cloud_inventory(root, probe=False, issue=False, check=False, job='default', passport=False, radar=False):
     import http.client
     import json
     import os
@@ -71,6 +71,8 @@ def cloud_inventory(root, probe=False, issue=False, check=False, job='default', 
             conn.close()
         if name == 'account' and not row['ok'] or row.get('http') == 429:
             break
+    if radar:
+        return cloud_radar(folder, account, report, CF_CONTROLS)
     if probe and report.get("subscriptions", {}).get("empty") and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
         report["flux"] = cloud_probe(folder, account, headers, job)
     if check and report.get("subscriptions", {}).get("empty") and report.get("tokens", {}).get("named") == 1 and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
