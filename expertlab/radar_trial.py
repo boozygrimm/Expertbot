@@ -12,15 +12,15 @@ CASES = [
      'Авторы показали конструктор для небольших игровых команд. Художник рисует героя с разных сторон. '
      'Программа строит объём по контурам проекций и автоматически добавляет скелет для анимации. '
      'Геометрия рассчитывается на процессоре. Пока разработчики называют сборку экспериментальной.'),
-    ('В музее открылась выставка', 'culture',
-     'Сегодня в музее открылась выставка старинных почтовых открыток. Коллекционеры принесли более ста '
-     'экземпляров с видами города. Центральное место занимает панорама старой площади. Вход свободный.'),
+    ('В музее открылась выставка по истории географии', 'science',
+     'Сегодня в музее открылась выставка старинных географических карт. Коллекционеры принесли более ста '
+     'экземпляров с видами города. Центральное место занимает карта старого города. Вход свободный.'),
     ('Обновился справочник сервисов', 'technology',
      'Создатели справочника опубликовали новую версию. Каталог пока содержит и временные предложения. '
      'Скрипт ежедневно находит адреса API и проверяет доступность списка моделей. '
      'Ответ сервера сам по себе не доказывает, что сервис разрешает генерацию бесплатно.'),
     ('Сборная выиграла товарищескую встречу', 'games',
-     'Городская команда победила в товарищеском матче со счётом 2:1. Решающий гол забили на последней '
+     'Городская команда победила в турнире по виртуальному футболу со счётом 2:1. Решающий гол забили на последней '
      'минуте. Капитан посвятил победу тренеру. В программу праздника вошла анимация для детей на стадионе.'),
 ]
 
@@ -61,13 +61,16 @@ def trial(out):
         tmp.write_text(json.dumps(dict(stage=stage, calls=len(meter), rows=rows)))
         tmp.replace(out/'report.json')
 
+    cases = CASES + archived(root/'state')
+    for title, topic, _ in cases:
+        p.voice.question(topic, title)
     save('starting')
     keys = Rotation(w._parse_keys('GEMINI_KEYS', editorial_env.read(root)['GEMINI_KEYS']))
     with store.open_store(out/'radar.db') as db:
         model = p.FreeModel(db, key=keys, model=p.FLASH, limits=store.PROVIDER_LIMITS,
                             provider='gemini', confirmed=True, gemini=dict(review_model=p.FLASH, attempts=1))
         model.meter = meter
-        for i,(title,topic,text) in enumerate(CASES + archived(root/'state')):
+        for i,(title,topic,text) in enumerate(cases):
             url = f'https://example.org/news/{i}'
             ref = store.record_publication(db, dict(source_id='wire',url=url,title=title,published_at=now.isoformat()),observed_at=now)
             docs = {ref:dict(url=url,origin=url,primary=True,author='Редакция',text=text,published_at=now.isoformat())}
@@ -88,6 +91,7 @@ def trial(out):
                 try:
                     story, errors = p._story(db,1,group,docs,model,{}, {},stats,1,p.writing_style('1'),None,now,[],
                                              radar=Probe() if enabled else None)
+                    row['rejection'] = errors[0] if errors else None
                     row.update(valid=bool(story), chars=len(story or ''), capture_errors=stats['radar_errors'],
                                marker='radar' in (story or '').casefold())
                 except Exception as exc:
