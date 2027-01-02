@@ -174,9 +174,9 @@ def relay(encoded):
     code += '\nART_INSTALL=' + repr(helpers + (folder/'artist_install.py').read_text())
     code += '\nART_SOURCE=' + repr((folder.parent/'news_prototype/editorial_art.py').read_text())
     # Compress trusted checkout sources only. The request stays outside the bundle.
-    import zlib
-    bundle = base64.b64encode(zlib.compress(code.encode(), 9)).decode('ascii')
-    code = f'import base64,zlib\nexec(zlib.decompress(base64.b64decode({bundle!r})))'
+    import lzma
+    bundle = base64.b85encode(lzma.compress(code.encode(), preset=4)).decode('ascii')
+    code = f'import base64,lzma\nexec(lzma.decompress(base64.b85decode({bundle!r})))'
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
     payload = output.strip()
