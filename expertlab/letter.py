@@ -116,6 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
+    if msg.get('action') == 'pi' and re.fullmatch(r'(plain|hint):(start|offline|[1-9][0-9]{7})', msg['data']):
+        return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
+                                          rows=[nim_trial(root, False, msg['data'])]))
     if msg.get('action') == 'nim' and msg.get('data') in ('catalog', 'test'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[nim_trial(root, msg['data'] == 'test')]))
