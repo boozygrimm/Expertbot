@@ -24,3 +24,17 @@ class Chronicle(unittest.TestCase):
         with self.assertRaises(ValueError):
             load('a')
         self.assertEqual(''.join(r['text'] for r in reversed(list(timeline(db,'a')))), 'ab🐈')
+
+    def test_shifted_across_fragments(self):
+        from seams import audit
+        phrase = ''.join(chr(1000+i) for i in range(120))
+        rows = [dict(ref=str(i), text=t, gap_after=i==1, candidate=0)
+                for i,t in enumerate([phrase[:50],phrase[50:]+'🐈','x'+phrase,'other'])]
+        hit, = audit(rows)
+        self.assertEqual((hit['left'],hit['right'],hit['length'],hit['intervening']),
+                         (['0',0],['2',1],120,2))
+        rows[2]['text'] = phrase[:95]
+        self.assertEqual(next(audit(rows))['kind'],'unresolved')
+        rows[1]['text'] = phrase[50:]
+        rows[2]['text'] = phrase
+        self.assertEqual(next(audit(rows))['kind'],'direct')
