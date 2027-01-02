@@ -17,7 +17,15 @@ def similarity(vectors):
 
 def radar_labels(text):
     import json
-    rows = json.loads(text)
+    if not isinstance(text, str):
+        raise ValueError('missing_text')
+    text = text.strip()
+    if text.startswith('```json\n') and text.endswith('\n```'):
+        text = text[8:-4]
+    try:
+        rows = json.loads(text)
+    except json.JSONDecodeError:
+        raise ValueError('json') from None
     if not isinstance(rows, list) or len(rows) != 4:
         raise ValueError('shape')
     labels = []
@@ -77,7 +85,11 @@ def cloud_radar(folder, account, report, controls):
                     row['cosine'] = similarity(output['data'])
                     row['dimensions'] = len(output['data'][0])
                 else:
-                    row['labels'] = radar_labels(output['response'])
+                    try:
+                        row['labels'] = radar_labels(output.get('response') if isinstance(output, dict) else None)
+                    except ValueError as exc:
+                        row['invalid'] = str(exc) if str(exc) in ('schema','label','shape','json','missing_text') else 'invalid'
+                        result['incomplete'] = True
             finally:
                 conn.close()
     except FileExistsError:
