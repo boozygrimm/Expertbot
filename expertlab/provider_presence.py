@@ -27,7 +27,7 @@ def provider_flags(path):
 
 
 def provider_presence(root, source):
-    report = dict(lab=provider_flags(root.parent/'expertlab-paper/.env'), studio=None)
+    report = dict(studio=None)
     try:
         ident, name, key = studio_config(root)
         machine = studio_request(ident, key)

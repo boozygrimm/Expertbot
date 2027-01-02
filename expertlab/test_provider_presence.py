@@ -17,3 +17,18 @@ class PresenceTest(unittest.TestCase):
             self.assertIsNone(provider_flags(link))
             path.chmod(0o644)
             self.assertIsNone(provider_flags(path))
+
+    def test_lab_route(self):
+        from unittest.mock import patch
+        import paper_control
+        import json, base64, os
+        item = dict(operation='providers', sha='a'*40, reply='test')
+        payload = 'paper:'+base64.b64encode(json.dumps(item).encode()).decode()
+        with patch.dict(os.environ, GITHUB_SHA=item['sha'], GITHUB_RUN_ID='1', LAB_ID='x', LAB_KEY='y'), \
+                patch.object(paper_control.verify_vm, 'execute', return_value=('running','{}')) as exe, \
+                patch.object(paper_control.letter,'encrypt'), patch.object(paper_control.letter,'publish'):
+            paper_control.relay(payload)
+            code = exe.call_args.args[2]
+            self.assertTrue(exe.call_args.kwargs['paper'])
+            self.assertIn("lab=provider_flags(BASE/'.env')", code)
+            compile(code, '<lab>', 'exec')
