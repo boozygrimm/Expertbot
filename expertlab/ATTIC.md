@@ -70,3 +70,14 @@ python3 -m venv "$D/env"
 (cd "$D" && npm pack --ignore-scripts researchbook-e5-multi@1.0.0 && tar xf researchbook-e5-multi-1.0.0.tgz package/model_quantized.onnx package/tokenizer.json)
 "$D/env/bin/python" expertlab/semantic_trial.py "$D/package"
 ```
+
+## Общая копия с Картотекой (локальный стенд, №82)
+
+С тем же pyrage и открытыми адресами age из раздела выше:
+
+```bash
+python expertlab/continuity.py --to "$OWNER_PUBLIC" --to "$LAB_PUBLIC" "$ROOT" "$OUT/pair.age"
+python expertlab/continuity.py --key "$PRIVATE/owner.agekey" "$NEW_ROOT" "$OUT/pair.age"
+```
+
+Обе базы обязательны. Только записи, связи, исключения и журнал событий; не каталог VM, не переписка. Перед шифрованием — пробное восстановление во временную закрытую папку в ROOT и сравнение повторного экспорта. Нужны место и доверенный локальный диск. Архив и NEW_ROOT должны отсутствовать. При ошибке не использовать частичный результат. После расшифровки базы открытые. Устаревшие копии могут содержать забытые записи: не подменять ими действующие базы. Проверять происхождение и свежесть отдельно. Проверять каждый ключ независимо, один хранить вне VM и почты. Автоотправка и рабочие ключи не настроены.
