@@ -38,3 +38,16 @@ class Chronicle(unittest.TestCase):
         rows[1]['text'] = phrase[50:]
         rows[2]['text'] = phrase
         self.assertEqual(next(audit(rows))['kind'],'direct')
+
+    def test_preview_keeps_unknown_insertion(self):
+        from reconstruct import preview
+        header = ''.join(chr(1200+i) for i in range(120))
+        block = ''.join(chr(1500+i) for i in range(180))
+        for middle in (header, 'other'):
+            parts = [header+'!',block,middle,block]
+            rows = [dict(ref=str(i),text=t,gap_after=i in (1,2),candidate=0,
+                         from_end=sum(map(len,parts[i+1:]))) for i,t in enumerate(parts)]
+            *hits, result = preview(rows)
+            self.assertEqual(len(hits),2)
+            self.assertEqual(len(result['cuts']),int(middle==header))
+            self.assertEqual(result['view'],header+'!'+block if middle==header else ''.join(parts))
