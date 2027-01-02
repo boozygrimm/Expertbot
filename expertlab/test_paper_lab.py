@@ -106,10 +106,13 @@ if sys.argv[1]=='trial':
                 patch('letter.encrypt',return_value='ok'),patch('letter.publish'):
             request('prepare')
             request('radar')
+            request('radar:2')
+            with self.assertRaises(ValueError):
+                request('radar:0')
             request('read:77:1')
             with self.assertRaises(ValueError):
                 request('publish')
-            self.assertEqual(vm.call_count,3)
+            self.assertEqual(vm.call_count,4)
 
     def test_install_keeps_previous_and_never_launches_timer(self):
         scope = {'__name__':'fixture'}
