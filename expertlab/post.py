@@ -80,7 +80,7 @@ def main():
     elif args.action == 'artctl':
         data = args.operation
         if not re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', data or ''):
-            parser.error('artctl activate | rollback | limit:0..48')
+            parser.error('artctl activate | test | rollback | limit:0..48')
     elif args.action=='rollback':
         data = args.operation or 'preprod1'
         if data not in ('preprod1','courier1'):
