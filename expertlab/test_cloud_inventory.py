@@ -68,3 +68,7 @@ class CloudTest(unittest.TestCase):
             self.assertEqual((Path(tmp)/'artist.json').stat().st_mode & 0o777, 0o600)
             issue()
             self.assertEqual(client.return_value.request.call_count, 2)
+            from cloud_inventory import check_artist
+            response.read.return_value = json.dumps(dict(result=dict(id='c'*32, status='disabled')))
+            self.assertFalse(check_artist(Path(tmp), 'a'*32)['active'])
+            self.assertEqual(client.return_value.request.call_count, 4)

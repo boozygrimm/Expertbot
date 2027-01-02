@@ -7,7 +7,7 @@ def art_permissions(groups):
                        for g in groups) for label in ('Read', 'Edit', 'Write')}
 
 
-def cloud_inventory(root, probe=False, issue=False):
+def cloud_inventory(root, probe=False, issue=False, check=False):
     import http.client
     import json
     import os
@@ -71,6 +71,8 @@ def cloud_inventory(root, probe=False, issue=False):
             break
     if probe and report.get("subscriptions", {}).get("empty") and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
         report["flux"] = cloud_probe(folder, account, headers)
+    if check and report.get("subscriptions", {}).get("empty") and report.get("tokens", {}).get("named") == 1 and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
+        report["bearer"] = check_artist(folder, account)
     if issue:
         report["artist"] = issue_artist(folder, account, headers, report, groups)
     return report
@@ -179,6 +181,43 @@ def issue_artist(folder, account, headers, report, groups):
             result['verified'] = response.status == 200 and json.loads(response.read(1048576)).get('success') is True
         finally:
             conn.close()
+    except Exception:
+        result['incomplete'] = True
+    return result
+
+
+def check_artist(folder, account):
+    import http.client
+    import json
+    import os
+    import re
+    import stat
+
+    result = {}
+    try:
+        path = folder / 'artist.json'
+        info = path.lstat()
+        if info.st_uid != os.getuid() or info.st_mode != stat.S_IFREG | 0o600:
+            return {'error': 'permissions'}
+        data = json.loads(path.read_text())
+        if data['account'] != account or not re.fullmatch('[a-zA-Z0-9._~-]{20,512}', data['token']):
+            return {'error': 'configuration'}
+        headers = {'Authorization': 'Bearer ' + data['token']}
+        for name, suffix in [('verify', '/tokens/verify'), ('catalog', '/ai/models/search?per_page=1')]:
+            conn = http.client.HTTPSConnection('api.cloudflare.com', timeout=8)
+            try:
+                conn.request('GET', '/client/v4/accounts/' + account + suffix, headers=headers)
+                response = conn.getresponse()
+                result[name] = response.status
+                if response.status == 429:
+                    return result
+                if name == 'verify' and response.status == 200:
+                    body = json.loads(response.read(65536))['result']
+                    result['active'] = body['id'] == data['id'] and body['status'] == 'active'
+            finally:
+                conn.close()
+        if result.get('active'):
+            result['flux'] = cloud_probe(folder, account, headers)
     except Exception:
         result['incomplete'] = True
     return result
