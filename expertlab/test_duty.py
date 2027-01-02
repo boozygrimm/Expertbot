@@ -44,3 +44,25 @@ class Launch(unittest.TestCase):
                 self.assertEqual(duty.duty(root,'start-alcocoola','ok')['blocked'],'not_idle')
                 self.assertTrue(duty.duty(root,'pause','ok')['paused'])
                 self.assertEqual(actions,['channel-check','channel','timer-on','auto-on'])
+
+    def test_image_diagnostics_do_not_disclose_content(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)/'state'
+            state.mkdir()
+            folder = state.parent/'illustrations/events'
+            day = folder/time.strftime('%Y-%m-%d', time.gmtime())
+            day.mkdir(parents=True)
+            (day/('a'*64)).touch()
+            (folder/('a'*64+'.jpg')).touch()
+            (folder/(day.name+'-private.pause')).touch()
+            with sqlite3.connect(state/'channel-delivery.db') as db:
+                db.execute('CREATE TABLE posts(event,status,message)')
+                db.execute("INSERT INTO posts VALUES ('private','sent',67)")
+            queue = [dict(item=dict(event='private',image='none',image_reason='daily_limit',attachments={}))]
+            trial = dict(preview=dict(channel=dict(missing_images={'1':'private'})))
+            report = duty.art_status(state,queue,dict(images='auto'),trial)
+            self.assertNotIn('private',json.dumps(report))
+            self.assertEqual(report['days'][0],dict(utc=day.name,attempts=1,cached=1,pauses=1))
+            self.assertEqual(report['queue'][0]['message'],67)
+            self.assertEqual(report['queue'][0]['reason'],'daily_limit')

@@ -25,6 +25,40 @@ def timer():
     return result.stdout.strip() if result.stdout.strip() in ('active','inactive','failed','activating') else 'unknown'
 
 
+def art_status(state, slots, cfg, trial):
+    """Read only public message numbers and bounded image diagnostics, never images or keys."""
+    import re
+    from datetime import datetime, timedelta, timezone
+    today = datetime.now(timezone.utc).date()
+    folder = state.parent/'illustrations/events'
+    days = []
+    for offset in range(3):
+        day = (today-timedelta(days=offset)).isoformat()
+        path = folder/day
+        attempts = [f for f in path.iterdir() if re.fullmatch('[0-9a-f]{64}', f.name)] if path.is_dir() else []
+        days.append(dict(utc=day, attempts=len(attempts), cached=sum((folder/(f.name+'.jpg')).is_file() for f in attempts),
+                         pauses=sum(1 for f in folder.glob(day+'-*.pause'))))
+    reasons = {'daily_limit','art_error','http_429','http_401','already_attempted','no_available_account',
+               'missing_scene','invalid_scene','images_off','no_original','not_configured','duplicate','paused',
+               'flagged','forbidden','availability','http_availability','unknown_rejection','disabled_after_error'}
+    def reason(value):
+        return value if value in reasons else 'unknown'
+    channel = trial.get('preview',{}).get('channel',{})
+    last = {k:channel[k] for k in ('art','none','original','flux_attempts','art_http','posts') if type(channel.get(k)) is int}
+    last['missing'] = [reason(v) for v in list(channel.get('missing_images',{}).values())[:30]]
+    queue = []
+    if slots:
+        with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
+            for slot in slots[-30:]:
+                item = slot['item']
+                sent = db.execute("SELECT message FROM posts WHERE event=? AND status='sent'", (item['event'],)).fetchone()
+                kind = item.get('image')
+                queue.append(dict(message=sent[0] if sent and type(sent[0]) is int else None,
+                                  image=kind if kind in ('original','art','none') else 'unknown',
+                                  attached=bool(item.get('attachments')), reason=reason(item['image_reason']) if 'image_reason' in item else None))
+    return dict(days=days, queue=queue, latest=last, mode=cfg.get('images') if cfg.get('images') in ('auto','off','art','original') else None)
+
+
 def status(state):
     permit = load(state/'automatic.json')
     slots = load(state/'hourly.json').get('slots',[])
@@ -35,7 +69,11 @@ def status(state):
     with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
         sent,last = db.execute("SELECT count(*),max(message) FROM posts WHERE status='sent'").fetchone()
         unknown = db.execute("SELECT count(*) FROM posts WHERE status='unknown'").fetchone()[0]
-    return dict(reader={key: stats.get(key, 0) for key in ('meeting_ok', 'meeting_off', 'meeting_fallback', 'reader_cache_error')},
+    try:
+        art = art_status(state, slots, cfg, trial)
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, KeyError):
+        art = {'unavailable': True}
+    return dict(art=art, reader={key: stats.get(key, 0) for key in ('meeting_ok', 'meeting_off', 'meeting_fallback', 'reader_cache_error')},
                 repeated=trial.get('skipped', {}).get('already_covered', 0),
                 release=(state.parent/'news').resolve().parent.parent.name, panel_sync=load(state/'panel-sync.json'),courier=load(state/'courier.json'),timer=timer(),automatic=permit.get('channel')==CHANNEL,paused=(state/'PAUSE').exists(),
                 settings={k:cfg.get(k) for k in WINDOW},result=permit.get('result'),retry=permit.get('retry'),
