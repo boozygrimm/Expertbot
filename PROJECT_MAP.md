@@ -1,6 +1,6 @@
 # Эксперт · карта проекта для следующей смены
 
-[Паспорта №82](expertlab/PASSPORT.md) · `providers` и `paper providers` — наличие настроек на двух машинах; `passport` — каталог и проверка доступности аналитики, без запуска моделей.
+[Паспорта №11/82](expertlab/PASSPORT.md) · `providers` и `paper providers` — настройки; `paper catalogs` — сверка моделей; `passport` — Cloudflare. [Сравнение поиска №80](expertlab/RADAR.md) — только стенд.
 
 [Cloudflare №81](expertlab/CONNECT.md#cloudflare) · Почта → `expertlab/cloud_inventory.py`: проверены чтение и одна генерация на лаборатории. `cloud` проверяет группы прав и одноимённые токены аккаунта. `artist` — отдельный выпуск Workers AI Write. `bearer` — независимая проверка токена. Общий бюджет проб 10 за UTC-день. Bearer FLUX проверен. `artctl` — перенос, лимит 0–48 и откат; студия переключена (#774), контроль `artctl test`, приёмка через `paper duty`.
 

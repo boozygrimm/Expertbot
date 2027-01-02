@@ -47,3 +47,13 @@ class PresenceTest(unittest.TestCase):
         body = packet('test')
         self.assertTrue(body['model'].endswith(':free'))
         self.assertEqual(body['provider'], dict(allow_fallbacks=False,max_price=dict(prompt=0,completion=0,request=0)))
+
+    def test_catalog_deduplicates_and_rejects_trials(self):
+        from catalog_screen import screen
+        p = dict(id='a',department='01-text',tier='renewable',api_base='fixture',
+                 openai_compatible=True,card_required=False)
+        rows = [p, p, dict(p,tier='trial',api_base='other'), dict(p,card_required=True,api_base='third')]
+        report = [dict(id='a',api_base='fixture',api_models_count=3)]
+        self.assertEqual(screen(rows,report)['candidate_bases'],1)
+        self.assertEqual(screen(rows,report)['reported_models'],1)
+        self.assertEqual(screen(rows,[dict(report[0],api_base='wrong')])['reported_models'],0)
