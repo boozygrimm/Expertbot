@@ -105,10 +105,11 @@ if sys.argv[1]=='trial':
                 patch.object(verify_vm,'execute',side_effect=execute) as vm, \
                 patch('letter.encrypt',return_value='ok'),patch('letter.publish'):
             request('prepare')
+            request('radar')
             request('read:77:1')
             with self.assertRaises(ValueError):
                 request('publish')
-            self.assertEqual(vm.call_count,2)
+            self.assertEqual(vm.call_count,3)
 
     def test_install_keeps_previous_and_never_launches_timer(self):
         scope = {'__name__':'fixture'}

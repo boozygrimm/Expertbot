@@ -20,10 +20,13 @@ def relay(packet):
     if item['sha']!=sha or not re.fullmatch('[0-9a-f]{40}',sha):
         raise ValueError('revision changed')
     program = (folder/'paper_lab.py').read_text()
-    if args in (['prepare'],['multi'],['study'],['heroes']):
+    if args in (['prepare'],['multi'],['study'],['heroes'],['radar']):
         digest = paper_job.fingerprint(folder.parent)
         job = (folder/'paper_job.py').read_text()
-        if args in (['study'],['heroes']):
+        if args == ['radar']:
+            study = (folder/'radar_rules.py').read_text() + '\n' + (folder/'radar_trial.py').read_text()
+            job = 'STUDY='+repr(study)+'\n'+job
+        elif args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
     elif args in (['install'],['start-alcocoola'],['duty'],['pause'],['shadow-check'],['mirror'],['courier']):
