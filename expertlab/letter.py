@@ -116,6 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
+    if msg.get('action') == 'nim' and msg.get('data') in ('catalog', 'test'):
+        return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
+                                          rows=[nim_trial(root, msg['data'] == 'test')]))
     if msg.get('action') == 'providers' and msg.get('data') == 'presence':
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[provider_presence(root, PRESENCE_SOURCE)]))
@@ -161,6 +164,7 @@ def relay(encoded):
     folder = Path(__file__).parent
     # No file from the guest is executed. Both sources come from trusted main.
     code = "__name__='worker'\n" + (folder/'studio.py').read_text() + '\n' + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
+    code += chr(10) + (folder/'nim_trial.py').read_text()
     code += chr(10) + (folder/'cloud_inventory.py').read_text()
     code += chr(10) + (folder/'cloud_passport.py').read_text()
     code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
