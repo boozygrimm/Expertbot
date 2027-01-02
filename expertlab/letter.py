@@ -269,7 +269,10 @@ def main():
     args = parser.parse_args()
     if args.action == 'relay':
         raw = os.environ['LETTER']
-        if raw.startswith('paper:'):
+        if raw.startswith('usage:'):
+            from box_usage import relay as usage_relay
+            usage_relay(raw)
+        elif raw.startswith('paper:'):
             from paper_control import relay as paper_relay
             paper_relay(raw)
         else:
