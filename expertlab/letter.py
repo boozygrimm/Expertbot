@@ -119,9 +119,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'artctl' and re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[dict(artist=deliver_artist(root, msg['data'], msg['nonce']))]))
-    if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer', 'passport'):
+    if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer', 'passport', 'cf-radar'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'], msg['data'] == 'passport')]))
+                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'], msg['data'] == 'passport', msg['data'] == 'cf-radar')]))
     if msg.get('action') == 'cards':
         request = msg['data']
         if request['op'] not in ('seed', 'change', 'page', 'status'):
@@ -162,14 +162,21 @@ def relay(encoded):
     code += chr(10) + (folder/'cloud_passport.py').read_text()
     code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
     code += '\n'+(folder/'news_vault.py').read_text()+'\nSNAPSHOT_SOURCE='+repr((folder/'news_snapshot.py').read_text())
+    import ast
+    tree = ast.parse((folder/'radar_trial.py').read_text())
+    cases = ast.literal_eval(next(n.value for n in tree.body if isinstance(n, ast.Assign) and
+                                  isinstance(n.targets[0], ast.Name) and n.targets[0].id == 'CASES'))
+    if len(cases) != 4 or any(len(c[2]) > 400 for c in cases):
+        raise ValueError('unexpected controls')
+    code += '\n' + (folder/'cloud_radar.py').read_text() + '\nCF_CONTROLS=' + repr([c[2] for c in cases])
     helpers = Path(__file__).read_text().split('def ask(')[0]
     code += '\n' + (folder/'artist_delivery.py').read_text()
     code += '\nART_INSTALL=' + repr(helpers + (folder/'artist_install.py').read_text())
     code += '\nART_SOURCE=' + repr((folder.parent/'news_prototype/editorial_art.py').read_text())
     # Compress trusted checkout sources only. The request stays outside the bundle.
-    import zlib
-    bundle = base64.b64encode(zlib.compress(code.encode(), 9)).decode('ascii')
-    code = f'import base64,zlib\nexec(zlib.decompress(base64.b64decode({bundle!r})))'
+    import lzma
+    bundle = base64.b85encode(lzma.compress(code.encode(), preset=4)).decode('ascii')
+    code = f'import base64,lzma\nexec(lzma.decompress(base64.b85decode({bundle!r})))'
     code += f"\nos.umask(0o077)\nprint(serve(Path('/data/expertlab'), {encoded!r}, recall))"
     _, output = vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code)
     payload = output.strip()
