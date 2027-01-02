@@ -35,9 +35,21 @@ class Artist:
         self.reason = 'not_configured'
         self.calls = 0
         self.root = root.parent
+        release = Path(__file__).resolve().parents[1]
+        self.private = release.parent / 'artist-private' if release.name.startswith('artist.') or (release / '.dedicated-art').exists() else None
+
+    def budget(self):
+        if self.private is None:
+            return 9
+        value = int((self.private / 'limit').read_text())
+        if not 0 <= value <= 48:
+            raise ValueError('Invalid artist budget')
+        return value
 
     def select_account(self, day):
-        pool = accounts(read(self.root))
+        pool = accounts(read(self.private or self.root))
+        if self.private and len(pool) != 1:
+            raise ValueError('Dedicated artist requires one account')
         cursor = self.folder / 'cursor'
         start = int(cursor.read_text()) if cursor.exists() else 0
         for i in range(len(pool)):
@@ -62,14 +74,14 @@ class Artist:
         if not isinstance(scene, str) or not 12 <= len(scene.strip()) <= 600 or '://' in scene:
             self.reason = 'invalid_scene' if scene else 'missing_scene'
             return ''
-        # Charge before I/O, including timeouts. Reserve ~90% of Free for other consumers.
+        # Charge before I/O, including timeouts. Shared installations retain their original cap.
         day = self.folder / datetime.now(timezone.utc).date().isoformat()
         day.mkdir(mode=0o700, parents=True, exist_ok=True)
         attempt = day / digest
         if attempt.exists():
             self.reason = 'already_attempted'
             return ''
-        if len(list(day.iterdir())) >= 9:
+        if len(list(day.iterdir())) >= self.budget():
             self.reason = 'daily_limit'
             return ''
         role = int(digest[:8], 16) % 10

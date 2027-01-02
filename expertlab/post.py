@@ -62,7 +62,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
+    parser.add_argument('action',choices=['artctl','bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
     parser.add_argument('operation',nargs='?')
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
@@ -77,6 +77,10 @@ def main():
         data = args.operation
         if not re.fullmatch(r'prepare|multi|study|heroes|radar(?::[1-6])?|warehouse|install|shadow-check|courier|mirror|duty|pause|start-alcocoola|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
+    elif args.action == 'artctl':
+        data = args.operation
+        if not re.fullmatch(r'activate|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', data or ''):
+            parser.error('artctl activate | rollback | limit:0..48')
     elif args.action=='rollback':
         data = args.operation or 'preprod1'
         if data not in ('preprod1','courier1'):

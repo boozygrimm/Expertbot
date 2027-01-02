@@ -56,7 +56,11 @@ def art_status(state, slots, cfg, trial):
                 queue.append(dict(message=sent[0] if sent and type(sent[0]) is int else None,
                                   image=kind if kind in ('original','art','none') else 'unknown',
                                   attached=bool(item.get('attachments')), reason=reason(item['image_reason']) if 'image_reason' in item else None))
-    return dict(days=days, queue=queue, latest=last, mode=cfg.get('images') if cfg.get('images') in ('auto','off','art','original') else None)
+    release = (state.parent/'news').resolve().parent.parent
+    dedicated = release.name.startswith('artist.') or (release/'.dedicated-art').exists()
+    limit = int((state.parent/'artist-private/limit').read_text()) if dedicated else 9
+    return dict(dedicated=dedicated, limit=limit, remaining=max(0, limit-days[0]['attempts']),
+                estimated_max_neurons=round(days[0]['attempts']*109.57, 2), days=days, queue=queue, latest=last, mode=cfg.get('images') if cfg.get('images') in ('auto','off','art','original') else None)
 
 
 def status(state):

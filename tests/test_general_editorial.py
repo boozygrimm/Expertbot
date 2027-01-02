@@ -2541,3 +2541,30 @@ def test_radar_method_without_named_hints_and_untrusted_output():
         assert r.extract(suggestion, {'1':dict(url='file:///tmp/sample', text=fact)}) is None
         unrelated = 'Сегодня состоится футбольный матч'
         assert r.extract(suggestion | dict(fact=unrelated), {'1':dict(text=unrelated)}) is None
+
+
+@pytest.mark.asyncio
+async def test_private_artist_isolated_budget(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_art as art
+    state = tmp_path / 'state'
+    private = tmp_path / 'artist-private'
+    private.mkdir()
+    monkeypatch.setattr(art, '__file__', str(tmp_path/'artist.test/news_prototype/editorial_art.py'))
+    monkeypatch.setenv('NEWS_ART_ROOT', str(state))
+    (private/'limit').write_text('48')
+    env = private/'.env'
+    env.write_text('CLOUDFLARE_ACCOUNT_ID='+'a'*32+'\nCLOUDFLARE_AI_TOKEN=dedicated')
+    env.chmod(0o600)
+    fetch = AsyncMock(return_value=art.AVATAR.read_bytes())
+    monkeypatch.setattr(art.image_providers, 'fetch_cloudflare', fetch)
+    artist = art.Artist(state)
+    post = dict(event='first', scene='A penguin emerges from a smartphone.')
+    for i in range(48):
+        assert await artist.draw(dict(post, event=str(i)))
+    assert not await artist.draw(post) and artist.reason == 'daily_limit'
+    assert fetch.await_count == 48 and fetch.await_args.kwargs['credentials'][1] == 'dedicated'
+    env.unlink()
+    assert artist.budget() == 48
+    with pytest.raises(ValueError):
+        artist.select_account(artist.folder)

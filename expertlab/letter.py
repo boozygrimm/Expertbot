@@ -116,6 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
+    if msg.get('action') == 'artctl' and re.fullmatch(r'activate|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
+        return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
+                                          rows=[dict(artist=deliver_artist(root, msg['data']))]))
     if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'])]))
@@ -158,6 +161,10 @@ def relay(encoded):
     code += chr(10) + (folder/'cloud_inventory.py').read_text()
     code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
     code += '\n'+(folder/'news_vault.py').read_text()+'\nSNAPSHOT_SOURCE='+repr((folder/'news_snapshot.py').read_text())
+    helpers = Path(__file__).read_text().split('def ask(')[0]
+    code += '\n' + (folder/'artist_delivery.py').read_text()
+    code += '\nART_INSTALL=' + repr(helpers + (folder/'artist_install.py').read_text())
+    code += '\nART_SOURCE=' + repr((folder.parent/'news_prototype/editorial_art.py').read_text())
     # Compress trusted checkout sources only. The request stays outside the bundle.
     import zlib
     bundle = base64.b64encode(zlib.compress(code.encode(), 9)).decode('ascii')
