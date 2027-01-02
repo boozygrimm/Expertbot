@@ -94,6 +94,8 @@ def duty(root,action,expected):
     os.environ.update(XDG_RUNTIME_DIR=runtime, DBUS_SESSION_BUS_ADDRESS="unix:path="+runtime+"/bus")
     state = root/'state'
     news = root/'news'
+    if action=='mandarin':
+        return mandarin(state)
     if action=='recent':
         return recent(state)
     if action=='pause':
@@ -134,3 +136,39 @@ def recent(state):
                                           and isinstance(b.get('text'),str))[:480]
             rows.append(row)
     return rows
+
+
+def mandarin(state):
+    """Read only the known illustration case. Never return source URLs or attachments."""
+    import hashlib
+    import re
+    title = 'Японский дзен на кончиках пальцев - симулятор чистки мандаринов'
+    def matches(row):
+        return row.get('headline','').strip().replace('—','-').replace('–','-') == title
+
+    def scene(row):
+        value = row.get('scene','')
+        return value if re.fullmatch(r"[A-Za-z0-9 ,.!?'()\";:\n-]{1,600}",value or '') else None
+
+    report = dict(cache=[], snapshots=[], images=[])
+    for row in load(state/'review-cache.json').values():
+        if matches(row):
+            report['cache'].append(scene(row))
+    for prefix in ('','previous-'):
+        for row in load(state/(prefix+'evidence.json')).values():
+            if matches(row):
+                pages = load(state/(prefix+'sources.json'))
+                kinds = []
+                for ref in row.get('sources',{}):
+                    media = pages.get(ref,{}).get('media') or {}
+                    kind = media.get('kind')
+                    kinds.append(kind if kind in ('photo','video_thumbnail','article_image') else 'none')
+                report['snapshots'].append(dict(previous=bool(prefix),scene=scene(row),media=kinds[:10]))
+    for slot in load(state/'hourly.json').get('slots',[]):
+        item = slot['item']
+        blocks = item.get('rich_message',{}).get('blocks',[])
+        if blocks and matches(dict(headline=blocks[0].get('text',''))):
+            digest = hashlib.sha256(item['event'].encode()).hexdigest()
+            report['images'].append(dict(art=item.get('image')=='art',cameo=int(digest[:8],16)%10==3,
+                                         sent=slot.get('state')=='sent'))
+    return report

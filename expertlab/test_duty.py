@@ -79,3 +79,16 @@ class Launch(unittest.TestCase):
                 blocks=[dict(text='title'),dict(type='paragraph',text=e)]))) for e in 'abc']
             (state/'hourly.json').write_text(json.dumps(dict(slots=slots)))
             self.assertEqual(duty.recent(state),[dict(message=3,headline='old'),dict(message=1,headline='title',excerpt='a')])
+
+    def test_mandarin_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            row = dict(headline='Японский дзен на кончиках пальцев - симулятор чистки мандаринов',
+                       scene='A single segment.',sources={'1':'private'})
+            (state/'review-cache.json').write_text(json.dumps(dict(a=row,b=dict(headline='other',scene='private'))))
+            (state/'previous-evidence.json').write_text(json.dumps(dict(a=row)))
+            (state/'previous-sources.json').write_text(json.dumps({'1':dict(media=dict(kind='video_thumbnail',url='private'))}))
+            report = duty.mandarin(state)
+            self.assertEqual(report['cache'],[row['scene']])
+            self.assertEqual(report['snapshots'][0]['media'],['video_thumbnail'])
+            self.assertNotIn('private',json.dumps(report))
