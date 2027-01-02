@@ -103,3 +103,26 @@ class AtticTest(unittest.TestCase):
         self.cli('remember', data=json.dumps(dict(source='fixture', episode='Ошибка', related=[a,b])),ok=False)
         self.assertFalse(self.cli('recall','Ошибка'))
         self.assertFalse(json.loads(self.cli('show',a))['related'])
+
+
+class RevisionTest(unittest.TestCase):
+    def test_corrections_survive_restore_and_do_not_follow_plain_links(self):
+        import attic
+        with tempfile.TemporaryDirectory() as tmp:
+            db = attic.connect(Path(tmp))
+            original = attic.remember(db,dict(source='test',episode='маяк'))
+            patch = dict(source='corrects:'+original+' протокол',episode='Отменено')
+            with self.assertRaises(ValueError):
+                attic.remember(db,patch)
+            for i in range(14):
+                attic.remember(db,dict(source='ordinary',episode=str(i),related=[original]))
+            ids = [attic.remember(db,dict(patch,related=[original])) for _ in range(2)]
+            (Path(tmp)/'copy').mkdir()
+            restored = attic.connect(Path(tmp)/'copy')
+            attic.merge(restored,attic.pack(db))
+            hits = list(attic.trail(restored,'маяк'))
+            self.assertCountEqual(hits[0]['review_required'],ids)
+            self.assertCountEqual([x['memory']['id'] for x in hits[1:3]],ids)
+            self.assertNotIn('review_required',hits[1])
+            restored.close()
+            db.close()
