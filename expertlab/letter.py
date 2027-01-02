@@ -116,6 +116,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'studio' and msg.get('data') in ('inventory','storage'):
         return encrypt(msg['reply'],dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
+    if msg.get('action') == 'providers' and msg.get('data') == 'presence':
+        return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
+                                          rows=[provider_presence(root, PRESENCE_SOURCE)]))
     if msg.get('action') == 'artctl' and re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[dict(artist=deliver_artist(root, msg['data'], msg['nonce']))]))
@@ -173,6 +176,8 @@ def relay(encoded):
     code += '\n' + (folder/'artist_delivery.py').read_text()
     code += '\nART_INSTALL=' + repr(helpers + (folder/'artist_install.py').read_text())
     code += '\nART_SOURCE=' + repr((folder.parent/'news_prototype/editorial_art.py').read_text())
+    presence = (folder/'provider_presence.py').read_text()
+    code += '\n' + presence + '\nPRESENCE_SOURCE=' + repr(presence.split('def provider_presence(')[0])
     # Compress trusted checkout sources only. The request stays outside the bundle.
     import lzma
     bundle = base64.b85encode(lzma.compress(code.encode(), preset=4)).decode('ascii')
