@@ -30,3 +30,11 @@ class CloudTest(unittest.TestCase):
             self.assertNotIn('private', str(report))
             for call in client.return_value.request.call_args_list:
                 self.assertEqual(call.args[0], 'GET')
+            response.read.return_value = b'{"success":true,"result":[{}]}'
+            # An unverified account never reaches model invocation.
+            self.assertNotIn('flux', cloud_inventory(root, True))
+            response.read.return_value = b'{"errors":[{"code":123}]}'
+            response.status = 403
+            from cloud_inventory import cloud_probe
+            self.assertEqual(cloud_probe(folder, 'a'*32, {})['code'], 123)
+            self.assertEqual(cloud_probe(folder, 'a'*32, {}), {'reserved': False})
