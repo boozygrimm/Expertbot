@@ -62,7 +62,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['cf-radar','passport','artctl','bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
+    parser.add_argument('action',choices=['providers','cf-radar','passport','artctl','bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
     parser.add_argument('operation',nargs='?')
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
@@ -87,6 +87,8 @@ def main():
             parser.error('rollback preprod1 | courier1')
     elif args.action in ('flux', 'artist', 'bearer', 'passport', 'cf-radar'):
         args.action, data = 'cloud', ('probe' if args.action == 'flux' else args.action)
+    elif args.action == 'providers':
+        data = 'presence'
     elif args.action == 'cloud':
         data = 'inventory'
     elif args.action in ('studio','storage'):
