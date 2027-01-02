@@ -119,9 +119,9 @@ def serve(root, encoded, recall):
     if msg.get('action') == 'artctl' and re.fullmatch(r'activate|test|rollback|limit:(?:[0-9]|[1-3][0-9]|4[0-8])', msg['data']):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
                                           rows=[dict(artist=deliver_artist(root, msg['data'], msg['nonce']))]))
-    if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer'):
+    if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer', 'passport'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'])]))
+                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'], msg['data'] == 'passport')]))
     if msg.get('action') == 'cards':
         request = msg['data']
         if request['op'] not in ('seed', 'change', 'page', 'status'):
@@ -159,6 +159,7 @@ def relay(encoded):
     # No file from the guest is executed. Both sources come from trusted main.
     code = "__name__='worker'\n" + (folder/'studio.py').read_text() + '\n' + (folder/'attic.py').read_text() + '\n' + Path(__file__).read_text()
     code += chr(10) + (folder/'cloud_inventory.py').read_text()
+    code += chr(10) + (folder/'cloud_passport.py').read_text()
     code += '\n' + (folder/'cards.py').read_text() + '\n' + (folder/'cards_seed.py').read_text()
     code += '\n'+(folder/'news_vault.py').read_text()+'\nSNAPSHOT_SOURCE='+repr((folder/'news_snapshot.py').read_text())
     helpers = Path(__file__).read_text().split('def ask(')[0]

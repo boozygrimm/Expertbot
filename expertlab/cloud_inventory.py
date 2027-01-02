@@ -7,7 +7,7 @@ def art_permissions(groups):
                        for g in groups) for label in ('Read', 'Edit', 'Write')}
 
 
-def cloud_inventory(root, probe=False, issue=False, check=False, job='default'):
+def cloud_inventory(root, probe=False, issue=False, check=False, job='default', passport=False):
     import http.client
     import json
     import os
@@ -31,6 +31,8 @@ def cloud_inventory(root, probe=False, issue=False, check=False, job='default'):
     except (OSError, KeyError, ValueError):
         return {'configuration': 'unreadable'}
 
+    if passport:
+        return cloud_passport(account, headers)
     groups = []
     report = {}
     for name, suffix in [('account', ''), ('subscriptions', '/subscriptions'), ('ai', '/ai/models/search?per_page=1'),
