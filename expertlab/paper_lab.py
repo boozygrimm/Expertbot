@@ -22,7 +22,7 @@ def private_dir(path):
 
 
 def launch(mode, sha, digest, run, program):
-    if mode not in ('prepare','multi','study','heroes','radar','catalogs') or not re.fullmatch('[0-9]+',run):
+    if mode not in ('prepare','multi','study','heroes','radar','catalogs','router-test') or not re.fullmatch('[0-9]+',run):
         raise ValueError('bad job')
     private_dir(BASE)
     work = BASE/'work'
@@ -33,7 +33,7 @@ def launch(mode, sha, digest, run, program):
             '--user',f'{os.getuid()}:{os.getgid()}','--cap-drop=ALL','--security-opt=no-new-privileges',
             '--read-only','--tmpfs','/tmp:rw,nosuid,nodev,size=512m','--memory=2g','--cpus=2',
             '--pids-limit=128','--env','HOME=/work','--mount',f'type=bind,src={work},dst=/work']
-    if mode in ('multi','study','heroes','radar','catalogs'):
+    if mode in ('multi','study','heroes','radar','catalogs','router-test'):
         env = BASE/'.env'
         if not env.exists():
             return {'stage':'needs_env'}

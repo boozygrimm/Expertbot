@@ -27,7 +27,7 @@ FILES = {'model_quantized.onnx':'f80102d3f2a1229f387d3c81909990d8945513e347b0eab
          'tokenizer.json':'0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39'}
 
 
-def main(folder):
+def encoder(folder):
     import numpy as np
     import onnxruntime as ort
     import tokenizers
@@ -51,6 +51,12 @@ def main(folder):
         vector = hidden[0].mean(axis=0)
         return vector / np.linalg.norm(vector)
 
+    return embed
+
+
+def main(folder):
+    import numpy as np
+    embed = encoder(folder)
     texts = list(dict.fromkeys(text for _,text in CASES)) + DISTRACTORS
     vectors = np.stack([embed('passage: '+t) for t in texts])
     scores = []

@@ -38,6 +38,15 @@ def radar_labels(text):
     return labels
 
 
+def classification_prompt(controls):
+    import json
+    return ('Классифицируй четыре независимые заметки по порядку. Ищем переносимые технические '
+                  'методы, инструменты и риски. motion — создание и анимация 3D-персонажей, discovery — '
+                  'поиск API и проверка квот, none — нет связи. Верни только JSON-массив из четырёх объектов '
+                  'с полями topic (motion, discovery, none) и kind (method, tool, risk, none). '
+                  'Для нерелевантных оба поля none. Заметки: '+json.dumps(controls, ensure_ascii=False))
+
+
 def cloud_radar(folder, account, report, controls):
     import datetime
     import http.client
@@ -61,11 +70,7 @@ def cloud_radar(folder, account, report, controls):
         (folder/('radar-v1-'+day)).touch(mode=0o600, exist_ok=False)
         questions = ['Как превратить рисунки в подвижную трёхмерную модель персонажа?',
                      'Как автоматически находить и регулярно перепроверять доступные программные интерфейсы?']
-        prompt = ('Классифицируй четыре независимые заметки по порядку. Ищем переносимые технические '
-                  'методы, инструменты и риски. motion — создание и анимация 3D-персонажей, discovery — '
-                  'поиск API и проверка квот, none — нет связи. Верни только JSON-массив из четырёх объектов '
-                  'с полями topic (motion, discovery, none) и kind (method, tool, risk, none). '
-                  'Для нерелевантных оба поля none. Заметки: '+json.dumps(controls, ensure_ascii=False))
+        prompt = classification_prompt(controls)
         for key, model, packet in [
             ('embedding','@cf/baai/bge-m3', dict(text=questions+controls)),
             ('classification','@cf/meta/llama-3.3-70b-instruct-fp8-fast',

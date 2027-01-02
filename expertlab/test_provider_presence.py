@@ -41,3 +41,9 @@ class PresenceTest(unittest.TestCase):
         result = router_report(rows, ['c/d:free','e/f:free'])
         self.assertEqual(result['listed'], {'c/d:free':True, 'e/f:free':False})
         self.assertEqual(result['candidates'], [dict(model='a/b:free',vision=True)])
+
+    def test_router_zero_price(self):
+        from router_trial import packet
+        body = packet('test')
+        self.assertTrue(body['model'].endswith(':free'))
+        self.assertEqual(body['provider'], dict(allow_fallbacks=False,max_price=dict(prompt=0,completion=0,request=0)))
