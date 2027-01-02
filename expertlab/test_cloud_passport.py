@@ -34,3 +34,8 @@ class Passport(unittest.TestCase):
             similarity([[0,0]]*6)
         with self.assertRaises(ValueError):
             radar_labels('["arbitrary text"]')
+        import json
+        text = json.dumps([dict(topic='none', kind='none')]*4)
+        self.assertEqual(radar_labels('```json\n'+text+'\n```'), [['none','none']]*4)
+        with self.assertRaisesRegex(ValueError, '^json$'):
+            radar_labels('private preface '+text)

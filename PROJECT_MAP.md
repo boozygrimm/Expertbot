@@ -1,6 +1,6 @@
 # Эксперт · карта проекта для следующей смены
 
-[Паспорта №82](expertlab/CONNECT.md#cloudflare) · `python3 expertlab/post.py passport` — каталог и проверка доступности аналитики, без запуска моделей.
+[Паспорта №82](expertlab/PASSPORT.md) · `python3 expertlab/post.py passport` — каталог и проверка доступности аналитики, без запуска моделей.
 
 [Cloudflare №81](expertlab/CONNECT.md#cloudflare) · Почта → `expertlab/cloud_inventory.py`: проверены чтение и одна генерация на лаборатории. `cloud` проверяет группы прав и одноимённые токены аккаунта. `artist` — отдельный выпуск Workers AI Write. `bearer` — независимая проверка токена. Общий бюджет проб 10 за UTC-день. Bearer FLUX проверен. `artctl` — перенос, лимит 0–48 и откат; студия переключена (#774), контроль `artctl test`, приёмка через `paper duty`.
 
