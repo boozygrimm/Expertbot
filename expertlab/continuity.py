@@ -10,7 +10,6 @@ import tempfile
 
 import attic
 import cards
-import parcel
 
 
 def snapshot(root):
@@ -42,6 +41,7 @@ def restore(packet, target):
 
 
 def seal(root, recipients, dest):
+    import parcel
     packet = snapshot(root)
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         counts = restore(packet,Path(tmp)/'check')
@@ -53,6 +53,7 @@ def seal(root, recipients, dest):
 
 
 def recover(source, key, target):
+    import parcel
     raw = parcel.pyrage.decrypt(source.read_bytes(),[parcel.private(key)])
     return restore(json.loads(raw),target)
 

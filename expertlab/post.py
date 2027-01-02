@@ -43,8 +43,8 @@ def send(home, action, data):
     sha = report.get('commits/main')['sha']
     cert = Path(__file__).with_name('letter-public.pem').read_text(encoding='ascii')
     msg = dict(action=action,data=data,reply=letter.identity(home),sent=int(time.time()),nonce=os.urandom(16).hex())
-    if action=='usage':
-        packet = 'usage:'+base64.b64encode(msg['reply'].encode()).decode()
+    if action in ('usage','drill'):
+        packet = action+':'+base64.b64encode(msg['reply'].encode()).decode()
     elif action=='paper':
         # No secrets here: only a fixed operation, expected revision and public reply certificate.
         payload = dict(operation=data,sha=sha,reply=msg['reply'])
@@ -64,7 +64,7 @@ def send(home, action, data):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['usage','pi','nim','providers','cf-radar','passport','artctl','bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
+    parser.add_argument('action',choices=['drill','usage','pi','nim','providers','cf-radar','passport','artctl','bearer','artist','flux','cloud','cards','trail','show','remember','studio','storage','paper','rollback','resume'])
     parser.add_argument('operation',nargs='?')
     parser.add_argument('--home',type=Path)
     args = parser.parse_args()
@@ -97,7 +97,7 @@ def main():
         data = args.operation or 'catalog'
         if data not in ('catalog','test'):
             parser.error('nim catalog | test')
-    elif args.action == 'usage':
+    elif args.action in ('usage','drill'):
         data = 'usage'
     elif args.action == 'providers':
         data = 'presence'
