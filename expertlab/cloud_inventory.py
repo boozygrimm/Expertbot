@@ -7,7 +7,7 @@ def art_permissions(groups):
                        for g in groups) for label in ('Read', 'Edit', 'Write')}
 
 
-def cloud_inventory(root, probe=False, issue=False, check=False):
+def cloud_inventory(root, probe=False, issue=False, check=False, job='default'):
     import http.client
     import json
     import os
@@ -70,15 +70,30 @@ def cloud_inventory(root, probe=False, issue=False, check=False):
         if name == 'account' and not row['ok'] or row.get('http') == 429:
             break
     if probe and report.get("subscriptions", {}).get("empty") and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
-        report["flux"] = cloud_probe(folder, account, headers)
+        report["flux"] = cloud_probe(folder, account, headers, job)
     if check and report.get("subscriptions", {}).get("empty") and report.get("tokens", {}).get("named") == 1 and report.get("ai", {}).get("ok") and not any(r.get("http") == 429 for r in report.values()):
-        report["bearer"] = check_artist(folder, account)
+        report["bearer"] = check_artist(folder, account, job)
     if issue:
         report["artist"] = issue_artist(folder, account, headers, report, groups)
     return report
 
 
-def cloud_probe(folder, account, headers):
+def reserve_flux(folder, job, day):
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(folder / 'flux-budget.sqlite')) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('CREATE TABLE IF NOT EXISTS attempts(job TEXT PRIMARY KEY, day TEXT NOT NULL)')
+        if db.execute('SELECT 1 FROM attempts WHERE job=?', (job,)).fetchone():
+            return 'duplicate'
+        used = db.execute('SELECT count(*) FROM attempts WHERE day=?', (day,)).fetchone()[0]
+        if used + int((folder / ('flux-test-' + day)).exists()) >= 10:
+            return 'daily_limit'
+        db.execute('INSERT INTO attempts VALUES (?,?)', (job, day))
+        return None
+
+
+def cloud_probe(folder, account, headers, job='default'):
     import base64
     import datetime
     import http.client
@@ -88,9 +103,11 @@ def cloud_probe(folder, account, headers):
 
     day = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     try:
-        (folder / ('flux-test-' + day)).touch(mode=0o600, exist_ok=False)
-    except OSError:
-        return {'reserved': False}
+        reason = reserve_flux(folder, job, day)
+    except Exception:
+        reason = 'storage'
+    if reason:
+        return {'reserved': False, 'reason': reason}
     conn = http.client.HTTPSConnection('api.cloudflare.com', timeout=55)
     result = {'valid': False}
     try:
@@ -186,7 +203,7 @@ def issue_artist(folder, account, headers, report, groups):
     return result
 
 
-def check_artist(folder, account):
+def check_artist(folder, account, job='default'):
     import http.client
     import json
     import os
@@ -217,7 +234,7 @@ def check_artist(folder, account):
             finally:
                 conn.close()
         if result.get('active'):
-            result['flux'] = cloud_probe(folder, account, headers)
+            result['flux'] = cloud_probe(folder, account, headers, job)
     except Exception:
         result['incomplete'] = True
     return result

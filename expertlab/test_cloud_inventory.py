@@ -37,7 +37,7 @@ class CloudTest(unittest.TestCase):
             response.status = 403
             from cloud_inventory import cloud_probe
             self.assertEqual(cloud_probe(folder, 'a'*32, {})['code'], 123)
-            self.assertEqual(cloud_probe(folder, 'a'*32, {}), {'reserved': False})
+            self.assertEqual(cloud_probe(folder, 'a'*32, {}), {'reserved': False, 'reason': 'duplicate'})
 
     def test_permission_scope_and_ambiguity(self):
         from cloud_inventory import art_permissions
@@ -72,3 +72,17 @@ class CloudTest(unittest.TestCase):
             response.read.return_value = json.dumps(dict(result=dict(id='c'*32, status='disabled')))
             self.assertFalse(check_artist(Path(tmp), 'a'*32)['active'])
             self.assertEqual(client.return_value.request.call_count, 4)
+
+    def test_shared_limit(self):
+        from cloud_inventory import reserve_flux
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(6) as pool:
+            folder = Path(tmp)
+            (folder/'flux-test-2027-01-01').touch()
+            def reserve(i):
+                return reserve_flux(folder, str(i), '2027-01-01')
+            self.assertIsNone(reserve(0))
+            self.assertEqual(list(pool.map(reserve, range(1, 17))).count(None), 8)
+            self.assertEqual(reserve(17), 'daily_limit')
+            self.assertEqual(reserve_flux(folder, '0', '2027-01-02'), 'duplicate')
+            self.assertIsNone(reserve_flux(folder, '17', '2027-01-02'))

@@ -118,7 +118,7 @@ def serve(root, encoded, recall):
                                          rows=[studio_inventory(root, msg['data']=='storage')]))
     if msg.get('action') == 'cloud' and msg.get('data') in ('inventory', 'probe', 'artist', 'bearer'):
         return encrypt(msg['reply'], dict(request=hashlib.sha256(encoded.encode()).hexdigest(),
-                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer')]))
+                                          rows=[cloud_inventory(root, msg['data'] == 'probe', msg['data'] == 'artist', msg['data'] == 'bearer', msg['nonce'])]))
     if msg.get('action') == 'cards':
         request = msg['data']
         if request['op'] not in ('seed', 'change', 'page', 'status'):
