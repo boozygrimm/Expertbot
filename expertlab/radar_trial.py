@@ -71,6 +71,8 @@ def trial(out):
                             provider='gemini', confirmed=True, gemini=dict(review_model=p.FLASH, attempts=1))
         model.meter = meter
         for i,(title,topic,text) in enumerate(cases):
+            if i+1 < FIRST:
+                continue
             url = f'https://example.org/news/{i}'
             ref = store.record_publication(db, dict(source_id='wire',url=url,title=title,published_at=now.isoformat()),observed_at=now)
             docs = {ref:dict(url=url,origin=url,primary=True,author='Редакция',text=text,published_at=now.isoformat())}
