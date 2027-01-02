@@ -27,6 +27,13 @@ def install_art(root, action, source, packet):
     script = 'news_prototype/trial.sh'
     if not link.is_symlink() or link.resolve() not in (old/script, new/script):
         return 'release'
+    if action == 'test':
+        if link.resolve() != new/script:
+            return 'release'
+        with tempfile.TemporaryDirectory(dir=root) as tmp:
+            result = subprocess.run([root/'venv/bin/python', '-E', '-s', '-c', STUDIO_TEST, tmp],
+                                    cwd=new, capture_output=True, timeout=50)
+            return 'tested' if result.returncode == 0 else 'failed'
     with tempfile.TemporaryDirectory(dir=root) as name:
         tmp = Path(name)
         if action == 'activate':
@@ -89,3 +96,28 @@ def install_art(root, action, source, packet):
             (tmp/'news').symlink_to(target/script)
             (tmp/'news').replace(link)
             return 'active' if target == new else 'rolled_back'
+
+
+STUDIO_TEST = '''
+import asyncio, base64, io, os, sys
+from pathlib import Path
+from PIL import Image
+from news_prototype.editorial_art import Artist
+
+async def run():
+    state = Path(sys.argv[1])/'state'
+    state.mkdir()
+    os.environ['NEWS_ART_ROOT'] = str(state)
+    artist = Artist(state)
+    assert artist.private and artist.enabled and artist.budget() > 0
+    # Stable event with role < 3 exercises the reference-image path.
+    post = dict(event='studio-check-2', scene='A newsroom desk with a newspaper and a blue coffee mug.')
+    jpeg = await artist.draw(post)
+    assert jpeg and artist.calls == 1 and artist.reason == 'generated'
+    with Image.open(io.BytesIO(base64.b64decode(jpeg, validate=True))) as image:
+        image.load()
+        assert image.format == 'JPEG' and max(image.size) <= 800
+    assert await artist.draw(post) == jpeg and artist.calls == 1 and artist.reason == 'cached'
+
+asyncio.run(run())
+'''

@@ -32,3 +32,9 @@ class Switch(unittest.TestCase):
                 self.assertEqual(install.install_art(root, 'rollback', 'new', ''), 'rolled_back')
                 self.assertEqual((root/'news').resolve(), old/'trial.sh')
                 self.assertNotIn('c'*40, (root/'.env').read_text())
+
+    def test_studio_probe_is_pinned(self):
+        self.assertLess(int(hashlib.sha256(b'studio-check-2').hexdigest()[:8], 16) % 10, 3)
+        compile(install.STUDIO_TEST, 'artist-check', 'exec')
+        with tempfile.TemporaryDirectory() as name:
+            self.assertEqual(install.install_art(Path(name).resolve(), 'test', '', ''), 'release')

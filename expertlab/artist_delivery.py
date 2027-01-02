@@ -1,7 +1,7 @@
 """Lab side. Only CMS ciphertext enters the studio command."""
 
 
-def deliver_artist(root, action):
+def deliver_artist(root, action, job):
     import zlib
     ident, name, key = studio_config(root)
     machine = studio_request(ident, key)
@@ -16,6 +16,15 @@ def deliver_artist(root, action):
             raise ValueError('studio')
         return json.loads(reply['stdout'])
 
+    if action == 'test':
+        from datetime import datetime, timezone
+        report = cloud_inventory(root)
+        if not report.get('subscriptions', {}).get('empty') or not report.get('ai', {}).get('ok') or any(
+                r.get('http') == 429 for r in report.values() if isinstance(r, dict)):
+            return 'blocked'
+        reason = reserve_flux(root.parent/'expertlab-cloud', job, datetime.now(timezone.utc).date().isoformat())
+        if reason:
+            return reason
     packet = ''
     if action == 'activate':
         folder = root.parent/'expertlab-cloud'
@@ -25,4 +34,4 @@ def deliver_artist(root, action):
         data = json.loads(path.read_text())
         packet = encrypt(send('address'), dict(account=data['account'], token=data['token']))
     result = send(action, packet)
-    return result if result in ('permissions','release','active','shared','revision','import','busy','changed','updated','existing','rolled_back','invalid') else 'unexpected'
+    return result if result in ('tested','failed','permissions','release','active','shared','revision','import','busy','changed','updated','existing','rolled_back','invalid') else 'unexpected'
