@@ -1,5 +1,12 @@
 """Read-only Cloudflare checks. Return only status codes and booleans."""
 
+def art_permissions(groups):
+    # Only report known labels, never IDs, token values or arbitrary names.
+    return {label: sum(g.get('name') == 'Workers AI ' + label and
+                       'com.cloudflare.api.account' in (g.get('scopes') or [])
+                       for g in groups) for label in ('Read', 'Edit', 'Write')}
+
+
 def cloud_inventory(root, probe=False):
     import http.client
     import json
@@ -27,7 +34,8 @@ def cloud_inventory(root, probe=False):
     report = {}
     for name, suffix in [('account', ''), ('subscriptions', '/subscriptions'), ('ai', '/ai/models/search?per_page=1'),
                          ('workers', '/workers/scripts'), ('kv', '/storage/kv/namespaces'),
-                         ('d1', '/d1/database'), ('r2', '/r2/buckets'), ('pages', '/pages/projects')]:
+                         ('d1', '/d1/database'), ('r2', '/r2/buckets'), ('pages', '/pages/projects'),
+                         ('permissions', '/tokens/permission_groups'), ('tokens', '/tokens?per_page=50')]:
         conn = http.client.HTTPSConnection('api.cloudflare.com', timeout=6)
         row = report[name] = {'ok': False}
         try:
@@ -37,6 +45,16 @@ def cloud_inventory(root, probe=False):
             body = json.loads(response.read(1048576))
             if response.status == 200 and body.get('success') is True:
                 row['ok'] = name != 'account' or body['result']['id'] == account
+                if name in ('permissions', 'tokens'):
+                    items = body['result']
+                    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+                        row['ok'] = False
+                        continue
+                    if name == 'permissions':
+                        row['account_groups'] = art_permissions(items)
+                    else:
+                        row['named'] = sum(i.get('name') == 'Alkokula-Art' for i in items)
+                        row['complete'] = body.get('result_info', {}).get('total_count') == len(items)
                 if name == 'subscriptions' and isinstance(body['result'], list):
                     row['empty'] = not body['result'] and not body.get('result_info', {}).get('total_count', 0)
             else:

@@ -38,3 +38,10 @@ class CloudTest(unittest.TestCase):
             from cloud_inventory import cloud_probe
             self.assertEqual(cloud_probe(folder, 'a'*32, {})['code'], 123)
             self.assertEqual(cloud_probe(folder, 'a'*32, {}), {'reserved': False})
+
+    def test_permission_scope_and_ambiguity(self):
+        from cloud_inventory import art_permissions
+        group = dict(name='Workers AI Write', scopes=['com.cloudflare.api.account'])
+        self.assertEqual(art_permissions([group, group, dict(group, scopes=['other']),
+                                          dict(group, name='Workers Scripts Write')]),
+                         {'Write': 2, 'Edit': 0, 'Read': 0})
