@@ -7,6 +7,12 @@ import radar_trial
 
 
 class RadarTrialTests(unittest.TestCase):
+    def test_all_controls_have_editor_questions(self):
+        import runpy
+        voice = runpy.run_path(str(Path(__file__).parents[1]/'news_prototype/alkokula_style.py'))
+        for title, topic, _ in radar_trial.CASES:
+            self.assertTrue(voice['question'](topic,title))
+
     def test_archive_is_optional_and_bounded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
