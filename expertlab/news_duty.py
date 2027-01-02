@@ -94,6 +94,8 @@ def duty(root,action,expected):
     os.environ.update(XDG_RUNTIME_DIR=runtime, DBUS_SESSION_BUS_ADDRESS="unix:path="+runtime+"/bus")
     state = root/'state'
     news = root/'news'
+    if action=='recent':
+        return recent(state)
     if action=='pause':
         (state/'PAUSE').touch(mode=0o600,exist_ok=True)
     before = status(state)
@@ -115,3 +117,20 @@ def duty(root,action,expected):
     if command(news,'auto-on',answer=CHANNEL+'\n').returncode:
         return dict(status(state),blocked='auto-on')
     return status(state)
+
+
+def recent(state):
+    """Read-only candidates, never attachments, draft slots or source credentials."""
+    items = {slot['item']['event']:slot['item'] for slot in load(state/'hourly.json').get('slots',[])
+             if slot.get('state')=='sent'}
+    rows = []
+    with closing(sqlite3.connect((state/'channel-delivery.db').as_uri()+'?mode=ro',uri=True)) as db:
+        for event, number, title in db.execute('''SELECT event,message,headline FROM posts JOIN headlines USING(event)
+                WHERE status='sent' AND typeof(message)='integer' AND message>0 ORDER BY message DESC LIMIT 12'''):
+            row = dict(message=number, headline=title[:160])
+            blocks = items.get(event,{}).get('rich_message',{}).get('blocks',[])
+            if blocks and blocks[0].get('text')==title:
+                row['excerpt'] = ' '.join(b['text'] for b in blocks[1:] if b.get('type')=='paragraph'
+                                          and isinstance(b.get('text'),str))[:480]
+            rows.append(row)
+    return rows
