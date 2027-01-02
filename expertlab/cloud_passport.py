@@ -5,12 +5,13 @@ def model_index(fetch):
     groups, seen = {}, set()
     result = dict(models=groups, complete=False, skipped=0)
     for page in range(1, 11):
-        status, body = fetch(f'/ai/models/search?page={page}&per_page=50')
+        status, body = fetch(f'/ai/models/search?page={page}&per_page=100')
         result.update(http=status, pages=page)
         rows = body.get('result')
         if status != 200 or body.get('success') is not True or not isinstance(rows, list):
             break
         before = len(seen)
+        result.setdefault("page_sizes", []).append(len(rows))
         for row in rows:
             name = row.get('name') if isinstance(row, dict) else None
             if not isinstance(name, str) or not re.fullmatch(r'@[\w.-]+/[\w.-]+/[\w./:-]{1,120}', name, re.ASCII):
@@ -76,4 +77,39 @@ def cloud_passport(account, headers):
     types = ((data.get('data') or {}).get('__schema') or {}).get('types') or []
     report['analytics'] = dict(http=status, schema=bool(types), candidates=[t['name'] for t in types
         if re.fullmatch(r'\w*(?:workersai|neurons|aiinference)\w*', t.get('name',''), re.I | re.ASCII)][:30])
+    report["usage"] = inference_stats(fetch, account)
     return report
+
+
+def inference_stats(fetch, account):
+    from datetime import datetime, timezone
+    status, body = fetch('', '''query {
+        totals: __type(name:"AccountAiInferenceAdaptiveGroupsSum") { fields { name } }
+        filters: __type(name:"AccountAiInferenceAdaptiveGroupsFilter_InputObject") { inputFields { name } }
+    }''')
+    data = body.get('data') or {}
+    fields = [x['name'] for x in (data.get('totals') or {}).get('fields', [])]
+    filters = [x['name'] for x in (data.get('filters') or {}).get('inputFields', [])]
+    result = dict(http=status, sums=fields[:30], filters=[k for k in filters if k.endswith('_geq')][:15])
+    period = next((k for k in ('datetime', 'date') if k+'_geq' in filters and k+'_leq' in filters), None)
+    if not period:
+        return result
+    now = datetime.now(timezone.utc)
+    day = now.strftime('%Y-%m-%d')
+    start, end = (day+'T00:00:00Z', now.strftime('%Y-%m-%dT%H:%M:%SZ')) if period == 'datetime' else (day, day)
+    metrics = [k for k in fields if k.lower() in ('neurons','totalneurons','requests','inputtokens','outputtokens')]
+    selection = 'count' + (' sum { ' + ' '.join(metrics) + ' }' if metrics else '')
+    query = '''query { viewer { accounts(filter:{accountTag:"%s"}) {
+      aiInferenceAdaptiveGroups(limit:1,filter:{%s_geq:"%s",%s_leq:"%s"}) { %s }
+    } } }''' % (account, period, start, period, end, selection)
+    status, body = fetch('', query)
+    result.update(query=status, day=day)
+    if body.get('errors'):
+        return result
+    try:
+        row = body['data']['viewer']['accounts'][0]['aiInferenceAdaptiveGroups'][0]
+        values = dict(row.get('sum') or {}, count=row.get('count'))
+        result['observed'] = {k:values[k] for k in metrics + ['count'] if type(values.get(k)) in (float, int)}
+    except (KeyError, IndexError, TypeError):
+        pass
+    return result
