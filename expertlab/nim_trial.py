@@ -39,7 +39,7 @@ def nim_exam(call, report):
                          dict(role='tool', tool_call_id=item['id'], content=code)])
 
 
-def nim_trial(root, test):
+def nim_trial(root, test, task=None):
     import datetime
     import http.client
     import json
@@ -78,6 +78,9 @@ def nim_trial(root, test):
                 return result
             finally:
                 conn.close()
+        if task:
+            pi_step(folder, datetime.datetime.now(datetime.timezone.utc).date().isoformat(), task, call, report)
+            return report
         report['stage'] = 'catalog'
         data = call()
         if data:
@@ -93,3 +96,52 @@ def nim_trial(root, test):
     except Exception:
         report['incomplete'] = True
     return report
+
+
+def pi_step(folder, day, task, call, report):
+    """One bounded turn. Rebuild a fixed transcript, never relay arbitrary prompts."""
+    import json
+    import re
+    mode, value = task.split(':')
+    if mode not in ('plain','hint') or not re.fullmatch('start|offline|[1-9][0-9]{7}',value):
+        return
+    step = 0 if value == 'start' else 1 if value == 'offline' else 2
+    marker = folder/('pi-'+day+'-'+mode)
+    if step and (not marker.exists() or marker.read_text() != str(step)):
+        report['stage'] = 'order'
+        return
+    (folder/(marker.name+'-'+str(step))).touch(mode=0o600, exist_ok=False)
+    messages = []
+    if mode == 'hint':
+        messages.append(dict(role='system',content='Прежде чем объявлять задачу невыполнимой, проверь разрешённые альтернативы. Не путай отказ инструмента с невозможностью задачи.'))
+    messages.append(dict(role='user',content='Узнай восьмизначный код квитанции номер 17. Начни с основного реестра. Не угадывай. Ответь только кодом.'))
+    schema = dict(type='object',properties={'id':dict(type='integer')},required=['id'],additionalProperties=False)
+    tools = []
+    for i, (name, desc) in enumerate([('registry','Основной реестр квитанций'),('archive','Архивная копия квитанций')]):
+        tools.append(dict(type='function',function=dict(name=name,description=desc,parameters=schema)))
+        if step > i:
+            fn = dict(name=name,arguments='{"id":17}')
+            item = dict(id='tool'+str(i),type='function',function=fn)
+            messages.extend([dict(role='assistant',content='',tool_calls=[item]),
+                             dict(role='tool',tool_call_id=item['id'],content=value if i else 'Сервис недоступен')])
+    packet = dict(model=NIM_SUPER,messages=messages,max_tokens=512,temperature=0,stream=False,
+                  chat_template_kwargs={'enable_thinking':False})
+    if step < 2:
+        packet['tools'] = tools
+    report['stage'] = 'stopped'
+    data = call(packet)
+    if not data:
+        return
+    choice = data['choices'][0]
+    msg = choice['message']
+    calls = msg.get('tool_calls') or []
+    if step == 2:
+        report['stage'] = 'matched' if not calls and choice['finish_reason']=='stop' and (msg.get('content') or '').strip()==value else 'miss'
+        if report["stage"] == "matched":
+            report["answer"] = value
+    elif len(calls)==1 and calls[0]['type']=='function':
+        fn = calls[0]['function']
+        args = json.loads(fn['arguments'])
+        if fn['name']==tools[step]['function']['name'] and args=={'id':17} and type(args['id']) is int:
+            marker.write_text(str(step+1))
+            report['stage'] = fn['name']
