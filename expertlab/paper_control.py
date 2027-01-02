@@ -51,7 +51,7 @@ def relay(packet):
         elif args in (['study'],['heroes']):
             job = 'STUDY='+repr((folder/('language_trial.py' if args==['study'] else 'heroes_trial.py')).read_text())+'\n'+job
         task = f'launch({args[0]!r},{sha!r},{digest!r},{run!r},{job!r})'
-    elif args in (['install'],['start-alcocoola'],['duty'],['recent'],['pause'],['shadow-check'],['mirror'],['courier']):
+    elif args in (['install'],['start-alcocoola'],['duty'],['recent'],['mandarin'],['pause'],['shadow-check'],['mirror'],['courier']):
         digest = paper_job.fingerprint(folder.parent)
         remote = (folder/'paper_job.py').read_text().split("if __name__==")[0]+(folder/'news_release.py').read_text()
         if args==['courier']:
@@ -116,7 +116,7 @@ import hashlib
     else:
         raise ValueError('invalid operation')
     code = program + f'\nos.umask(0o077)\nprint(json.dumps({task},ensure_ascii=False))'
-    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','recent','pause','shadow-check','mirror','courier'))
+    _, output = verify_vm.execute(os.environ['LAB_ID'],os.environ['LAB_KEY'],code,paper=args[0] not in ('install','start-alcocoola','duty','recent','mandarin','pause','shadow-check','mirror','courier'))
     encoded = letter.encrypt(item['reply'],dict(request=hashlib.sha256(packet.encode()).hexdigest(),
                                                rows=[json.loads(output)]))
     letter.publish('reply',encoded)

@@ -77,7 +77,7 @@ def main():
         parser.error('--home only for resume')
     if args.action == 'paper':
         data = args.operation
-        if not re.fullmatch(r'providers|catalogs|router-test|prepare|multi|study|heroes|radar(?::[1-6])?|warehouse|install|shadow-check|courier|mirror|recent|duty|pause|start-alcocoola|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
+        if not re.fullmatch(r'providers|catalogs|router-test|prepare|multi|study|heroes|radar(?::[1-6])?|warehouse|install|shadow-check|courier|mirror|recent|mandarin|duty|pause|start-alcocoola|(?:preview|private|stage):[0-9]{1,20}|(?:send|status):[0-9]{1,20}:[0-9a-f]{64}|read:[0-9]{1,20}:(?:[0-9]|1[0-9]|20)',data or ''):
             parser.error('paper prepare | multi | read:RUN:PAGE (0 for status)')
     elif args.action == 'artctl':
         data = args.operation
