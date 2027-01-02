@@ -51,3 +51,16 @@ class Chronicle(unittest.TestCase):
             self.assertEqual(len(hits),2)
             self.assertEqual(len(result['cuts']),int(middle==header))
             self.assertEqual(result['view'],header+'!'+block if middle==header else ''.join(parts))
+
+    def test_exchange_markers_cross_fragments(self):
+        from turns import exchanges
+        left = 'Intro\n00:13\n1m 2s | [ti'
+        right = 'me]\n11:36\n🐈\nRan commands\n1\nAnswer\n5s | [time]\n25:00\n'
+        rows = [dict(ref='a',text=left,from_end=len(right),gap_after=False),
+                dict(ref='b',text=right,from_end=0,gap_after=False)]
+        first, second = exchanges(rows)
+        self.assertEqual(first['text']+second['text'],left+right)
+        self.assertEqual(second['possible_reply'],['b',right.index('Ran')])
+        self.assertEqual(second['reply_offset'],2)
+        rows[1]['gap_after'] = True
+        self.assertNotIn('possible_reply',list(exchanges(rows))[1])
